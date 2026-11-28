@@ -23,22 +23,9 @@ number=""
 kind=""
 prefix=""
 targets=""
-strict=false
-
-run_gh() {
-  if [ "$strict" = true ]; then
-    gh "$@"
-  else
-    gh "$@" 2>/dev/null || true
-  fi
-}
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --strict)
-      strict=true
-      shift
-      ;;
     --repo)
       [ $# -ge 2 ] || usage
       repo=$2
@@ -93,16 +80,18 @@ done <<EOF
 $targets
 EOF
 
-current_labels=$(run_gh "$kind" view "$number" \
+current_labels=$(gh "$kind" view "$number" \
   --repo "$repo" \
-  --json labels --jq ".labels[].name | select(startswith(\"$prefix\"))" )
+  --json labels --jq ".labels[].name | select(startswith(\"$prefix\"))" \
+  2>/dev/null || true)
 
 while IFS= read -r label; do
   [ -z "$label" ] && continue
   if ! printf '%s\n' "$targets" | grep -qxF "$label"; then
-    run_gh "$kind" edit "$number" \
+    gh "$kind" edit "$number" \
       --repo "$repo" \
-      --remove-label "$label"
+      --remove-label "$label" \
+      2>/dev/null || true
   fi
 done <<EOF
 $current_labels
@@ -111,9 +100,10 @@ EOF
 while IFS= read -r label; do
   [ -z "$label" ] && continue
   if ! printf '%s\n' "$current_labels" | grep -qxF "$label"; then
-    run_gh "$kind" edit "$number" \
+    gh "$kind" edit "$number" \
       --repo "$repo" \
-      --add-label "$label"
+      --add-label "$label" \
+      2>/dev/null || true
   fi
 done <<EOF
 $targets

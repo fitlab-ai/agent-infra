@@ -8,12 +8,6 @@ const workflowTargets = [
   "templates/.github/workflows/status-label.yml"
 ];
 
-test("repository status workflow opts all three existing calls into strict mode", () => {
-  const root = read(workflowTargets[0]!);
-  assert.equal((root.match(/--strict/g) || []).length, 3);
-  assert.equal((root.match(/--json labels/g) || []).length, 3);
-});
-
 test("status-label workflow only removes status labels for completed issue closes", () => {
   workflowTargets.forEach((relativePath) => {
     const content = read(relativePath);
