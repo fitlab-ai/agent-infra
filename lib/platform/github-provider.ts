@@ -615,6 +615,59 @@ function fetchClosingIssues(client: GitHubClient, repositoryName: string, cwd: s
   }
 }
 
+type ScopedClosingNode = { id: string; number: number; repository: string };
+
+function appendScopedClosingNodes(nodes: Map<string, ScopedClosingNode>, items: any[]): ProviderResult<null> {
+  for (const item of items) {
+    const repository = item?.repository?.nameWithOwner;
+    if (typeof item?.id !== 'string' || !item.id || !Number.isSafeInteger(item?.number) || item.number <= 0 || typeof repository !== 'string' || !repository) return invalid('IN_LABEL_SYNC_ASSOCIATION_INVALID', 'Closing Issue identity is incomplete');
+    const previous = nodes.get(item.id);
+    if (previous && (previous.number !== item.number || previous.repository.toLowerCase() !== repository.toLowerCase())) return invalid('IN_LABEL_SYNC_ASSOCIATION_INVALID', 'Closing Issue identity conflicts');
+    nodes.set(item.id, { id: item.id, number: item.number, repository });
+  }
+  return { ok: true, value: null };
+}
+
+function selectScopedClosingNode(nodes: Map<string, ScopedClosingNode>, repositoryName: string): ProviderResult<{ number: number | null; id: string | null; reason: string | null }> {
+  const entries = [...nodes.values()];
+  if (entries.length !== 1) return { ok: true, value: { number: null, id: null, reason: entries.length ? 'ISSUE_ASSOCIATION_AMBIGUOUS' : 'ISSUE_ASSOCIATION_NONE' } };
+  const entry = entries[0]!;
+  if (entry.repository.toLowerCase() !== repositoryName.toLowerCase()) return { ok: true, value: { number: null, id: null, reason: 'ISSUE_ASSOCIATION_NONE' } };
+  return { ok: true, value: { number: entry.number, id: entry.id, reason: null } };
+}
+
+function scopedClosingPage(response: any): any {
+  return response?.data?.repository?.pullRequest?.closingIssuesReferences;
+}
+
+function validScopedClosingPage(page: any): boolean {
+  return !!page && Array.isArray(page.nodes) && typeof page.pageInfo?.hasNextPage === 'boolean';
+}
+
+function fetchScopedClosingIssue(client: GitHubClient, repositoryName: string, cwd: string, number: number): ProviderResult<{ number: number | null; id: string | null; reason: string | null }> {
+  const [owner, name] = repositoryName.split('/');
+  if (!owner || !name) return invalid('IN_LABEL_SYNC_REPOSITORY_INVALID', 'Repository identity is invalid');
+  const query = 'query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){closingIssuesReferences(first:100,after:$cursor){nodes{id number repository{nameWithOwner}} pageInfo{hasNextPage endCursor}}}}}';
+  const nodes = new Map<string, ScopedClosingNode>();
+  const cursors = new Set<string>();
+  let cursor: string | null = null;
+  for (;;) {
+    const args = ['api', 'graphql', '-f', `query=${query}`, '-F', `owner=${owner}`, '-F', `name=${name}`, '-F', `number=${number}`];
+    if (cursor) args.push('-F', `cursor=${cursor}`);
+    const response = client.json<any>(args, { cwd });
+    if (!response.ok) return response;
+    const page = scopedClosingPage(response.value);
+    if (!validScopedClosingPage(page)) return invalid('IN_LABEL_SYNC_ASSOCIATION_INVALID', 'Closing Issue response is incomplete');
+    const appended = appendScopedClosingNodes(nodes, page.nodes);
+    if (!appended.ok) return { ok: false, error: appended.error };
+    if (!page.pageInfo.hasNextPage) break;
+    cursor = page.pageInfo.endCursor;
+    if (typeof cursor !== 'string' || !cursor || cursors.has(cursor)) return invalid('IN_LABEL_SYNC_ASSOCIATION_INVALID', 'Closing Issue pagination cursor is invalid');
+    cursors.add(cursor);
+  }
+  return selectScopedClosingNode(nodes, repositoryName);
+}
+
 function updateDesiredGitHubLabel(client: GitHubClient, repositoryName: string, cwd: string, label: LabelDefinition, existing: any): ProviderResult<boolean> {
   if (!existing) {
     const created = client.json(['api', `repos/${repositoryName}/labels`, '-X', 'POST', '--input', '-'], {
@@ -1247,6 +1300,7 @@ function createGitHubProvider(
 export {
   configuredGitRemotes,
   createGitHubProvider,
+  fetchScopedClosingIssue,
   defaultGitRemote,
   parseGitHubRemote,
   resolveGitHubChangeRequestGitEvidence,

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createGitHubProvider } from '../../../lib/platform/github-provider.ts';
+import { createGitHubProvider, fetchScopedClosingIssue } from '../../../lib/platform/github-provider.ts';
 import { invokeProviderOperation } from '../../../lib/platform/provider-validation.ts';
 import type { GitHubClient } from '../../../lib/platform/github-client.ts';
 
@@ -268,4 +268,16 @@ test('release inspection preserves request order, defaults, and failure short ci
   assert.deepEqual(calls.map((args) => args.slice(0, 2)), [['release', 'view'], ['run', 'list']]);
   failRuns = true;
   assert.deepEqual(await provider.releases!.inspect(input), { ok: false, error: { code: 'RUNS_FAILED', message: 'runs failed' } });
+});
+
+
+test('scoped closing association only selects the unique verified same-repository Issue', () => {
+  const makeClient = (nodes: unknown[]) => ({
+    json: () => ({ ok: true, value: { data: { repository: { pullRequest: { closingIssuesReferences: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } } } } } })
+  }) as unknown as GitHubClient;
+  const node = { id: 'I_5', number: 5, repository: { nameWithOwner: 'acme/project' } };
+  assert.deepEqual(fetchScopedClosingIssue(makeClient([node]), 'acme/project', '/repo', 31), { ok: true, value: { number: 5, id: 'I_5', reason: null } });
+  assert.deepEqual(fetchScopedClosingIssue(makeClient([{ ...node, repository: { nameWithOwner: 'other/project' } }]), 'acme/project', '/repo', 31), { ok: true, value: { number: null, id: null, reason: 'ISSUE_ASSOCIATION_NONE' } });
+  assert.equal(fetchScopedClosingIssue(makeClient([{ number: 5 }]), 'acme/project', '/repo', 31).ok, false);
+  assert.equal(fetchScopedClosingIssue(makeClient([node, { ...node, id: 'I_6', number: 6 }]), 'acme/project', '/repo', 31).ok, true);
 });

@@ -17,22 +17,6 @@ jobs:
   label-and-assign:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout base branch
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22.9.0
-
-      - name: Sync in-labels
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: npm exec --yes --package="@fitlab-ai/agent-infra@latest" -- agent-infra-internal platform-pr sync-in-labels --pr "$PR_NUMBER" --cwd "$GITHUB_WORKSPACE"
-
       - name: Assign PR creator if unassigned
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

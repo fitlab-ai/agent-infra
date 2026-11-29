@@ -8,16 +8,19 @@ import { parseTypedTaskFrontmatter } from '../task/frontmatter.ts';
 import { resolveTaskRef } from '../task/resolve-ref.ts';
 import { activityWarnings, locateActivityLog } from '../task/activity-log.ts';
 import type { TaskMutation } from '../task/write.ts';
+import type { PrDeliveryIdentity } from '../task/pr-delivery-fact.ts';
 import { captureTaskWriteMetadata, writeTask } from '../task/write.ts';
 import type { PlatformChangeRequestSnapshot } from './snapshots.ts';
 import { resolvePlatformProviderContext } from './context.ts';
+import { createGitHubClient } from './github-client.ts';
+import { fetchScopedClosingIssue } from './github-provider.ts';
 import type { PlatformClient } from './context.ts';
 import { inspectPlatformIssue } from './issues.ts';
 import { providerErrorRetryable } from './provider-validation.ts';
 import { planPullRequestMetadata } from './pull-request-metadata.ts';
 import {
   planInLabelUpdate,
-  validateInLabelMapping
+  validateInLabelMapping, inLabelMappingDigest
 } from './in-label-sync.ts';
 import { platformResult } from './types.ts';
 import type { PlatformOperation, PlatformResult } from './types.ts';
@@ -67,7 +70,8 @@ type PullRequestResult = PlatformResult & {
   }>;
 };
 type InspectionOptions = { cwd?: string; client?: PlatformClient; runtimeVersion?: string };
-type SharedOptions = { cwd?: string; client?: PlatformClient; runtimeVersion?: string; skipQueue?: boolean; coordinate?: CoordinatePlatformWrite };
+type WatchLabelScope = { headSha: string; baseSha: string; association: { number: number | null; id: string | null; reason: string | null }; mapping: Record<string, unknown> };
+type SharedOptions = { cwd?: string; client?: PlatformClient; runtimeVersion?: string; skipQueue?: boolean; coordinate?: CoordinatePlatformWrite; watchLabelScope?: WatchLabelScope };
 type CreateOptions = SharedOptions & {
   agent: string;
   base: string;
@@ -696,6 +700,10 @@ type InLabelExecutionContext = InLabelPlanningContext & {
   resourcesState: ReturnType<typeof inLabelResource>[];
 };
 
+function scopedIssueMismatch(scope: WatchLabelScope | undefined, kind: string, issue: ProviderIssueSnapshot): boolean {
+  return kind === 'issue' && scope !== undefined && issue.id !== scope.association.id;
+}
+
 async function verifyInLabelResource(input: InLabelExecutionContext, item: InLabelResourcePlan, targetIdentity: ResourceIdentity, currentPullRequest: PullRequestSnapshot, successfulWrites: number): Promise<PullRequestResult | { currentPullRequest: PullRequestSnapshot; successfulWrites: number }> {
   const { provider, context, operationContext, repository, pullRequestIdentity, prNumber, changedFiles, closingIssueIdentities, issueNumber, operations, resourcesState } = input;
   const reread = item.kind === 'issue'
@@ -720,6 +728,10 @@ async function verifyInLabelResource(input: InLabelExecutionContext, item: InLab
       error: { ...identityError, code: 'IN_LABEL_SYNC_PARTIAL', message: `In-label synchronization is partial or unknown: ${identityError.message}` }
     });
   }
+  if (scopedIssueMismatch(input.options.watchLabelScope, item.kind, reread.value as ProviderIssueSnapshot)) return result('blocked', null, issueNumber, prNumber, {
+    changed: true, platform: context.platform, capabilities: context.capabilities, operations, resources: resourcesState,
+    error: { code: 'IN_LABEL_SYNC_PARTIAL', message: 'Issue readback identity changed; outcome is unknown', retryable: false }
+  });
   const after = reread.value.labels || [];
   const state = resourcesState.find((resource) => resource.kind === item.kind && resourceIdentityEquals(resource.identity, item.identity))!;
   state.after = after;
@@ -810,7 +822,7 @@ async function planAndSyncInLabelResources(input: InLabelPlanningContext): Promi
     })
   }));
   const operations: PlatformOperation[] = [
-    { name: 'closing-issues', status: 'no-op', reasonCode: closingIssueIdentities.length === 1 ? null : closingIssueIdentities.length === 0 ? 'ISSUE_ASSOCIATION_NONE' : 'ISSUE_ASSOCIATION_AMBIGUOUS' },
+    { name: 'closing-issues', status: 'no-op', reasonCode: options.watchLabelScope?.association.reason ?? (closingIssueIdentities.length === 1 ? null : closingIssueIdentities.length === 0 ? 'ISSUE_ASSOCIATION_NONE' : 'ISSUE_ASSOCIATION_AMBIGUOUS') },
     ...plans.map((item) => ({
       name: `labels:in:${item.kind}`,
       status: !context.capabilities.triage ? 'skipped' as const : item.plan.changed ? 'planned' as const : 'no-op' as const,
@@ -868,9 +880,8 @@ type InLabelAssociationContext = InLabelReadContext & {
 
 async function associateInLabelIssue(input: InLabelAssociationContext): Promise<PullRequestResult> {
   const { provider, context, operationContext, repository, pullRequestIdentity, prNumber, options, fetched, changedFiles, mapping, repositoryLabels } = input;
-  const association = provider.changeRequests?.listClosingIssues
-    ? await provider.changeRequests.listClosingIssues({ context: operationContext, target: pullRequestIdentity })
-    : unsupportedProviderOperation(provider, 'changeRequests.listClosingIssues');
+  const scoped = options.watchLabelScope?.association;
+  const association = await readInLabelAssociation(input, scoped);
   if (!association.ok) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, association.error);
 
   const issueIdentity = association.value.length === 1 ? association.value[0]! : null;
@@ -882,10 +893,18 @@ async function associateInLabelIssue(input: InLabelAssociationContext): Promise<
       ? await provider.issues.inspect({ context: operationContext, target: issueIdentity })
       : unsupportedProviderOperation(provider, 'issues.inspect');
     if (!fetchedIssue.ok) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, fetchedIssue.error);
+    if (scoped && (fetchedIssue.value.id !== scoped.id || !resourceIdentityEquals(fetchedIssue.value.identity, issueIdentity))) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, { code: 'IN_LABEL_SYNC_ASSOCIATION_INVALID', message: 'Closing Issue identity does not match association', retryable: false });
     issue = fetchedIssue.value;
   }
 
   return planAndSyncInLabelResources({ provider, context, operationContext, repository, pullRequestIdentity, prNumber, fetched, changedFiles: changedFiles, mapping: mapping, repositoryLabels, closingIssueIdentities, issueIdentity, issueNumber, issue, options });
+}
+
+async function readInLabelAssociation(input: InLabelAssociationContext, scoped: WatchLabelScope['association'] | undefined) {
+  if (scoped) return { ok: true as const, value: scoped.number === null ? [] : [resourceIdentity(scoped.number)] };
+  return input.provider.changeRequests?.listClosingIssues
+    ? input.provider.changeRequests.listClosingIssues({ context: input.operationContext, target: input.pullRequestIdentity })
+    : unsupportedProviderOperation(input.provider, 'changeRequests.listClosingIssues');
 }
 
 async function readInLabelEvidence(input: InLabelReadContext): Promise<PullRequestResult> {
@@ -895,7 +914,7 @@ async function readInLabelEvidence(input: InLabelReadContext): Promise<PullReque
     ? await provider.changeRequests.listFiles({ context: operationContext, target: pullRequestIdentity })
     : unsupportedProviderOperation(provider, 'changeRequests.listFiles');
   if (!files.ok) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, files.error);
-  const mapping = readInLabelMapping(cwd);
+  const mapping = input.options.watchLabelScope ? { ok: true as const, value: input.options.watchLabelScope.mapping } : readInLabelMapping(cwd);
   if (!mapping.ok) return result('failed', null, null, prNumber, {
     platform: context.platform, capabilities: context.capabilities, pullRequest: fetched,
     resource: { kind: 'pull-request', number: prNumber, identity: pullRequestIdentity }, error: mapping.error
@@ -928,6 +947,7 @@ async function inspectInLabelPullRequest(input: Omit<InLabelReadContext, 'prNumb
   if (!inspected.ok) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, inspected.error);
   const identityError = inspectedPullRequestIdentityError(inspected.value, pullRequestIdentity);
   if (identityError) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, identityError);
+  if (options.watchLabelScope && ((inspected.value.headSha || inspected.value.head?.sha) !== options.watchLabelScope.headSha || (inspected.value.baseSha || inspected.value.base?.sha) !== options.watchLabelScope.baseSha)) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, { code: 'IN_LABEL_SYNC_HEAD_CHANGED', message: 'PR head or base changed before label synchronization', retryable: true });
   if (Number.isSafeInteger(inspected.value.number) && (inspected.value.number as number) > 0) {
     prNumber = inspected.value.number as number;
   }
@@ -960,6 +980,61 @@ async function syncPlatformPullRequestInLabels(prToken: string | number, options
     });
   }
   return inspectInLabelPullRequest({ cwd, provider, context, operationContext, repository, pullRequestIdentity, options });
+}
+
+function watchPullRequestMatches(pr: PullRequestSnapshot, identity: PrDeliveryIdentity, head: string): boolean {
+  return pr.state === 'open' && pr.repository === identity.repository && pr.head.repository === pr.repository && pr.base.repository === pr.repository
+    && pr.head.repository === identity.head.repository && pr.head.ref === identity.head.ref && pr.base.repository === identity.base.repository
+    && pr.base.ref === identity.base.ref && pr.head.sha === head && /^[a-f0-9]{40}$/i.test(pr.base.sha);
+}
+
+function watchPullRequestUnchanged(current: PullRequestSnapshot, initial: PullRequestSnapshot): boolean {
+  return current.head.sha === initial.head.sha && current.base.sha === initial.base.sha && current.repository === initial.repository
+    && current.head.repository === initial.head.repository && current.head.ref === initial.head.ref
+    && current.base.repository === initial.base.repository && current.base.ref === initial.base.ref;
+}
+
+function readTrustedWatchMapping(cwd: string, baseSha: string): { value: Record<string, unknown>; error?: never } | { value?: never; error: { code: string; message: string } } {
+  try {
+    const config = JSON.parse(execNoInput('git', ['show', `${baseSha}:.agents/.airc.json`], { cwd, encoding: 'utf8' })) as { labels?: { in?: unknown } };
+    const trusted = validateInLabelMapping(config.labels?.in);
+    const local = readInLabelMapping(cwd);
+    if (!trusted.ok || !local.ok) return { error: { code: 'IN_LABEL_SYNC_CONFIG_INVALID', message: 'Trusted or local in-label mapping is invalid' } };
+    const a = inLabelMappingDigest(trusted.value); const b = inLabelMappingDigest(local.value);
+    if (!a.ok || !b.ok || a.digest !== b.digest) return { error: { code: 'IN_LABEL_SYNC_CONFIG_MISMATCH', message: 'Working mapping differs from PR base mapping' } };
+    return { value: trusted.value };
+  } catch (error) { return { error: { code: 'IN_LABEL_SYNC_CONFIG_INVALID', message: `Cannot read PR base mapping: ${error instanceof Error ? error.message : String(error)}` } }; }
+}
+
+function watchScopeIsValid(base: Extract<Awaited<ReturnType<typeof resolvedContext>>, { ok: true }>): boolean {
+  return base.fact?.state === 'bound' && base.context.platform.type === 'github' && base.context.platform.repository === 'fitlab-ai/agent-infra'
+    && base.fact.identity.repository === base.context.platform.repository && !!base.prIdentity && !!base.prNumber;
+}
+
+async function executeWatchInLabels(input: { base: Extract<Awaited<ReturnType<typeof resolvedContext>>, { ok: true }>; pr: PullRequestSnapshot; prIdentity: ResourceIdentity; prNumber: number; expectedHead: string; mapping: Record<string, unknown>; options: InspectionOptions }): Promise<PullRequestResult> {
+  const { base, pr, prIdentity, prNumber, expectedHead, mapping, options } = input;
+  const client = (options.client || createGitHubClient()) as ReturnType<typeof createGitHubClient>;
+  const association = fetchScopedClosingIssue(client, pr.repository, base.resolved.repoRoot, prNumber);
+  if (!association.ok) return result('failed', base.resolved.taskId, base.issueNumber, prNumber, { platform: base.context.platform, capabilities: base.context.capabilities, error: { ...association.error, retryable: false } });
+  const scope = { headSha: expectedHead, baseSha: pr.base.sha, association: association.value, mapping };
+  const synced = await inspectInLabelPullRequest({ cwd: base.resolved.repoRoot, provider: base.provider, context: base.context, operationContext: providerOperationContext(base.loadedContext), repository: pr.repository, pullRequestIdentity: prIdentity, options: { ...options, watchLabelScope: scope } });
+  const final = await inspectExternalPullRequest(base, prIdentity, true);
+  if (final.error || !final.pullRequest || !watchPullRequestUnchanged(final.pullRequest, pr)) return { ...synced, status: 'blocked', error: { code: 'IN_LABEL_SYNC_HEAD_CHANGED', message: 'PR changed after label synchronization; effects may be partial or unknown', retryable: true } };
+  return synced;
+}
+
+async function syncWatchPullRequestInLabels(taskRef: string, expectedHead: string, options: InspectionOptions = {}): Promise<PullRequestResult> {
+  const base = await resolvedContext(taskRef, options);
+  if (!base.ok) return base.output;
+  const fail = (code: string, message: string, status: 'failed' | 'blocked' = 'failed') => result(status, base.resolved.taskId, base.issueNumber, base.prNumber, { platform: base.context.platform, capabilities: base.context.capabilities, error: { code, message, retryable: status === 'blocked' } });
+  if (!watchScopeIsValid(base) || base.fact?.state !== 'bound' || !base.prIdentity || !base.prNumber) return fail('IN_LABEL_SYNC_SCOPE_INVALID', 'Task and provider must bind the authorized repository and PR');
+  if (!/^[a-f0-9]{40}$/i.test(expectedHead)) return fail('IN_LABEL_SYNC_HEAD_INVALID', 'Expected PR head must be a full SHA');
+  const initial = await inspectExternalPullRequest(base, base.prIdentity, true);
+  const pr = initial.pullRequest;
+  if (initial.error || !pr || !watchPullRequestMatches(pr, base.fact.identity, expectedHead)) return fail('IN_LABEL_SYNC_HEAD_CHANGED', 'Bound PR identity, head, or base cannot be verified', 'blocked');
+  const mapping = readTrustedWatchMapping(base.resolved.repoRoot, pr.base.sha);
+  if (mapping.error) return fail(mapping.error.code, mapping.error.message);
+  return executeWatchInLabels({ base, pr, prIdentity: base.prIdentity, prNumber: base.prNumber, expectedHead, mapping: mapping.value, options });
 }
 
 function activityMutation(content: string, line: string): TaskMutation[] {
@@ -1886,6 +1961,6 @@ async function skipPlatformPullRequestFact(taskRef: string, options: SkipFactOpt
   return withActivityWarnings(taskRef, options.cwd, await skipPlatformPullRequestFactWithProjection(taskRef, options));
 }
 
-export { bindPlatformPullRequest, createPlatformPullRequest, inspectPlatformPullRequest, inspectPlatformPullRequestByNumber, recoverCreatedPullRequest, resolveExternalPullRequestWithWarnings as resolveExternalPullRequest, skipPlatformPullRequestFact, selectExternalPullRequest, syncPlatformPullRequest, syncPlatformPullRequestInLabels };
+export { syncWatchPullRequestInLabels, bindPlatformPullRequest, createPlatformPullRequest, inspectPlatformPullRequest, inspectPlatformPullRequestByNumber, recoverCreatedPullRequest, resolveExternalPullRequestWithWarnings as resolveExternalPullRequest, skipPlatformPullRequestFact, selectExternalPullRequest, syncPlatformPullRequest, syncPlatformPullRequestInLabels };
 export type { BindOptions, CreateOptions, ExternalPullRequestResult, ExternalPullRequestSelection, PullRequestPrimaryResult, PullRequestResult, PullRequestSnapshot, ResolveExternalOptions, SkipFactOptions, SyncOptions };
 export { warningResultForPrimary };

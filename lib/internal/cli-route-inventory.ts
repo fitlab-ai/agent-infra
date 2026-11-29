@@ -47,7 +47,7 @@ export const INTERNAL_HANDLER_ROUTE_SELECTORS = Object.freeze({
   'platform-context': ['resolve'],
   'platform-comment': ['list', 'recover', 'owner', 'backfill', 'stage-summary', 'sync'],
   'platform-issue': ['inspect', 'create', 'bind', 'sync'],
-  'platform-pr': ['inspect', 'summary-context', 'resolve-external', 'create', 'bind', 'skip', 'sync', 'change-report', 'summary-sync', 'sync-in-labels'],
+  'platform-pr': ['inspect', 'summary-context', 'resolve-external', 'create', 'bind', 'skip', 'sync', 'change-report', 'summary-sync', 'sync-in-labels', 'sync-watch-in-labels'],
   'platform-pr-review': ['inspect', 'list', 'publish-pr', 'publish-task'],
   'pr-review-grade': ['decide', 'resolve-host', 'verify-artifact'],
   'platform-checks': ['inspect', 'watch', 'resolve-run', 'logs'],

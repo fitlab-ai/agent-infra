@@ -8,9 +8,9 @@ const workflowTargets = [
   "templates/.github/workflows/pr-label.yml"
 ];
 
-test("pr-label workflows use the same stable published package", () => {
-  const root = read(workflowTargets[0]!);
-  assert.match(root, /npm exec --yes --package="@fitlab-ai\/agent-infra@latest" -- agent-infra-internal platform-pr sync-in-labels/);
+test("distributed pr-label workflow uses the stable published package", () => {
+  const template = read(workflowTargets[1]!);
+  assert.match(template, /npm exec --yes --package="@fitlab-ai\/agent-infra@latest" -- agent-infra-internal platform-pr sync-in-labels/);
 });
 
 test("pr-label workflow reacts to PR open and synchronize events", () => {
@@ -26,11 +26,12 @@ test("pr-label workflow delegates in-label authority and backfills assignees", (
   workflowTargets.forEach((relativePath) => {
     const content = read(relativePath);
 
-    assert.match(content, /--pr "\$PR_NUMBER"/, `${relativePath} should sync labels against the PR target`);
-    assert.match(content, /platform-pr sync-in-labels/, `${relativePath} should use the typed in-label intent`);
     assert.match(content, /issues: write/, `${relativePath} should request issue write permission for PR labels`);
     assert.match(content, /pull-requests: write/, `${relativePath} should request pull request write permission for assignee updates`);
     assert.match(content, /ASSIGNEES_JSON: \$\{\{ toJSON\(github\.event\.pull_request\.assignees\) \}\}/, `${relativePath} should inspect current assignees from the event payload`);
     assert.match(content, /--add-assignee "\$CREATOR"/, `${relativePath} should assign the PR creator when no assignee exists`);
   });
+  const template = read(workflowTargets[1]!);
+  assert.match(template, /--pr "\$PR_NUMBER"/);
+  assert.match(template, /platform-pr sync-in-labels/);
 });

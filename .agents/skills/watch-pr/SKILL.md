@@ -52,6 +52,10 @@ description: >
 
 随后调用 `platform-pr summary-context` 获取当前权威 PR snapshot，按共享 PR change-report contract 重建完整 PR 的 `pr-change-report.json`，再用结构化摘要 JSON 调用 `summary-sync --change-report-file ... --result no_op --strict` 刷新同一条摘要。保留测试、Review 和人工校验的真实状态；不得依赖后续事件或最终验证。报告始终绑定当前 base/head/merge-base/patch。
 
+仅当 verified task 绑定和权威 provider scope 均为 `fitlab-ai/agent-infra` 时，在此刷新周期取得 snapshot 的完整 head SHA `H`，调用 `agent-infra-internal platform-pr sync-watch-in-labels {task-id} --agent {agent} --head {H}`。检查结果中的 error、关联原因、PR 的 `labels:in:pull-request` 和资源；唯一同仓关联还须检查 Issue 对应操作及资源。只接受已回读确认的 `applied` 或 `no-op`；零/多关联按返回原因保留 PR-only，`TRIAGE_REQUIRED`、skipped、失败、部分或未知结果进入步骤 4，不盲目重试。调用前后 head 或身份变化时，记录可能已有写入，重新进入新 head 的刷新；无法确定则求助。其他仓库不调用此入口。
+
+`platform-checks watch` 返回后，在按 `readiness.state` 分流前比较 `readiness.headSha` 与已完成标签及摘要刷新的 `H`；不一致则重新执行本步骤的新 head 刷新，缺失或长期不稳定则进入步骤 4。其他仓库保持既有 readiness 流程。
+
 `--strict` 将报告或摘要刷新失败保留为 `failed/blocked`，不得把 warning 当作成功；刷新失败时不得进入 ready/complete 出口，按步骤 4 记录阻塞。刷新成功后，消费 `summary-sync` 结构化结果的 `nextAction`：`review-code` 立即结束 readiness/self-heal 路径，按步骤 7 的代码审查分支退出；`watch-pr` 才继续调用 `agent-infra-internal platform-checks watch {task-id} --interval-seconds 30 --deadline-seconds 1800`。缺失或 invalid `nextAction` 按刷新失败处理，不推断为 `watch-pr`。readiness 只按结构化 `readiness.state` 分流：`ready` 进入步骤 7，`conflicting` 或 `checks-failed` 进入步骤 3，`pending|timed-out|cancelled` 进入步骤 4。
 
 ### 3. 自愈循环

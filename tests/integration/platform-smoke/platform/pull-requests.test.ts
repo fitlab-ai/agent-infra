@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 
-import { inspectPlatformPullRequestByNumber, selectExternalPullRequest, syncPlatformPullRequestInLabels, warningResultForPrimary } from '../../../../lib/platform/pull-requests.ts';
+import { inspectPlatformPullRequestByNumber, selectExternalPullRequest, syncPlatformPullRequestInLabels, syncWatchPullRequestInLabels, warningResultForPrimary } from '../../../../lib/platform/pull-requests.ts';
 import { syncPlatformPullRequest } from '../../../../lib/platform/coordinated-writes.ts';
 import { inspectGitHubIssueClosingChangeRequests, normalizePullRequest } from '../../../../lib/platform/github-data.ts';
 import type { GitHubClient, RequestOptions } from '../../../../lib/platform/github-client.ts';
@@ -268,8 +268,13 @@ function boundPullRequestFixture(options: {
   identityMismatch?: boolean;
   identityMismatchOnReread?: boolean;
   prLabels?: string[];
+  watch?: boolean;
+  associatedRepository?: string;
+  changeHeadAfterWrites?: boolean;
 } = {}) {
   const root = prByNumberFixture();
+  const repository = options.watch ? 'fitlab-ai/agent-infra' : 'o/r';
+  if (options.watch) execFileSync('git', ['remote', 'set-url', 'origin', `git@github.com:${repository}.git`], { cwd: root });
   execFileSync('git', ['config', 'user.name', 'Test'], { cwd: root });
   execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root });
   fs.writeFileSync(path.join(root, 'base.txt'), 'base\n');
@@ -282,14 +287,20 @@ function boundPullRequestFixture(options: {
   fs.writeFileSync(path.join(root, '.agents', '.airc.json'), JSON.stringify({
     platform: { type: 'github' }, labels: { in: { core: ['lib/'] } }
   }));
+  if (options.watch) {
+    execFileSync('git', ['add', '-f', '.agents/.airc.json'], { cwd: root });
+    execFileSync('git', ['commit', '-qm', 'trusted config'], { cwd: root });
+  }
+  const baseSha = options.watch ? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim() : 'base-42';
+  const headSha = options.watch ? 'a'.repeat(40) : 'sha-42';
   const taskId = 'TASK-20260101-000001';
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
   fs.mkdirSync(taskDir, { recursive: true });
   const fact = buildBoundFact({
     identity: {
-      repository: 'o/r', resource: { kind: 'number', value: 42 }, url: 'https://github.com/o/r/pull/42',
-      head: { repository: 'o/r', ref: 'feature', sha: 'sha-42' },
-      base: { repository: 'o/r', ref: 'main', sha: 'base-42' }
+      repository, resource: { kind: 'number', value: 42 }, url: `https://github.com/${repository}/pull/42`,
+      head: { repository, ref: 'feature', sha: headSha },
+      base: { repository, ref: 'main', sha: baseSha }
     }, source: 'created', verifiedAt: '2026-01-01T00:00:00.000Z', remoteState: 'open', issueIdentity: { kind: 'number', value: 7 }
   });
   fs.writeFileSync(path.join(taskDir, 'task.md'), [
@@ -332,13 +343,14 @@ function boundPullRequestFixture(options: {
     if (args[1] === 'graphql' && args.some((arg) => arg.includes('viewer { login }'))) {
       return { ok: true, value: { data: { viewer: { login: 'codex' } } } };
     }
-    if (args[0] === 'api' && args[1] === 'repos/o/r') {
-      return { ok: true, value: { full_name: 'o/r', fork: false, permissions: { triage: true, push: false, admin: false } } };
+    if (args[0] === 'api' && args[1] === `repos/${repository}`) {
+      return { ok: true, value: { full_name: repository, fork: false, permissions: { triage: true, push: false, admin: false } } };
     }
     if (/pulls\/42$/.test(args[1] || '')) {
       pullRequestReads += 1;
       const identityMismatch = options.identityMismatch || (options.identityMismatchOnReread && pullRequestReads > 1);
-      return { ok: true, value: { ...remote(identityMismatch ? 43 : 42), body: prBody, labels: prLabels.map((name) => ({ name })) } };
+      const pr = remote(identityMismatch ? 43 : 42);
+      return { ok: true, value: { ...pr, html_url: `https://github.com/${repository}/pull/${pr.number}`, head: { ...pr.head, sha: options.changeHeadAfterWrites && writes.length ? 'b'.repeat(40) : headSha, repo: { full_name: repository } }, base: { ...pr.base, sha: baseSha, repo: { full_name: repository } }, body: prBody, labels: prLabels.map((name) => ({ name })) } };
     }
   };
 
@@ -351,27 +363,36 @@ function boundPullRequestFixture(options: {
     return { ok: true, value: {} };
   };
 
+  const watchEvidence = (args: string[], endpoint: string) => {
+    if (!options.watch) return undefined;
+    if (/pulls\/42\/files\?/.test(endpoint)) return { ok: true, value: [[{ filename: 'lib/core.ts' }]] };
+    if (args[1] === 'graphql' && args.some((arg) => arg.includes('closingIssuesReferences'))) return { ok: true, value: { data: { repository: { pullRequest: { closingIssuesReferences: { nodes: [{ id: 'I_7', number: 7, repository: { nameWithOwner: options.associatedRepository || repository } }], pageInfo: { hasNextPage: false, endCursor: null } } } } } } };
+  };
+
+  const labelWrite = (args: string[], endpoint: string, request: RequestOptions) => {
+    if (args.includes('DELETE') && /issues\/(7|42)\/labels\//.test(endpoint)) return deleteLabels(endpoint);
+    if (args.includes('POST') && /issues\/(7|42)\/labels$/.test(endpoint)) return postLabels(endpoint, request);
+  };
+
   const client: GitHubClient = {
     version() { return { ok: true, value: '2.72.0' }; },
     json(args: string[], request: RequestOptions = {}) {
       const endpoint = args.find((arg) => arg.startsWith('repos/')) || '';
       const identity = readIdentity(args);
       if (identity !== undefined) return identity;
+      const evidence = watchEvidence(args, endpoint);
+      if (evidence !== undefined) return evidence;
       if (/labels\?per_page=100$/.test(endpoint)) return { ok: true, value: [[{ name: 'in: core' }, { name: 'in: stale' }]] };
       if (/issues\/7$/.test(args[1] || '')) return { ok: true, value: {
-        number: 7, id: 70, node_id: 'I_7', html_url: 'https://github.com/o/r/issues/7', state: 'open', title: 'Issue', body: '',
+        number: 7, id: 70, node_id: 'I_7', html_url: `https://github.com/${repository}/issues/7`, state: 'open', title: 'Issue', body: '',
         labels: issueLabels.map((name) => ({ name })), assignees: [{ login: 'codex' }], milestone: { title: issueMilestone }
       } };
       if (/milestones\?state=open/.test(endpoint)) {
         if (options.milestoneFailure) return { ok: false, error: { code: 'NETWORK_TRANSIENT', message: 'milestone lookup failed', retryable: true } };
         return { ok: true, value: [[{ title: '1.0.0', number: 100 }, { title: '1.0.1', number: 101 }]] };
       }
-      if (args.includes('DELETE') && /issues\/(7|42)\/labels\//.test(endpoint)) {
-        return deleteLabels(endpoint);
-      }
-      if (args.includes('POST') && /issues\/(7|42)\/labels$/.test(endpoint)) {
-        return postLabels(endpoint, request);
-      }
+      const labelResult = labelWrite(args, endpoint, request);
+      if (labelResult !== undefined) return labelResult;
       if (args.includes('PATCH') && /issues\/42$/.test(endpoint)) {
         return patchPullRequest(endpoint, request);
       }
@@ -380,10 +401,90 @@ function boundPullRequestFixture(options: {
     text() { return { ok: true, value: '' }; }
   } as unknown as GitHubClient;
   return {
-    root, taskId, client, writes, issuePatchPayloads,
+    root, taskId, client, writes, issuePatchPayloads, headSha, baseSha,
     getIssueLabels: () => issueLabels, getPrLabels: () => prLabels
   };
 }
+
+test('watch in-label sync binds the head and trusted mapping and distinguishes changes from no-op', async () => {
+  const fixture = boundPullRequestFixture({ watch: true });
+  try {
+    const stale = await syncWatchPullRequestInLabels(fixture.taskId, 'b'.repeat(40), { cwd: fixture.root, client: fixture.client });
+    assert.equal(stale.error?.code, 'IN_LABEL_SYNC_HEAD_CHANGED');
+    assert.deepEqual(fixture.writes, []);
+    const applied = await syncWatchPullRequestInLabels(fixture.taskId, fixture.headSha, { cwd: fixture.root, client: fixture.client });
+    assert.equal(applied.status, 'applied', JSON.stringify(applied));
+    assert.deepEqual(fixture.getIssueLabels().sort(), ['in: core', 'keep']);
+    assert.deepEqual(fixture.getPrLabels().sort(), ['in: core', 'type: feature']);
+    const replay = await syncWatchPullRequestInLabels(fixture.taskId, fixture.headSha, { cwd: fixture.root, client: fixture.client });
+    assert.equal(replay.status, 'no-op', JSON.stringify(replay));
+    const configPath = path.join(fixture.root, '.agents', '.airc.json');
+    const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    config.labels.in = { other: ['lib/'] };
+    fs.writeFileSync(configPath, JSON.stringify(config));
+    const count = fixture.writes.length;
+    const mismatch = await syncWatchPullRequestInLabels(fixture.taskId, fixture.headSha, { cwd: fixture.root, client: fixture.client });
+    assert.equal(mismatch.error?.code, 'IN_LABEL_SYNC_CONFIG_MISMATCH');
+    assert.equal(fixture.writes.length, count);
+  } finally { fs.rmSync(fixture.root, { recursive: true, force: true }); }
+});
+
+test('task-bound watch label CLI uses the verified head and reports applied then no-op', () => {
+  const fixture = boundPullRequestFixture({ watch: true });
+  try {
+    const statePath = path.join(fixture.root, 'mock-gh-state.json');
+    const mockPath = path.join(fixture.root, 'mock-gh.cjs');
+    fs.writeFileSync(statePath, JSON.stringify({ pr: ['in: stale', 'type: feature'], issue: ['in: stale', 'keep'], writes: [] }));
+    fs.writeFileSync(mockPath, `
+const fs = require('node:fs');
+const args = process.argv.slice(2), statePath = ${JSON.stringify(statePath)};
+const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+const endpoint = args.find(x => x.startsWith('repos/')) || args[1] || '', repo = 'fitlab-ai/agent-infra';
+let value;
+if (args[0] === '--version') { console.log('gh version 2.72.0'); process.exit(0); }
+if (endpoint === 'graphql' && args.some(x => x.includes('viewer { login }'))) value = {data:{viewer:{login:'codex'}}};
+else if (endpoint === 'graphql' && args.some(x => x.includes('closingIssuesReferences'))) value = {data:{repository:{pullRequest:{closingIssuesReferences:{nodes:[{id:'I_7',number:7,repository:{nameWithOwner:repo}}],pageInfo:{hasNextPage:false,endCursor:null}}}}}};
+else if (endpoint === 'repos/' + repo) value = {full_name:repo,fork:false,permissions:{triage:true,push:false,admin:false}};
+else if (/pulls\\/42$/.test(endpoint)) value = {number:42,node_id:'PR_42',html_url:'https://github.com/'+repo+'/pull/42',state:'open',title:'Title',body:'Body',draft:false,head:{ref:'feature',sha:${JSON.stringify(fixture.headSha)},repo:{full_name:repo}},base:{ref:'main',sha:${JSON.stringify(fixture.baseSha)},repo:{full_name:repo}},labels:state.pr.map(name=>({name})),assignees:[],milestone:null};
+else if (/pulls\\/42\\/files\\?/.test(endpoint)) value = [[{filename:'lib/core.ts'}]];
+else if (/labels\\?per_page=100$/.test(endpoint)) value = [[{name:'in: core'},{name:'in: stale'}]];
+else if (/issues\\/7$/.test(endpoint)) value = {number:7,id:70,node_id:'I_7',html_url:'https://github.com/'+repo+'/issues/7',state:'open',title:'Issue',body:'',labels:state.issue.map(name=>({name})),assignees:[],milestone:null};
+else if (args.includes('DELETE') && /issues\\/(7|42)\\/labels\\//.test(endpoint)) { const key=endpoint.includes('/issues/7/')?'issue':'pr'; state[key]=state[key].filter(x=>x!==decodeURIComponent(endpoint.split('/labels/')[1])); state.writes.push(endpoint); value={}; }
+else if (args.includes('POST') && /issues\\/(7|42)\\/labels$/.test(endpoint)) { const key=endpoint.includes('/issues/7/')?'issue':'pr'; state[key].push(...JSON.parse(fs.readFileSync(0,'utf8')).labels); state.writes.push(endpoint); value={}; }
+else { console.error('unexpected mock gh request', args.join(' ')); process.exit(1); }
+fs.writeFileSync(statePath, JSON.stringify(state)); console.log(JSON.stringify(value));
+`);
+    const run = () => spawnSync(process.execPath, ['--experimental-strip-types', path.resolve('bin/internal-cli.ts'), 'platform-pr', 'sync-watch-in-labels', fixture.taskId, '--agent', 'codex', '--head', fixture.headSha, '--cwd', fixture.root], {
+      encoding: 'utf8', env: { ...process.env, AGENT_INFRA_GH_BIN: process.execPath, AGENT_INFRA_GH_ARGS_JSON: JSON.stringify([mockPath]) }
+    });
+    const first = run();
+    assert.equal(first.status, 0, first.stderr || first.stdout);
+    assert.equal(JSON.parse(first.stdout).status, 'applied');
+    const second = run();
+    assert.equal(second.status, 0, second.stderr || second.stdout);
+    assert.equal(JSON.parse(second.stdout).status, 'no-op');
+    const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    assert.deepEqual(state.pr.sort(), ['in: core', 'type: feature']);
+    assert.deepEqual(state.issue.sort(), ['in: core', 'keep']);
+    assert.equal(state.writes.length, 4);
+  } finally { fs.rmSync(fixture.root, { recursive: true, force: true }); }
+});
+
+test('watch in-label sync keeps an unrelated association PR-only and reports failures and drift', async () => {
+  for (const options of [{ associatedRepository: 'other/repo' }, { failPullRequestLabel: true }, { changeHeadAfterWrites: true }]) {
+    const fixture = boundPullRequestFixture({ watch: true, ...options });
+    try {
+      const result = await syncWatchPullRequestInLabels(fixture.taskId, fixture.headSha, { cwd: fixture.root, client: fixture.client });
+      if (options.associatedRepository) {
+        assert.equal(result.status, 'degraded', JSON.stringify(result));
+        assert.ok(fixture.writes.every((write) => !write.includes('/issues/7/')));
+      } else if (options.failPullRequestLabel) {
+        assert.notEqual(result.status, 'no-op');
+        assert.ok(result.error, JSON.stringify(result));
+      } else assert.equal(result.error?.code, 'IN_LABEL_SYNC_HEAD_CHANGED');
+    } finally { fs.rmSync(fixture.root, { recursive: true, force: true }); }
+  }
+});
 
 test('task-bound PR sync reads milestone prerequisites before writing Issue labels', async () => {
   const fixture = boundPullRequestFixture({ milestoneFailure: true });
