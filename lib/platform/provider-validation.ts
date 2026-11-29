@@ -608,6 +608,7 @@ function validators(providerType: string, declaration?: ProviderIdentityDeclarat
     'changeRequests.listFiles': (value) => arrayValue(value, 'pull request files').map((entry) => stringValue(entry, 'pull request files[]')),
     'changeRequests.listClosingIssues': (value) => arrayValue(value, 'closing issues').map((entry) => {
       const item = record(entry, 'closing issue');
+      if ('kind' in item) return identity(item, 'closing issue', declaredIdentityKind(declaration, 'issue'));
       exactKeys(item, ['identity', 'id', 'repository'], 'closing issue');
       return { identity: identity(item.identity, 'closing issue.identity', declaredIdentityKind(declaration, 'issue')), id: stringValue(item.id, 'closing issue.id'), repository: stringValue(item.repository, 'closing issue.repository') };
     }),

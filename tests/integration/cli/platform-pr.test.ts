@@ -93,6 +93,39 @@ test('platform-pr sync-in-labels routes all remote reads and writes through an e
   }
 });
 
+test('platform-pr sync-in-labels rejects legacy association evidence in snapshot mode before writing', () => {
+  const root = createTempDir('platform-pr-legacy-scoped-');
+  const calls = path.join(root, 'provider-calls.txt');
+  const provider = path.join(root, 'provider.mjs');
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: root });
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root });
+    fs.mkdirSync(path.join(root, '.agents'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.agents', '.airc.json'), JSON.stringify({
+      platform: { type: 'trae', providers: { trae: { source: provider, config: { callsPath: calls } } } },
+      labels: { in: { core: ['lib/'] } }
+    }));
+    execFileSync('git', ['add', '-f', '.agents/.airc.json'], { cwd: root });
+    execFileSync('git', ['commit', '-qm', 'trusted config'], { cwd: root });
+    const baseSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+    const legacy = fs.readFileSync(filePath('tests/fixtures/platform-providers/in-label-provider.mjs'), 'utf8');
+    fs.writeFileSync(provider, legacy.replaceAll("'b'.repeat(40)", JSON.stringify(baseSha)));
+    const snapshot = path.join(root, 'snapshot.json');
+    fs.writeFileSync(snapshot, JSON.stringify({ number: 1, repository: 'external/project', state: 'open',
+      head: { repository: 'external/project', ref: 'feature', sha: 'a'.repeat(40) },
+      base: { repository: 'external/project', ref: 'main', sha: baseSha } }));
+    const output = run(['sync-in-labels', '--pr', '1', '--expected-snapshot-file', snapshot], {
+      cwd: root, env: { AGENT_INFRA_GH_BIN: path.join(root, 'github-must-not-run') }
+    });
+    assert.equal(output.status, 1, output.stderr || output.stdout);
+    assert.equal(JSON.parse(output.stdout).error.code, 'IN_LABEL_SYNC_ASSOCIATION_INVALID');
+    const operations = fs.readFileSync(calls, 'utf8').trim().split('\n');
+    assert.ok(operations.includes('changeRequests.listClosingIssues'));
+    assert.ok(!operations.includes('issues.update') && !operations.includes('changeRequests.update'));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 for (const identityKind of ['id', 'key']) {
   test(`platform-pr sync-in-labels preserves external ${identityKind} closing Issue identity`, () => {
     const root = createTempDir(`platform-pr-${identityKind}-`);

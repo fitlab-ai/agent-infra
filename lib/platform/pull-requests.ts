@@ -880,9 +880,19 @@ type InLabelAssociationContext = InLabelReadContext & {
   repositoryLabels: Set<string>;
 };
 
-function selectClosingAssociation(items: import('./provider-contract.ts').ClosingIssueAssociation[], repository: string) {
+function selectClosingAssociation(items: (ResourceIdentity | import('./provider-contract.ts').ClosingIssueAssociation)[], repository: string) {
   const only = items.length === 1 ? items[0]! : null;
-  return only && only.repository.toLowerCase() === repository.toLowerCase() ? only : null;
+  if (!only) return null;
+  if (!('identity' in only)) return only;
+  return only.repository.toLowerCase() === repository.toLowerCase() ? only : null;
+}
+
+function associationIdentity(item: ResourceIdentity | import('./provider-contract.ts').ClosingIssueAssociation | null): ResourceIdentity | null {
+  return item ? ('identity' in item ? item.identity : item) : null;
+}
+
+function associationNodeId(item: ResourceIdentity | import('./provider-contract.ts').ClosingIssueAssociation | null): string | null {
+  return item && 'identity' in item ? item.id : null;
 }
 
 async function inspectAssociatedIssue(input: InLabelAssociationContext, identity: ResourceIdentity) {
@@ -891,8 +901,10 @@ async function inspectAssociatedIssue(input: InLabelAssociationContext, identity
     : unsupportedProviderOperation(input.provider, 'issues.inspect');
 }
 
-function associatedIssueMatches(issue: ProviderIssueSnapshot, association: import('./provider-contract.ts').ClosingIssueAssociation): boolean {
-  return issue.id === association.id && resourceIdentityEquals(issue.identity, association.identity);
+function associatedIssueMatches(issue: ProviderIssueSnapshot, association: ResourceIdentity | import('./provider-contract.ts').ClosingIssueAssociation): boolean {
+  return 'identity' in association
+    ? issue.id === association.id && resourceIdentityEquals(issue.identity, association.identity)
+    : resourceIdentityEquals(issue.identity, association);
 }
 
 async function associateInLabelIssue(input: InLabelAssociationContext): Promise<PullRequestResult> {
@@ -902,10 +914,11 @@ async function associateInLabelIssue(input: InLabelAssociationContext): Promise<
     : unsupportedProviderOperation(provider, 'changeRequests.listClosingIssues');
   if (!association.ok) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, association.error);
 
+  if (options.expectedSnapshot && association.value.some((item) => !('identity' in item))) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, { code: 'IN_LABEL_SYNC_ASSOCIATION_INVALID', message: 'Closing Issue repository and node identity evidence is required', retryable: false });
   const selected = selectClosingAssociation(association.value, repository);
-  const issueIdentity = selected?.identity || null;
+  const issueIdentity = associationIdentity(selected);
   const issueNumber = issueIdentity ? resourceIdentityNumber(issueIdentity) : null;
-  const closingIssueIdentities = selected ? [selected.identity] : [];
+  const closingIssueIdentities = issueIdentity ? [issueIdentity] : [];
   const associationReason = selected ? null : association.value.length > 1 ? 'ISSUE_ASSOCIATION_AMBIGUOUS' : 'ISSUE_ASSOCIATION_NONE';
   let issue: ProviderIssueSnapshot | null = null;
   if (issueIdentity) {
@@ -915,7 +928,7 @@ async function associateInLabelIssue(input: InLabelAssociationContext): Promise<
     issue = fetchedIssue.value;
   }
 
-  return planAndSyncInLabelResources({ provider, context, operationContext, repository, pullRequestIdentity, prNumber, fetched, changedFiles: changedFiles, mapping: mapping, repositoryLabels, closingIssueIdentities, issueIdentity, issueNumber, issue, options, expectedIssueId: selected?.id || null, associationReason });
+  return planAndSyncInLabelResources({ provider, context, operationContext, repository, pullRequestIdentity, prNumber, fetched, changedFiles: changedFiles, mapping: mapping, repositoryLabels, closingIssueIdentities, issueIdentity, issueNumber, issue, options, expectedIssueId: associationNodeId(selected), associationReason });
 }
 
 async function readInLabelEvidence(input: InLabelReadContext): Promise<PullRequestResult> {
