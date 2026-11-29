@@ -271,6 +271,9 @@ function boundPullRequestFixture(options: {
   watch?: boolean;
   associatedRepository?: string;
   changeHeadAfterWrites?: boolean;
+  scopeChange?: 'closed' | 'base-ref' | 'head-ref' | 'base-repo' | 'head-repo';
+  changeAfterWrite?: boolean;
+  noTriage?: boolean;
 } = {}) {
   const root = prByNumberFixture();
   const repository = options.watch ? 'fitlab-ai/agent-infra' : 'o/r';
@@ -339,19 +342,22 @@ function boundPullRequestFixture(options: {
     return { ok: true, value: {} };
   };
 
+  const readPullRequest = () => {
+    pullRequestReads += 1;
+    const identityMismatch = options.identityMismatch || (options.identityMismatchOnReread && pullRequestReads > 1);
+    const pr = remote(identityMismatch ? 43 : 42);
+    const change = pullRequestReads > 1 && (!options.changeAfterWrite || writes.length > 0) ? options.scopeChange : undefined;
+    return { ok: true, value: { ...pr, state: change === 'closed' ? 'closed' : pr.state, html_url: `https://github.com/${repository}/pull/${pr.number}`, head: { ...pr.head, ref: change === 'head-ref' ? 'other' : pr.head.ref, sha: options.changeHeadAfterWrites && writes.length ? 'b'.repeat(40) : headSha, repo: { full_name: change === 'head-repo' ? 'other/repo' : repository } }, base: { ...pr.base, ref: change === 'base-ref' ? 'other' : pr.base.ref, sha: baseSha, repo: { full_name: change === 'base-repo' ? 'other/repo' : repository } }, body: prBody, labels: prLabels.map((name) => ({ name })) } };
+  };
+
   const readIdentity = (args: string[]) => {
     if (args[1] === 'graphql' && args.some((arg) => arg.includes('viewer { login }'))) {
       return { ok: true, value: { data: { viewer: { login: 'codex' } } } };
     }
     if (args[0] === 'api' && args[1] === `repos/${repository}`) {
-      return { ok: true, value: { full_name: repository, fork: false, permissions: { triage: true, push: false, admin: false } } };
+      return { ok: true, value: { full_name: repository, fork: false, permissions: { triage: !options.noTriage, push: false, admin: false } } };
     }
-    if (/pulls\/42$/.test(args[1] || '')) {
-      pullRequestReads += 1;
-      const identityMismatch = options.identityMismatch || (options.identityMismatchOnReread && pullRequestReads > 1);
-      const pr = remote(identityMismatch ? 43 : 42);
-      return { ok: true, value: { ...pr, html_url: `https://github.com/${repository}/pull/${pr.number}`, head: { ...pr.head, sha: options.changeHeadAfterWrites && writes.length ? 'b'.repeat(40) : headSha, repo: { full_name: repository } }, base: { ...pr.base, sha: baseSha, repo: { full_name: repository } }, body: prBody, labels: prLabels.map((name) => ({ name })) } };
-    }
+    if (/pulls\/42$/.test(args[1] || '')) return readPullRequest();
   };
 
   const patchPullRequest = (endpoint: string, request: RequestOptions) => {
@@ -477,6 +483,18 @@ test('watch in-label sync keeps an unrelated association PR-only and reports fai
       const result = await syncWatchPullRequestInLabels(fixture.taskId, fixture.headSha, { cwd: fixture.root, client: fixture.client });
       if (options.associatedRepository) {
         assert.equal(result.status, 'degraded', JSON.stringify(result));
+        assert.equal(result.error, null);
+        assert.equal(result.operations.find((item) => item.name === 'closing-issues')?.reasonCode, 'ISSUE_ASSOCIATION_NONE');
+        const operation = result.operations.find((item) => item.name === 'labels:in:pull-request');
+        const resource = result.resources?.find((item) => item.kind === 'pull-request');
+        assert.equal(operation?.status, 'applied');
+        assert.equal(operation?.reasonCode, null);
+        assert.equal(resource?.effect, 'applied');
+        assert.deepEqual(resource.after?.sort(), ['in: core', 'type: feature']);
+        const replay = await syncWatchPullRequestInLabels(fixture.taskId, fixture.headSha, { cwd: fixture.root, client: fixture.client });
+        assert.equal(replay.status, 'degraded');
+        assert.equal(replay.operations.find((item) => item.name === 'labels:in:pull-request')?.status, 'no-op');
+        assert.equal(replay.resources?.find((item) => item.kind === 'pull-request')?.effect, 'no-op');
         assert.ok(fixture.writes.every((write) => !write.includes('/issues/7/')));
       } else if (options.failPullRequestLabel) {
         assert.notEqual(result.status, 'no-op');
@@ -484,6 +502,35 @@ test('watch in-label sync keeps an unrelated association PR-only and reports fai
       } else assert.equal(result.error?.code, 'IN_LABEL_SYNC_HEAD_CHANGED');
     } finally { fs.rmSync(fixture.root, { recursive: true, force: true }); }
   }
+});
+
+test('watch PR-only result preserves triage rejection and performs no writes', async () => {
+  const fixture = boundPullRequestFixture({ watch: true, associatedRepository: 'other/repo', noTriage: true });
+  try {
+    const result = await syncWatchPullRequestInLabels(fixture.taskId, fixture.headSha, { cwd: fixture.root, client: fixture.client });
+    assert.equal(result.status, 'degraded');
+    assert.equal(result.operations.find((item) => item.name === 'labels:in:pull-request')?.status, 'skipped');
+    assert.equal(result.operations.find((item) => item.name === 'labels:in:pull-request')?.reasonCode, 'TRIAGE_REQUIRED');
+    assert.deepEqual(fixture.writes, []);
+  } finally { fs.rmSync(fixture.root, { recursive: true, force: true }); }
+});
+
+test('watch in-label sync rejects same-SHA scope changes before writes and reports closure after writes', async () => {
+  for (const scopeChange of ['closed', 'base-ref', 'head-ref', 'base-repo', 'head-repo'] as const) {
+    const fixture = boundPullRequestFixture({ watch: true, scopeChange });
+    try {
+      const result = await syncWatchPullRequestInLabels(fixture.taskId, fixture.headSha, { cwd: fixture.root, client: fixture.client });
+      assert.equal(result.error?.code, 'IN_LABEL_SYNC_HEAD_CHANGED', scopeChange);
+      assert.deepEqual(fixture.writes, [], scopeChange);
+    } finally { fs.rmSync(fixture.root, { recursive: true, force: true }); }
+  }
+  const fixture = boundPullRequestFixture({ watch: true, scopeChange: 'closed', changeAfterWrite: true });
+  try {
+    const result = await syncWatchPullRequestInLabels(fixture.taskId, fixture.headSha, { cwd: fixture.root, client: fixture.client });
+    assert.equal(result.error?.code, 'IN_LABEL_SYNC_HEAD_CHANGED');
+    assert.equal(result.status, 'blocked');
+    assert.ok(fixture.writes.length > 0);
+  } finally { fs.rmSync(fixture.root, { recursive: true, force: true }); }
 });
 
 test('task-bound PR sync reads milestone prerequisites before writing Issue labels', async () => {

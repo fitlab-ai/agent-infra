@@ -70,7 +70,7 @@ type PullRequestResult = PlatformResult & {
   }>;
 };
 type InspectionOptions = { cwd?: string; client?: PlatformClient; runtimeVersion?: string };
-type WatchLabelScope = { headSha: string; baseSha: string; association: { number: number | null; id: string | null; reason: string | null }; mapping: Record<string, unknown> };
+type WatchLabelScope = { snapshot: PullRequestSnapshot; association: { number: number | null; id: string | null; reason: string | null }; mapping: Record<string, unknown> };
 type SharedOptions = { cwd?: string; client?: PlatformClient; runtimeVersion?: string; skipQueue?: boolean; coordinate?: CoordinatePlatformWrite; watchLabelScope?: WatchLabelScope };
 type CreateOptions = SharedOptions & {
   agent: string;
@@ -520,7 +520,8 @@ function providerPullRequestError(
 async function inspectExternalPullRequest(
   base: Awaited<ReturnType<typeof resolvedContext>> & { ok: true },
   prIdentity: ResourceIdentity,
-  requireFresh = false
+  requireFresh = false,
+  requireOpen = false
 ): Promise<PullRequestResult> {
   const prNumber = resourceIdentityNumber(prIdentity);
   const fallback = base.fact?.state === 'bound' && resourceIdentityEquals(base.fact.identity.resource, prIdentity)
@@ -532,6 +533,7 @@ async function inspectExternalPullRequest(
   if (!inspected.ok) return providerPullRequestError(base, inspected.error, prNumber);
   const identityError = inspectedPullRequestIdentityError(inspected.value, prIdentity);
   if (identityError) return providerPullRequestError(base, identityError, prNumber);
+  if (requireOpen && inspected.value.state !== 'open') return providerPullRequestError(base, { code: 'PR_NOT_OPEN', message: 'Pull request is not open', retryable: false }, prNumber);
   const freshError = requireFresh ? freshIdentityError(inspected.value) : null;
   if (freshError) return providerPullRequestError(base, freshError, prNumber);
   const pullRequest = normalizeProviderPullRequest(inspected.value, base.context.platform.repository!, prNumber || 0, fallback);
@@ -947,7 +949,7 @@ async function inspectInLabelPullRequest(input: Omit<InLabelReadContext, 'prNumb
   if (!inspected.ok) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, inspected.error);
   const identityError = inspectedPullRequestIdentityError(inspected.value, pullRequestIdentity);
   if (identityError) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, identityError);
-  if (options.watchLabelScope && ((inspected.value.headSha || inspected.value.head?.sha) !== options.watchLabelScope.headSha || (inspected.value.baseSha || inspected.value.base?.sha) !== options.watchLabelScope.baseSha)) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, { code: 'IN_LABEL_SYNC_HEAD_CHANGED', message: 'PR head or base changed before label synchronization', retryable: true });
+  if (options.watchLabelScope && !watchProviderSnapshotUnchanged(inspected.value, repository, prNumber, options.watchLabelScope.snapshot)) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, { code: 'IN_LABEL_SYNC_HEAD_CHANGED', message: 'PR state, head, or base changed before label synchronization', retryable: true });
   if (Number.isSafeInteger(inspected.value.number) && (inspected.value.number as number) > 0) {
     prNumber = inspected.value.number as number;
   }
@@ -989,9 +991,14 @@ function watchPullRequestMatches(pr: PullRequestSnapshot, identity: PrDeliveryId
 }
 
 function watchPullRequestUnchanged(current: PullRequestSnapshot, initial: PullRequestSnapshot): boolean {
-  return current.head.sha === initial.head.sha && current.base.sha === initial.base.sha && current.repository === initial.repository
+  return current.state === 'open' && current.head.sha === initial.head.sha && current.base.sha === initial.base.sha && current.repository === initial.repository
     && current.head.repository === initial.head.repository && current.head.ref === initial.head.ref
     && current.base.repository === initial.base.repository && current.base.ref === initial.base.ref;
+}
+
+function watchProviderSnapshotUnchanged(current: ProviderChangeRequestSnapshot, repository: string, number: number | null, initial: PullRequestSnapshot): boolean {
+  if (current.state !== 'open' || freshIdentityError(current)) return false;
+  return watchPullRequestUnchanged(normalizeProviderPullRequest(current, repository, number ?? 0), initial);
 }
 
 function readTrustedWatchMapping(cwd: string, baseSha: string): { value: Record<string, unknown>; error?: never } | { value?: never; error: { code: string; message: string } } {
@@ -1011,14 +1018,14 @@ function watchScopeIsValid(base: Extract<Awaited<ReturnType<typeof resolvedConte
     && base.fact.identity.repository === base.context.platform.repository && !!base.prIdentity && !!base.prNumber;
 }
 
-async function executeWatchInLabels(input: { base: Extract<Awaited<ReturnType<typeof resolvedContext>>, { ok: true }>; pr: PullRequestSnapshot; prIdentity: ResourceIdentity; prNumber: number; expectedHead: string; mapping: Record<string, unknown>; options: InspectionOptions }): Promise<PullRequestResult> {
-  const { base, pr, prIdentity, prNumber, expectedHead, mapping, options } = input;
+async function executeWatchInLabels(input: { base: Extract<Awaited<ReturnType<typeof resolvedContext>>, { ok: true }>; pr: PullRequestSnapshot; prIdentity: ResourceIdentity; prNumber: number; mapping: Record<string, unknown>; options: InspectionOptions }): Promise<PullRequestResult> {
+  const { base, pr, prIdentity, prNumber, mapping, options } = input;
   const client = (options.client || createGitHubClient()) as ReturnType<typeof createGitHubClient>;
   const association = fetchScopedClosingIssue(client, pr.repository, base.resolved.repoRoot, prNumber);
   if (!association.ok) return result('failed', base.resolved.taskId, base.issueNumber, prNumber, { platform: base.context.platform, capabilities: base.context.capabilities, error: { ...association.error, retryable: false } });
-  const scope = { headSha: expectedHead, baseSha: pr.base.sha, association: association.value, mapping };
+  const scope = { snapshot: pr, association: association.value, mapping };
   const synced = await inspectInLabelPullRequest({ cwd: base.resolved.repoRoot, provider: base.provider, context: base.context, operationContext: providerOperationContext(base.loadedContext), repository: pr.repository, pullRequestIdentity: prIdentity, options: { ...options, watchLabelScope: scope } });
-  const final = await inspectExternalPullRequest(base, prIdentity, true);
+  const final = await inspectExternalPullRequest(base, prIdentity, true, true);
   if (final.error || !final.pullRequest || !watchPullRequestUnchanged(final.pullRequest, pr)) return { ...synced, status: 'blocked', error: { code: 'IN_LABEL_SYNC_HEAD_CHANGED', message: 'PR changed after label synchronization; effects may be partial or unknown', retryable: true } };
   return synced;
 }
@@ -1029,12 +1036,12 @@ async function syncWatchPullRequestInLabels(taskRef: string, expectedHead: strin
   const fail = (code: string, message: string, status: 'failed' | 'blocked' = 'failed') => result(status, base.resolved.taskId, base.issueNumber, base.prNumber, { platform: base.context.platform, capabilities: base.context.capabilities, error: { code, message, retryable: status === 'blocked' } });
   if (!watchScopeIsValid(base) || base.fact?.state !== 'bound' || !base.prIdentity || !base.prNumber) return fail('IN_LABEL_SYNC_SCOPE_INVALID', 'Task and provider must bind the authorized repository and PR');
   if (!/^[a-f0-9]{40}$/i.test(expectedHead)) return fail('IN_LABEL_SYNC_HEAD_INVALID', 'Expected PR head must be a full SHA');
-  const initial = await inspectExternalPullRequest(base, base.prIdentity, true);
+  const initial = await inspectExternalPullRequest(base, base.prIdentity, true, true);
   const pr = initial.pullRequest;
   if (initial.error || !pr || !watchPullRequestMatches(pr, base.fact.identity, expectedHead)) return fail('IN_LABEL_SYNC_HEAD_CHANGED', 'Bound PR identity, head, or base cannot be verified', 'blocked');
   const mapping = readTrustedWatchMapping(base.resolved.repoRoot, pr.base.sha);
   if (mapping.error) return fail(mapping.error.code, mapping.error.message);
-  return executeWatchInLabels({ base, pr, prIdentity: base.prIdentity, prNumber: base.prNumber, expectedHead, mapping: mapping.value, options });
+  return executeWatchInLabels({ base, pr, prIdentity: base.prIdentity, prNumber: base.prNumber, mapping: mapping.value, options });
 }
 
 function activityMutation(content: string, line: string): TaskMutation[] {
