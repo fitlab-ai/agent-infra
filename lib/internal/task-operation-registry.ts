@@ -97,7 +97,6 @@ function internalTaskRoutes(): TaskOperationDescriptor[] {
     descriptor('internal', 'platform-pr', 'change-report', 'task-bound', 'remote-write'),
     descriptor('internal', 'platform-pr', 'summary-sync', 'task-bound', 'remote-write'),
     descriptor('internal', 'platform-pr', 'sync-in-labels', 'non-task', 'remote-write', 'none'),
-    descriptor('internal', 'platform-pr', 'sync-watch-in-labels', 'task-bound', 'remote-write'),
     descriptor('internal', 'platform-pr-review', 'inspect', 'non-task', 'diagnostic', 'none'),
     descriptor('internal', 'platform-pr-review', 'list', 'non-task', 'diagnostic', 'none'),
     descriptor('internal', 'platform-pr-review', 'publish-pr', 'non-task', 'remote-write', 'none'),

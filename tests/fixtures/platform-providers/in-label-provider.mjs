@@ -143,7 +143,7 @@ export default async function createPlatformProvider(input) {
       async listClosingIssues(request) {
         recordCall(config, 'changeRequests.listClosingIssues');
         if (JSON.stringify(request.target) !== JSON.stringify(pullRequestIdentity)) return wrongTarget('Closing issues target identity was not preserved');
-        return { ok: true, value: [issueIdentity] };
+        return { ok: true, value: [{ identity: issueIdentity, id: 'issue-7', repository: 'external/project' }] };
       },
       async listClosing() {
         recordCall(config, 'changeRequests.listClosing');

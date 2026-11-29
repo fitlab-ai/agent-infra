@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createGitHubProvider, fetchScopedClosingIssue } from '../../../lib/platform/github-provider.ts';
+import { createGitHubProvider } from '../../../lib/platform/github-provider.ts';
 import { invokeProviderOperation } from '../../../lib/platform/provider-validation.ts';
 import type { GitHubClient } from '../../../lib/platform/github-client.ts';
 
@@ -161,7 +161,7 @@ test('GitHub provider paginates and de-duplicates closing Issue identities', asy
       calls.push(args);
       page += 1;
       return { ok: true, value: { data: { repository: { pullRequest: { closingIssuesReferences: {
-        nodes: page === 1 ? [{ number: 5 }, { number: 6 }] : [{ number: 6 }, { number: 7 }],
+        nodes: (page === 1 ? [5, 6] : [6, 7]).map((number) => ({ id: `I_${number}`, number, repository: { nameWithOwner: 'acme/project' } })),
         pageInfo: page === 1 ? { hasNextPage: true, endCursor: 'cursor-1' } : { hasNextPage: false, endCursor: null }
       } } } } } } as never;
     },
@@ -174,10 +174,20 @@ test('GitHub provider paginates and de-duplicates closing Issue identities', asy
   });
 
   assert.deepEqual(result, { ok: true, value: [
-    { kind: 'number', value: 5 }, { kind: 'number', value: 6 }, { kind: 'number', value: 7 }
+    { identity: { kind: 'number', value: 5 }, id: 'I_5', repository: 'acme/project' }, { identity: { kind: 'number', value: 6 }, id: 'I_6', repository: 'acme/project' }, { identity: { kind: 'number', value: 7 }, id: 'I_7', repository: 'acme/project' }
   ] });
   assert.equal(calls.length, 2);
   assert.ok(calls[1]?.includes('cursor=cursor-1'));
+});
+
+test('GitHub closing Issue pagination rejects repeated cursors and conflicting identities', async () => {
+  for (const nodes of [[{ id: 'I_5', number: 5, repository: { nameWithOwner: 'acme/project' } }], [{ id: 'I_5', number: 5, repository: { nameWithOwner: 'acme/project' } }, { id: 'I_6', number: 5, repository: { nameWithOwner: 'acme/project' } }]]) {
+    const client = { version: () => ({ ok: true, value: '2.72.0' }), json: () => ({ ok: true, value: { data: { repository: { pullRequest: { closingIssuesReferences: { nodes, pageInfo: { hasNextPage: true, endCursor: 'repeat' } } } } } } }), text: () => ({ ok: true, value: '' }) } as unknown as GitHubClient;
+    const provider = createGitHubProvider({ providerType: 'github', contractVersion: 2, repositoryRoot: '/repo', config: {} }, client);
+    const result = await provider.changeRequests!.listClosingIssues!({ context: { repositoryRoot: '/repo', workingDirectory: '/repo', scopeId: 'acme/project' }, target: { kind: 'number', value: 31 } });
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.equal(result.error.code, 'IN_LABEL_SYNC_ASSOCIATION_INVALID');
+  }
 });
 
 test('release-note provider emits typed history and keeps commit and closing-issue facts linked', async () => {
@@ -268,16 +278,4 @@ test('release inspection preserves request order, defaults, and failure short ci
   assert.deepEqual(calls.map((args) => args.slice(0, 2)), [['release', 'view'], ['run', 'list']]);
   failRuns = true;
   assert.deepEqual(await provider.releases!.inspect(input), { ok: false, error: { code: 'RUNS_FAILED', message: 'runs failed' } });
-});
-
-
-test('scoped closing association only selects the unique verified same-repository Issue', () => {
-  const makeClient = (nodes: unknown[]) => ({
-    json: () => ({ ok: true, value: { data: { repository: { pullRequest: { closingIssuesReferences: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } } } } } })
-  }) as unknown as GitHubClient;
-  const node = { id: 'I_5', number: 5, repository: { nameWithOwner: 'acme/project' } };
-  assert.deepEqual(fetchScopedClosingIssue(makeClient([node]), 'acme/project', '/repo', 31), { ok: true, value: { number: 5, id: 'I_5', reason: null } });
-  assert.deepEqual(fetchScopedClosingIssue(makeClient([{ ...node, repository: { nameWithOwner: 'other/project' } }]), 'acme/project', '/repo', 31), { ok: true, value: { number: null, id: null, reason: 'ISSUE_ASSOCIATION_NONE' } });
-  assert.equal(fetchScopedClosingIssue(makeClient([{ number: 5 }]), 'acme/project', '/repo', 31).ok, false);
-  assert.equal(fetchScopedClosingIssue(makeClient([node, { ...node, id: 'I_6', number: 6 }]), 'acme/project', '/repo', 31).ok, true);
 });

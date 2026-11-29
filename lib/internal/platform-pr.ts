@@ -6,8 +6,7 @@ import {
   inspectPlatformPullRequest,
   resolveExternalPullRequest,
   skipPlatformPullRequestFact,
-  syncPlatformPullRequestInLabels,
-  syncWatchPullRequestInLabels
+  syncPlatformPullRequestInLabels
 } from '../platform/pull-requests.ts';
 import { bindPlatformPullRequest, createPlatformPullRequest, syncPlatformPullRequest } from '../platform/coordinated-writes.ts';
 import type { PullRequestResult } from '../platform/pull-requests.ts';
@@ -22,15 +21,14 @@ const USAGE = `Usage: agent-infra-internal platform-pr inspect <task-ref> [--cwd
        agent-infra-internal platform-pr bind <task-ref> --pr <token> --agent <agent> [--dry-run] [--cwd <path>]
        agent-infra-internal platform-pr skip <task-ref> --agent <agent> [--dry-run] [--cwd <path>]
        agent-infra-internal platform-pr sync <task-ref> --agent <agent> [--metadata] [--closing-issue] --result <pr_created|pr_reused|no_op> [--dry-run] [--cwd <path>]
-       agent-infra-internal platform-pr sync-in-labels --pr <token> [--dry-run] [--cwd <path>]
-       agent-infra-internal platform-pr sync-watch-in-labels <task-ref> --agent <agent> --head <sha> [--cwd <path>]
+       agent-infra-internal platform-pr sync-in-labels --pr <token> [--expected-snapshot-file <path>] [--dry-run] [--cwd <path>]
        agent-infra-internal platform-pr summary-context <task-ref> [--cwd <path>]
        agent-infra-internal platform-pr change-report <task-ref> --agent <agent> --mechanical-file <path> --precheck-file <path> [--dry-run] [--cwd <path>]
        agent-infra-internal platform-pr summary-sync <task-ref> --agent <agent> --body-file <path|-> --change-report-file <path> --result <pr_created|pr_reused|no_op> [--manual-phase pending|final ...] [--strict] [--dry-run] [--cwd <path>]
 `;
 
 const BOOLEAN_FLAGS = new Set(['--draft', '--dry-run', '--metadata', '--closing-issue', '--strict']);
-const VALUE_FLAGS = new Set(['--cwd', '--agent', '--base', '--head', '--title-file', '--body-file', '--change-report-file', '--mechanical-file', '--precheck-file', '--pr', '--result', '--manual-phase', '--transaction-id', '--receipt-digest', '--pr-head-sha']);
+const VALUE_FLAGS = new Set(['--cwd', '--agent', '--base', '--head', '--title-file', '--body-file', '--change-report-file', '--mechanical-file', '--precheck-file', '--pr', '--result', '--manual-phase', '--transaction-id', '--receipt-digest', '--pr-head-sha', '--expected-snapshot-file']);
 
 function key(flag: string): string {
   return flag.slice(2).replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
@@ -165,11 +163,16 @@ async function handleSyncInLabels(args: string[]): Promise<void> {
   const parsed = parse(args, 1);
   if (parsed.error) { fail(parsed.error); return; }
   const values = parsed.values;
-  const unexpected = Object.keys(values).find((name) => !['cwd', 'pr', 'dryRun'].includes(name));
+  const unexpected = Object.keys(values).find((name) => !['cwd', 'pr', 'dryRun', 'expectedSnapshotFile'].includes(name));
   if (unexpected) { fail(`sync-in-labels does not accept --${unexpected}`); return; }
   if (typeof values.pr !== 'string' || !values.pr || values.pr.trim() !== values.pr) { fail('sync-in-labels requires a non-empty --pr token'); return; }
   const cwd = path.resolve(typeof values.cwd === 'string' ? values.cwd : process.cwd());
-  finish(await syncPlatformPullRequestInLabels(values.pr, { cwd, dryRun: values.dryRun === true }));
+  let expectedSnapshot;
+  if (typeof values.expectedSnapshotFile === 'string') {
+    try { expectedSnapshot = JSON.parse(readFile(values.expectedSnapshotFile, cwd)); }
+    catch { fail('unable to read expected snapshot file'); return; }
+  }
+  finish(await syncPlatformPullRequestInLabels(values.pr, { cwd, dryRun: values.dryRun === true, expectedSnapshot }));
 }
 
 async function handleReadOnlyOperation(operation: string, taskRef: string, cwd: string): Promise<boolean> {
@@ -200,7 +203,6 @@ function parseTaskOperation(operation: string, args: string[]): TaskOperationCon
     skip: ['cwd', 'agent', 'dryRun'],
     sync: ['cwd', 'agent', 'metadata', 'closingIssue', 'result', 'dryRun'],
     'sync-in-labels': ['cwd', 'pr', 'dryRun'],
-    'sync-watch-in-labels': ['cwd', 'agent', 'head'],
     'summary-context': ['cwd'],
     'change-report': ['cwd', 'agent', 'mechanicalFile', 'precheckFile', 'dryRun'],
     'summary-sync': ['cwd', 'agent', 'bodyFile', 'changeReportFile', 'result', 'manualPhase', 'transactionId', 'receiptDigest', 'prHeadSha', 'dryRun', 'strict']
@@ -234,11 +236,6 @@ async function handleTaskOperation(operation: string, args: string[]): Promise<v
   if (await handleReadOnlyOperation(operation, taskRef, cwd)) return;
   const agent = normalizeOperationAgent(operation, values);
   if (!agent) return;
-  if (internalHandlerRoute('platform-pr', 'sync-watch-in-labels', operation)) {
-    if (typeof values.head !== 'string') { fail('sync-watch-in-labels requires --head'); return; }
-    finish(await syncWatchPullRequestInLabels(taskRef, values.head, { cwd }));
-    return;
-  }
   const result = operationResult(values);
   if (!result.valid) return;
   if (await handleMetadataOperation(operation, taskRef, values, cwd, agent, result.value)) return;
@@ -258,7 +255,6 @@ async function platformPr(args: string[] = []): Promise<void> {
     internalHandlerRoute('platform-pr', 'skip', operation),
     internalHandlerRoute('platform-pr', 'sync', operation),
     internalHandlerRoute('platform-pr', 'sync-in-labels', operation),
-    internalHandlerRoute('platform-pr', 'sync-watch-in-labels', operation),
     internalHandlerRoute('platform-pr', 'summary-context', operation),
     internalHandlerRoute('platform-pr', 'change-report', operation),
     internalHandlerRoute('platform-pr', 'summary-sync', operation)

@@ -75,6 +75,8 @@ type IssueSnapshot = {
   displayUrl?: string;
 };
 
+type ClosingIssueAssociation = { identity: ResourceIdentity; id: string; repository: string };
+
 type RemoteCommentSnapshot = {
   id: string;
   author: { id?: string; name?: string } | null;
@@ -350,7 +352,7 @@ type PlatformProvider = {
     }): Promise<ProviderResult<{ sha: string }>>;
     inspect(input: { context: ProviderOperationContext; target: ResourceIdentity }): Promise<ProviderResult<ChangeRequestSnapshot>>;
     listFiles?(input: { context: ProviderOperationContext; target: ResourceIdentity }): Promise<ProviderResult<string[]>>;
-    listClosingIssues?(input: { context: ProviderOperationContext; target: ResourceIdentity }): Promise<ProviderResult<ResourceIdentity[]>>;
+    listClosingIssues?(input: { context: ProviderOperationContext; target: ResourceIdentity }): Promise<ProviderResult<ClosingIssueAssociation[]>>;
     listClosing(input: { context: ProviderOperationContext; issue: ResourceIdentity }): Promise<ProviderResult<ChangeRequestSnapshot[]>>;
     create(input: {
       context: ProviderOperationContext;
@@ -605,6 +607,7 @@ export {
 
 export type {
   ChangeRequestSnapshot,
+  ClosingIssueAssociation,
   CheckLogSnapshot,
   CheckRunSnapshot,
   GitEvidenceSnapshot,
