@@ -159,7 +159,7 @@ test('in-label PR sync derives one target from PR files, updates Issue before PR
       if (/labels\?per_page=100$/.test(endpoint)) return { ok: true, value: [[{ name: 'in: core' }, { name: 'in: stale' }]] };
       if (args[1] === 'graphql' && args.some((arg) => arg.includes('closingIssuesReferences'))) {
         return { ok: true, value: { data: { repository: { pullRequest: {
-          closingIssuesReferences: { nodes: [{ number: 7 }], pageInfo: { hasNextPage: false, endCursor: null } }
+          closingIssuesReferences: { nodes: [{ number: 7, repository: { nameWithOwner: 'o/r' } }], pageInfo: { hasNextPage: false, endCursor: null } }
         } } } } };
       }
       if (/issues\/7$/.test(args[1] || '')) return { ok: true, value: {
@@ -241,7 +241,7 @@ function prOnlyInLabelFixture(closingIssues: number[], fixtureOptions: { failPul
       if (/labels\?per_page=100$/.test(endpoint)) return { ok: true, value: [[{ name: 'in: core' }, { name: 'in: stale' }]] };
       if (args[1] === 'graphql' && args.some((arg) => arg.includes('closingIssuesReferences'))) {
         return { ok: true, value: { data: { repository: { pullRequest: {
-          closingIssuesReferences: { nodes: closingIssues.map((number) => ({ number })), pageInfo: { hasNextPage: false, endCursor: null } }
+          closingIssuesReferences: { nodes: closingIssues.map((number) => ({ number, repository: { nameWithOwner: 'o/r' } })), pageInfo: { hasNextPage: false, endCursor: null } }
         } } } } };
       }
       if (/issues\/7$/.test(args[1] || '')) return { ok: true, value: {

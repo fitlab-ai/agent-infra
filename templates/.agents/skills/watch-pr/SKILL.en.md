@@ -39,8 +39,8 @@ After prerequisites pass and before this round's first artifact action, append a
 
 Resolve the target PR number `{pr#}` and an optional `{task-id}` via these deterministic branches:
 
-- Scenario A (argument omitted): reverse-lookup the active task from the current branch, then read its verified `pr_delivery_fact.identity.number`.
-- Scenario B (omitted task ref or `--task/-t`, **task-anchored primary path**): resolve the full `{task-id}` via "Task Context Resolution" and read `<task-workspace>/active/{task-id}/task.md` for verified `pr_delivery_fact.identity.number` as `{pr#}`; if the fact is unbound, follow "Error Handling" to prompt running `create-pr` first, then stop.
+- Scenario A (argument omitted): reverse-lookup the active task from the current branch, then read its verified `pr_delivery_fact.identity.resource.value`.
+- Scenario B (omitted task ref or `--task/-t`, **task-anchored primary path**): resolve the full `{task-id}` via "Task Context Resolution" and read `<task-workspace>/active/{task-id}/task.md` for verified `pr_delivery_fact.identity.resource.value` as `{pr#}`; if the fact is unbound, follow "Error Handling" to prompt running `create-pr` first, then stop.
 - Scenario C (`--pr <number>` or a PR URL): use that PR number directly as `{pr#}`; then determine `{task-id}` via "Reverse-lookup task".
 - Reverse-lookup task (scenarios A / C): use task context/query capabilities to find the unique active task bound to `{pr#}`. If none exists, stop and request binding first; the typed checks intent does not create a second taskless state machine.
 
@@ -51,6 +51,8 @@ Before running this step, read `reference/monitor-and-heal.md` and `.agents/rule
 Initialize `repairCommits=[]` and `rebaseAttempts=0`.
 
 Run `platform-pr summary-context` to obtain the current authoritative PR snapshot. Rebuild the complete PR `pr-change-report.json` under the shared PR change-report contract, then refresh the same summary with structured summary JSON via `summary-sync --change-report-file ... --result no_op --strict`. Preserve the actual test, review, and manual validation states; do not depend on later events or final verification. The report always binds the current base/head/merge-base/patch.
+
+Only when the verified task binding and already-read provider scope are both `fitlab-ai/agent-infra`, and the already-read PR number and repository match the trusted base working directory, call `platform-pr sync-in-labels --pr {pr#} --cwd {trusted-base-dir}` in this refresh cycle using the absolute path of the independently approved candidate CLI with verified identity. Take `{pr#}` from verified `pr_delivery_fact.identity.resource.value`; use a verified base checkout for `{trusted-base-dir}`, or create a temporary standard Git checkout of the trusted base with this repository as origin and clean it up afterward. Do not execute code from that checkout or fall back to an unknown PR binary or bare v0.12.6 for writes. Report success, no change, insufficient permission, failure, partial or unknown according to the existing receipt; report not executed if the trusted entry or directory is unavailable. Label results add no readiness gate; do not invoke this entry in other repositories.
 
 `--strict` preserves report or summary refresh failures as `failed/blocked` instead of treating warnings as success. A report or summary refresh failure must not enter the ready/complete exit; use step 4. After a successful refresh, consume `nextAction` from the structured `summary-sync` result: `review-code` exits readiness/self-heal and follows the code-review branch in step 7; only `watch-pr` continues to `agent-infra-internal platform-checks watch {task-id} --interval-seconds 30 --deadline-seconds 1800`. Missing or invalid `nextAction` follows the refresh-failure exit; do not infer `watch-pr`. Route readiness only by `readiness.state`: `ready` to step 7, `conflicting|checks-failed` to step 3, and `pending|timed-out|cancelled` to step 4.
 

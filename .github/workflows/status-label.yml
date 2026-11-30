@@ -3,7 +3,7 @@ name: Status Label Automation
 on:
   issues:
     types: [closed, reopened]
-  pull_request_target:
+  pull_request:
     types: [closed]
 
 permissions:
@@ -18,7 +18,7 @@ jobs:
         if: >-
           (github.event_name == 'issues' && github.event.action == 'closed' && github.event.issue.state_reason == 'completed') ||
           (github.event_name == 'issues' && github.event.action == 'reopened') ||
-          (github.event_name == 'pull_request_target' && github.event.action == 'closed' && github.event.pull_request.merged == true)
+          (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true)
         uses: actions/checkout@v7
         with:
           sparse-checkout: .github/scripts
@@ -52,7 +52,7 @@ jobs:
 
       - name: Clean status labels on PR merge
         if: >-
-          github.event_name == 'pull_request_target' &&
+          github.event_name == 'pull_request' &&
           github.event.action == 'closed' &&
           github.event.pull_request.merged == true
         env:

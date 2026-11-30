@@ -39,8 +39,8 @@ description: >
 
 按以下确定性分支解析出目标 PR 号 `{pr#}` 与可选 `{task-id}`：
 
-- 场景 A（省略入参）：从当前分支反查 active task；定位后读取其 verified `pr_delivery_fact.identity.number`。
-- 场景 B（省略 task ref 或 `--task/-t`，**任务锚定主路径**）：按「任务上下文解析」取得完整 `{task-id}`。读 `<task-workspace>/active/{task-id}/task.md` 取 verified `pr_delivery_fact.identity.number` 作为 `{pr#}`；fact 未绑定时按「错误处理」提示先 `create-pr`，停止。
+- 场景 A（省略入参）：从当前分支反查 active task；定位后读取其 verified `pr_delivery_fact.identity.resource.value`。
+- 场景 B（省略 task ref 或 `--task/-t`，**任务锚定主路径**）：按「任务上下文解析」取得完整 `{task-id}`。读 `<task-workspace>/active/{task-id}/task.md` 取 verified `pr_delivery_fact.identity.resource.value` 作为 `{pr#}`；fact 未绑定时按「错误处理」提示先 `create-pr`，停止。
 - 场景 C（`--pr <number>` 或 PR URL）：直接取该 PR 号为 `{pr#}`；随后按「反查任务」确定 `{task-id}`。
 - 反查任务（场景 A / C）：通过任务上下文/任务查询取得与 `{pr#}` 唯一绑定的 active task。未命中时停止并提示先绑定 PR；typed checks intent 不建立第二套无任务状态机。
 
@@ -51,6 +51,8 @@ description: >
 进入本轮时初始化 `repairCommits=[]` 与 `rebaseAttempts=0`。
 
 随后调用 `platform-pr summary-context` 获取当前权威 PR snapshot，按共享 PR change-report contract 重建完整 PR 的 `pr-change-report.json`，再用结构化摘要 JSON 调用 `summary-sync --change-report-file ... --result no_op --strict` 刷新同一条摘要。保留测试、Review 和人工校验的真实状态；不得依赖后续事件或最终验证。报告始终绑定当前 base/head/merge-base/patch。
+
+仅当 verified 任务绑定和已读取的 provider scope 均为 `fitlab-ai/agent-infra`，且已读取的 PR 编号与仓库与可信 base 工作目录一致时，在该刷新周期使用经独立审查批准、身份明确的候选 CLI 绝对路径调用 `platform-pr sync-in-labels --pr {pr#} --cwd {trusted-base-dir}`。`{pr#}` 来自 verified `pr_delivery_fact.identity.resource.value`；`{trusted-base-dir}` 使用已核实的 base 检出，必要时在临时目录以标准 Git 检出可信 base 并设置本仓 origin，调用后清理，不从中执行代码。不可使用未知 PR 二进制或裸 v0.12.6 作为写入回退。按原回执如实报告成功、无变化、权限不足、失败、部分或未知；可信入口或目录不可用时报告未执行。标签结果不新增 readiness 门禁；其他仓库不调用。
 
 `--strict` 将报告或摘要刷新失败保留为 `failed/blocked`，不得把 warning 当作成功；刷新失败时不得进入 ready/complete 出口，按步骤 4 记录阻塞。刷新成功后，消费 `summary-sync` 结构化结果的 `nextAction`：`review-code` 立即结束 readiness/self-heal 路径，按步骤 7 的代码审查分支退出；`watch-pr` 才继续调用 `agent-infra-internal platform-checks watch {task-id} --interval-seconds 30 --deadline-seconds 1800`。缺失或 invalid `nextAction` 按刷新失败处理，不推断为 `watch-pr`。readiness 只按结构化 `readiness.state` 分流：`ready` 进入步骤 7，`conflicting` 或 `checks-failed` 进入步骤 3，`pending|timed-out|cancelled` 进入步骤 4。
 
