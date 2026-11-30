@@ -3,6 +3,8 @@ import path from 'node:path';
 
 import { activityWarnings } from '../task/activity-log.ts';
 import { lifecycleExecutions } from '../task/lifecycle-execution.ts';
+import { findAuthoritativeReviewCodeArtifact } from '../task/review-artifact.ts';
+import { parseReviewSummary } from '../task/review-artifacts.ts';
 import { resolveTaskRef } from '../task/resolve-ref.ts';
 import { prepareAndRenderPrSummaryContent } from '../platform/pr-summary.ts';
 import { applyTaskEvent } from '../task/events.ts';
@@ -159,6 +161,18 @@ function selectManualValidationExecution(input: ManualValidationInputContext): M
   }
   if (generation.previousTransaction && openStarted.transactionId === generation.previousTransaction.transactionId) {
     return { result: result('failed', { code: 'MANUAL_VALIDATION_TRANSACTION_RECOVERY_REQUIRED', message: 'previous manual-validation generation is still open; retry the existing transaction before starting a new generation' }) };
+  }
+  if (resolved.state === 'completed' && !transactionResult.ok && !openStarted.present) {
+    if (input.preimage.commentId === null) {
+      return { result: result('failed', { code: 'MANUAL_VALIDATION_SUMMARY_REQUIRED', message: 'an existing unique PR summary is required' }) };
+    }
+    // The renderer writes a canonical state immediately after this heading.
+    const notRequired = /^### ✅ 无需人工校验\s*\n\s*状态：(none|not-required)\s*$/mu.test(input.preimage.body);
+    const review = findAuthoritativeReviewCodeArtifact(resolved.taskDir);
+    const parsed = review.ok ? parseReviewSummary(fs.readFileSync(review.path!, 'utf8')) : null;
+    if (notRequired || (parsed?.ok && parsed.summary.manualValidation === 0)) {
+      return { result: result('failed', { code: 'MANUAL_VALIDATION_NOT_REQUIRED', message: 'no manual validation is required' }) };
+    }
   }
   return {
     context: {

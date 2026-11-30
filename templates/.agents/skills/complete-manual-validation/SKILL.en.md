@@ -62,7 +62,7 @@ Check:
 - `{task-dir}/task.md` in active or completed, using the resolved task directory (use the full task ID when its short ID was released)
 - a valid PR: prefer explicit `{pr-ref}`, otherwise read verified `pr_delivery_fact.identity.number` from task.md frontmatter
 
-Stop if the task is missing, the validation summary is missing, or no valid PR can be resolved.
+Stop if the task is missing, the validation summary is missing, or no valid PR can be resolved. For a completed task, proceed only when the maintainer confirms the existing validation was performed and provides its actual result; stop without marking passed when it was not performed, deferred, or not required.
 
 ### 3. Resolve the Artifact Context
 

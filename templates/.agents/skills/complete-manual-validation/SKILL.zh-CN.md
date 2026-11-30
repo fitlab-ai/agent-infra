@@ -62,7 +62,7 @@ complete-manual-validation [--task <ref> | -t <ref>] [{pr-ref}] {verification-su
 - resolver 返回的 active 或 completed 目录中的 `{task-dir}/task.md`（短号已释放时使用完整任务 ID）
 - 有效 PR：优先使用显式 `{pr-ref}`，否则读取 task.md frontmatter 的 verified `pr_delivery_fact.identity.number`
 
-如果任务不存在、验证说明缺失，或无法解析有效 PR，立即停止。
+如果任务不存在、验证说明缺失，或无法解析有效 PR，立即停止。对 completed 任务，只有维护者确认已实际完成已有校验项并提供真实结果时才继续；未执行、延后或无需验证时停止，不标记通过。
 
 ### 3. 解析产物上下文
 

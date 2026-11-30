@@ -474,9 +474,8 @@ test('actual coordinator execution converges on replay without repeated remote w
   }
 });
 
-test('completed task records manual validation through the existing transaction', async (t) => {
+function completedFixture() {
   const fixture = createFixture();
-  t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
   const completedDir = path.join(taskWorkspaceRoot(fixture.root), 'completed', fixture.taskId);
   fs.mkdirSync(path.dirname(completedDir), { recursive: true });
   fs.renameSync(fixture.taskDir, completedDir);
@@ -488,6 +487,12 @@ test('completed task records manual validation through the existing transaction'
     .replace('current_step: code-review', 'current_step: completed'));
   const artifact = path.join(completedDir, 'manual-validation.md');
   fs.unlinkSync(artifact);
+  return { fixture, artifact };
+}
+
+test('completed task records manual validation through the existing transaction', async (t) => {
+  const { fixture, artifact } = completedFixture();
+  t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
   const state: FakeGitHubState = { comments: [{ id: 9, body: `<!-- sync-pr:${TASK_ID}:summary -->\nPending validation` }], writes: 0 };
   const client = fakeClient(fixture.baseSha, fixture.headSha, state);
   const other = applyTaskEvent({ taskRef: fixture.taskId, event: 'validation-run.started', agent: 'codex', initiator: 'model', requestId: 'other-event', reasonCode: 'user-request' }, { repoRoot: fixture.root });
@@ -517,6 +522,57 @@ test('completed task records manual validation through the existing transaction'
   const replay = await executeManualValidationTransaction(fixture.taskId, values(fixture), fixture.root, { client });
   assert.equal(replay.transaction?.transactionId, prepared.transaction?.transactionId);
   assert.equal(state.writes, writes);
+});
+
+test('completed new transaction rejects missing or explicitly unnecessary validation without side effects', async (t) => {
+  for (const condition of ['missing', 'duplicate', 'not-required', 'zero-items'] as const) {
+    const { fixture } = completedFixture();
+    t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
+    const marker = `<!-- sync-pr:${TASK_ID}:summary -->`;
+    const body = condition === 'not-required' ? `${marker}\n### ✅ 无需人工校验\n\n状态：not-required\n` : `${marker}\nPending validation`;
+    const state: FakeGitHubState = { comments: condition === 'missing' ? [] : [{ id: 9, body }], writes: 0 };
+    if (condition === 'duplicate') state.comments.push({ id: 10, body });
+    if (condition === 'zero-items') {
+      const reviewPath = path.join(fixture.taskDir, 'review-code.md');
+      const previous = fs.readFileSync(reviewPath, 'utf8');
+      const updated = previous.replace('**人工校验**：1', '**人工校验**：0');
+      const oldHash = sha256File(reviewPath);
+      fs.writeFileSync(reviewPath, updated);
+      const task = fs.readFileSync(fixture.taskPath, 'utf8')
+        .replace(oldHash, sha256File(reviewPath))
+        .replace(canonicalSemanticDigest(previous), canonicalSemanticDigest(updated));
+      fs.writeFileSync(fixture.taskPath, task);
+    }
+    const before = fs.readFileSync(fixture.taskPath, 'utf8');
+    const result = await prepare(fixture, state);
+    assert.equal(result.status, 'failed', `${condition}: ${JSON.stringify(result)}`);
+    assert.equal(state.writes, 0);
+    assert.equal(fs.readFileSync(fixture.taskPath, 'utf8'), before);
+    assert.equal(fs.existsSync(manualValidationTransactionPath(fixture.taskDir)), false);
+  }
+});
+
+test('completed transaction recovery is not blocked by a changed or missing summary', async (t) => {
+  const { fixture } = completedFixture();
+  t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
+  const state: FakeGitHubState = { comments: [{ id: 9, body: `<!-- sync-pr:${TASK_ID}:summary -->\nPending validation` }], writes: 0 };
+  const first = await prepare(fixture, state);
+  assert.equal(first.status, 'applied', JSON.stringify(first));
+  state.comments = [];
+  const retry = await prepare(fixture, state);
+  assert.equal(retry.status, 'applied', JSON.stringify(retry));
+  assert.equal(retry.transaction?.transactionId, first.transaction?.transactionId);
+});
+
+test('completed started-only transaction retains its identity during recovery', async (t) => {
+  const { fixture } = completedFixture();
+  t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
+  const started = applyTaskEvent({ taskRef: fixture.taskId, event: 'manual-validation.started', agent: 'codex', initiator: 'model', requestId: 'mv-existing', reasonCode: 'user-request', transactionId: 'mv-existing' }, { repoRoot: fixture.root });
+  assert.equal(started.status, 'applied');
+  const recovered = await prepare(fixture, { comments: [], writes: 0 });
+  assert.equal(recovered.status, 'applied', JSON.stringify(recovered));
+  assert.equal(recovered.transaction?.transactionId, 'mv-existing');
+  assert.equal(countStarted(fixture.taskPath), 1);
 });
 
 test('opaque PR identity completes the manual-validation transaction lifecycle', async (t) => {
