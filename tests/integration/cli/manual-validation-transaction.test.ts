@@ -474,6 +474,51 @@ test('actual coordinator execution converges on replay without repeated remote w
   }
 });
 
+test('completed task records manual validation through the existing transaction', async (t) => {
+  const fixture = createFixture();
+  t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
+  const completedDir = path.join(taskWorkspaceRoot(fixture.root), 'completed', fixture.taskId);
+  fs.mkdirSync(path.dirname(completedDir), { recursive: true });
+  fs.renameSync(fixture.taskDir, completedDir);
+  fixture.taskDir = completedDir;
+  fixture.taskPath = path.join(completedDir, 'task.md');
+  fixture.reportPath = path.join(completedDir, 'pr-change-report.json');
+  fs.writeFileSync(fixture.taskPath, fs.readFileSync(fixture.taskPath, 'utf8')
+    .replace('status: active', 'status: completed\ncompleted_at: 2026-01-02 00:00:00+00:00')
+    .replace('current_step: code-review', 'current_step: completed'));
+  const artifact = path.join(completedDir, 'manual-validation.md');
+  fs.unlinkSync(artifact);
+  const state: FakeGitHubState = { comments: [{ id: 9, body: `<!-- sync-pr:${TASK_ID}:summary -->\nPending validation` }], writes: 0 };
+  const client = fakeClient(fixture.baseSha, fixture.headSha, state);
+  const other = applyTaskEvent({ taskRef: fixture.taskId, event: 'validation-run.started', agent: 'codex', initiator: 'model', requestId: 'other-event', reasonCode: 'user-request' }, { repoRoot: fixture.root });
+  assert.equal(other.error?.code, 'TASK_STATE_MISMATCH');
+  const prepared = await prepare(fixture, state, { client });
+  assert.equal(prepared.status, 'applied', JSON.stringify(prepared));
+  assert.equal(prepared.transaction?.phase, 'prepared');
+  assert.equal(countStarted(fixture.taskPath), 1);
+  fs.writeFileSync(artifact, '# Manual Validation\n\nValidated.\n');
+  const completed = await executeManualValidationTransaction(fixture.taskId, values(fixture), fixture.root, { client });
+  assert.equal(completed.status, 'applied', JSON.stringify(completed));
+  assert.equal(completed.transaction?.phase, 'committed');
+  assert.equal(completed.transaction?.transactionId, prepared.transaction?.transactionId);
+  assert.equal(completed.receipt?.transactionId, prepared.transaction?.transactionId);
+  assert.equal(completed.receipt?.prNumber, 42);
+  assert.equal(completed.receipt?.prHeadSha, fixture.headSha);
+  assert.equal(completed.receipt?.artifactSha256, sha256File(artifact));
+  assert.equal(state.comments.length, 1);
+  assert.equal(state.comments[0]?.id, 9);
+  assert.ok(state.comments[0]?.body.includes(completed.receipt!.receiptDigest));
+  assert.ok(state.comments[0]?.body.includes(completed.receipt!.evidenceDigest));
+  const task = fs.readFileSync(fixture.taskPath, 'utf8');
+  assert.match(task, /^status: completed$/m);
+  assert.match(task, /^current_step: completed$/m);
+  assert.match(task, /^completed_at: 2026-01-02 00:00:00\+00:00$/m);
+  const writes = state.writes;
+  const replay = await executeManualValidationTransaction(fixture.taskId, values(fixture), fixture.root, { client });
+  assert.equal(replay.transaction?.transactionId, prepared.transaction?.transactionId);
+  assert.equal(state.writes, writes);
+});
+
 test('opaque PR identity completes the manual-validation transaction lifecycle', async (t) => {
   const fixture = createFixture();
   t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));

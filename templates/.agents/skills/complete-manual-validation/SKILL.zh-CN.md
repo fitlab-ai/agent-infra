@@ -38,7 +38,7 @@ agent-infra-internal task-snapshot {task-id} --format text
 
 ## 任务上下文解析
 
-> 入口可省略 task ref；显式 task scope 仅接受 `--task <ref>` 或 `-t <ref>`，不再解释位置 task ref。保留其余业务操作数后调用 `agent-infra-internal task-context resolve {task-scope}`；`{task-scope}` 为空或 task flag 之一。只读取结构化结果的 `taskId`，后续把 `{task-id}` 绑定为完整 `TASK-YYYYMMDD-HHMMSS`。解析失败时透传非零退出码，不自行扫描任务。
+> 入口可省略 task ref；显式 task scope 仅接受 `--task <ref>` 或 `-t <ref>`，不再解释位置 task ref。保留其余业务操作数后调用 `agent-infra-internal task-context resolve {task-scope}`；`{task-scope}` 为空或 task flag 之一。读取结构化结果的 `taskId`、`taskDir` 和 `taskState`，分别绑定 `{task-id}`、`{task-dir}` 和任务状态；`{task-id}` 使用完整 `TASK-YYYYMMDD-HHMMSS`。解析失败时透传非零退出码，不自行扫描任务。
 
 > 解析任务引用，并确认任务位于本技能支持的状态或目录且存在 `task.md`；无法定位时按未找到任务处理并停止。
 
@@ -59,7 +59,7 @@ complete-manual-validation [--task <ref> | -t <ref>] [{pr-ref}] {verification-su
 ### 2. 验证前置条件
 
 检查：
-- `<task-workspace>/active/{task-id}/task.md`
+- resolver 返回的 active 或 completed 目录中的 `{task-dir}/task.md`（短号已释放时使用完整任务 ID）
 - 有效 PR：优先使用显式 `{pr-ref}`，否则读取 task.md frontmatter 的 verified `pr_delivery_fact.identity.number`
 
 如果任务不存在、验证说明缺失，或无法解析有效 PR，立即停止。
@@ -96,7 +96,7 @@ prepare 必须先幂等登记 `manual-validation.started`，再写入 prepared t
 ```bash
 agent-infra-internal manual-validation transaction {task-id} \
   --artifact {manual-validation-artifact} \
-  --summary-file {summary-body-file} --change-report-file <task-workspace>/active/{task-id}/pr-change-report.json \
+  --summary-file {summary-body-file} --change-report-file {task-dir}/pr-change-report.json \
   --agent {standard-agent-token} --result no_op
 ```
 
@@ -127,7 +127,7 @@ agent-infra-internal task-verify {task-id} manual-validation.completed --artifac
 - 产物路径
 - PR 摘要同步结果
 - 按 `.agents/rules/validation-output.md` 展示当次完成校验摘要
-- 下一步建议：进入最终收尾流程，运行 /complete-task --task {task-ref}
+- active 任务下一步运行 /complete-task --task {task-ref}；completed 任务保持完成状态。
 
 
 ## 完成检查清单

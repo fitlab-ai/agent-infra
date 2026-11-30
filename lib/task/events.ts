@@ -1106,7 +1106,7 @@ function readEventTask(
   if (invalid) return { result: failed(request, invalid) };
   const resolved = resolveTaskRef(request.taskRef, { repoRoot: options.repoRoot });
   if (!resolved.ok) return { result: failed(request, { code: resolved.code, message: resolved.message }, { taskId: resolved.taskId }) };
-  if (resolved.state !== 'active') return { result: failed(request, { code: 'TASK_STATE_MISMATCH', message: `task ${resolved.taskId} is ${resolved.state}, expected active` }, { taskId: resolved.taskId, taskMdPath: resolved.taskMdPath }) };
+  if (resolved.state !== 'active' && !(resolved.state === 'completed' && (request.event === 'manual-validation.started' || request.event === 'manual-validation.completed'))) return { result: failed(request, { code: 'TASK_STATE_MISMATCH', message: `task ${resolved.taskId} is ${resolved.state}, expected active` }, { taskId: resolved.taskId, taskMdPath: resolved.taskMdPath }) };
   let content: string;
   try { content = fs.readFileSync(resolved.taskMdPath, 'utf8'); }
   catch (error) { return { result: failed(request, { code: 'TASK_READ_FAILED', message: String(error) }, { taskId: resolved.taskId, taskMdPath: resolved.taskMdPath }) }; }
@@ -1142,11 +1142,11 @@ function updateReviewedCommitField(
 }
 
 function writeEventTask(
-  normalized: TaskEventRequest, options: TaskEventOptions, metadata: ReturnType<typeof captureTaskWriteMetadata>,
+  normalized: TaskEventRequest, resolved: ResolvedActiveTask, options: TaskEventOptions, metadata: ReturnType<typeof captureTaskWriteMetadata>,
   mutations: Parameters<typeof writeTask>[0]['mutations'], currentStep: string, step: string,
   eventIdentity: ReturnType<typeof identity>, artifactContext: ArtifactContextResult | null
 ): TaskEventResult {
-  const result = writeTask({ taskRef: normalized.taskRef, expectedState: 'active', dryRun: normalized.dryRun, mutations }, { ...options, metadataProvider: () => metadata });
+  const result = writeTask({ taskRef: normalized.taskRef, expectedState: resolved.state, dryRun: normalized.dryRun, mutations }, { ...options, metadataProvider: () => metadata });
   if (result.status === 'failed') return failed(normalized, result.error, { taskId: result.taskId, taskMdPath: result.taskMdPath, fromStep: currentStep, toStep: step, action: eventIdentity.action, phase: eventIdentity.phase, timestamp: result.timestamp, agentInfraVersion: result.agentInfraVersion, operations: result.operations, artifactContext });
   return {
     status: result.status, changed: result.changed, event: normalized.event,
@@ -1215,7 +1215,7 @@ function applyTaskEvent(request: TaskEventRequest, options: TaskEventOptions = {
   const preparedMutations = prepareTaskMutations(normalized, resolved, content, eventIdentity, currentStep, frontmatterSet, frontmatterRemove, completedArtifact, completionReceipts, completionRework, section, body);
   if ('result' in preparedMutations) return preparedMutations.result;
   const { mutations } = preparedMutations;
-  return writeEventTask(normalized, options, metadata, mutations, currentStep, step, eventIdentity, artifactContext);
+  return writeEventTask(normalized, resolved, options, metadata, mutations, currentStep, step, eventIdentity, artifactContext);
 }
 
 function successNoOp(

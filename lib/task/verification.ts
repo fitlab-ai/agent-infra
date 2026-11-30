@@ -105,7 +105,7 @@ async function verifyTaskEvent(request: { taskRef: string; event: string; artifa
   const resolved = resolveTaskRef(request.taskRef, { repoRoot: options.repoRoot });
   if (!resolved.ok) return failure(request, resolved.code, resolved.message, { taskId: resolved.taskId, skill: spec.skill, mode: spec.mode });
   const identity = { taskId: resolved.taskId, taskDir: resolved.taskDir, taskState: resolved.state, skill: spec.skill, mode: spec.mode } as const;
-  if (resolved.state !== spec.expectedState) {
+  if (resolved.state !== spec.expectedState && !(request.event === 'manual-validation.completed' && resolved.state === 'completed')) {
     return failure(request, 'VERIFY_TASK_STATE_MISMATCH', `event '${request.event}' requires workspace '${spec.expectedState}', received '${resolved.state}'`, identity);
   }
   const artifactError = validateVerificationArtifact(request, spec, identity);

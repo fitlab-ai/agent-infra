@@ -132,7 +132,7 @@ function checkPathCapability(action: LifecycleAction, facts: LifecycleFacts): Ca
 }
 
 function checkCommonCapability(action: LifecycleAction, facts: LifecycleFacts, trigger: ExplicitTrigger): CapabilityResult | undefined {
-  if (facts.taskState !== 'active') return deny('TASK_NOT_ACTIVE', `state=${facts.taskState}`);
+  if (facts.taskState !== 'active' && !(action === 'manual-validation' && facts.taskState === 'completed')) return deny('TASK_NOT_ACTIVE', `state=${facts.taskState}`);
   if (facts.executionBusy) return deny('EXECUTION_BUSY');
 
   const pendingIntent = (facts.reworkIntents ?? []).find((intent) => intent.status === 'pending');
