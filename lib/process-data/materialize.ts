@@ -18,10 +18,11 @@ function readRecords(snapshotPath: string, schema: 'normalized/v1' | 'normalized
   });
 }
 
-function materializeSnapshot(root: string, snapshotId: string, options: MaterializeOptions = {}): MaterializeResult {
-  const target = options.asOf ? new Date(options.asOf) : null;
-  if (target && !Number.isFinite(target.getTime())) throw new Error('as-of must be an ISO timestamp');
-  const chain: Array<{ id: string; path: string; manifest: SnapshotManifestV2 }> = [];
+type SnapshotEntry = { id: string; path: string; manifest: SnapshotManifestV2 };
+type LoadedSnapshot = { kind: 'v1'; result: MaterializeResult } | { kind: 'v2'; chronological: SnapshotEntry[] };
+
+function loadSnapshotChain(root: string, snapshotId: string): LoadedSnapshot {
+  const chain: SnapshotEntry[] = [];
   let currentId: string | null = snapshotId;
   let repository: string | null = null;
   while (currentId) {
@@ -31,7 +32,7 @@ function materializeSnapshot(root: string, snapshotId: string, options: Material
     if (!verified.ok || !verified.manifest) throw new Error(`snapshot is not verified: ${currentId}`);
     if (verified.manifest.schema !== 'raw-manifest/v2') {
       if (chain.length > 0) throw new Error('v1 and v2 snapshots cannot share a lineage');
-      return { snapshotId, records: readRecords(currentPath, 'normalized/v1'), manifest: null };
+      return { kind: 'v1', result: { snapshotId, records: readRecords(currentPath, 'normalized/v1'), manifest: null } };
     }
     const manifest = verified.manifest;
     if (repository && manifest.repository !== repository) throw new Error('snapshot lineage repository mismatch');
@@ -46,6 +47,10 @@ function materializeSnapshot(root: string, snapshotId: string, options: Material
       throw new Error('snapshot watermark is not monotonic');
     }
   }
+  return { kind: 'v2', chronological };
+}
+
+function replaySnapshot(snapshotId: string, chronological: SnapshotEntry[], target: Date | null): MaterializeResult {
   const view = new Map<string, NormalizedRecord>();
   let appliedManifest: SnapshotManifestV2 | null = null;
   for (const entry of chronological) {
@@ -72,6 +77,14 @@ function materializeSnapshot(root: string, snapshotId: string, options: Material
     records: [...view.values()].sort((left, right) => left.recordId.localeCompare(right.recordId)),
     manifest: appliedManifest
   };
+}
+
+function materializeSnapshot(root: string, snapshotId: string, options: MaterializeOptions = {}): MaterializeResult {
+  const target = options.asOf ? new Date(options.asOf) : null;
+  if (target && !Number.isFinite(target.getTime())) throw new Error('as-of must be an ISO timestamp');
+  const loaded = loadSnapshotChain(root, snapshotId);
+  if (loaded.kind === 'v1') return loaded.result;
+  return replaySnapshot(snapshotId, loaded.chronological, target);
 }
 
 function materializeJson(root: string, snapshotId: string, options: MaterializeOptions = {}): string {
