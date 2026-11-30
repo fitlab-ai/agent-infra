@@ -39,8 +39,8 @@ description: >
 
 按以下确定性分支解析出目标 PR 号 `{pr#}` 与可选 `{task-id}`：
 
-- 场景 A（省略入参）：从当前分支反查 active task；定位后读取其 verified `pr_delivery_fact.identity.number`。
-- 场景 B（省略 task ref 或 `--task/-t`，**任务锚定主路径**）：按「任务上下文解析」取得完整 `{task-id}`。读 `<task-workspace>/active/{task-id}/task.md` 取 verified `pr_delivery_fact.identity.number` 作为 `{pr#}`；fact 未绑定时按「错误处理」提示先 `create-pr`，停止。
+- 场景 A（省略入参）：从当前分支反查 active task；定位后读取其 verified `pr_delivery_fact.identity.resource.value`。
+- 场景 B（省略 task ref 或 `--task/-t`，**任务锚定主路径**）：按「任务上下文解析」取得完整 `{task-id}`。读 `<task-workspace>/active/{task-id}/task.md` 取 verified `pr_delivery_fact.identity.resource.value` 作为 `{pr#}`；fact 未绑定时按「错误处理」提示先 `create-pr`，停止。
 - 场景 C（`--pr <number>` 或 PR URL）：直接取该 PR 号为 `{pr#}`；随后按「反查任务」确定 `{task-id}`。
 - 反查任务（场景 A / C）：通过任务上下文/任务查询取得与 `{pr#}` 唯一绑定的 active task。未命中时停止并提示先绑定 PR；typed checks intent 不建立第二套无任务状态机。
 
@@ -52,9 +52,7 @@ description: >
 
 随后调用 `platform-pr summary-context` 获取当前权威 PR snapshot，按共享 PR change-report contract 重建完整 PR 的 `pr-change-report.json`，再用结构化摘要 JSON 调用 `summary-sync --change-report-file ... --result no_op --strict` 刷新同一条摘要。保留测试、Review 和人工校验的真实状态；不得依赖后续事件或最终验证。报告始终绑定当前 base/head/merge-base/patch。
 
-仅当 verified task 绑定和权威 provider scope 均为 `fitlab-ai/agent-infra` 时，在此刷新周期取得 snapshot 的完整 head SHA `H`，将 snapshot 的 PR 对象保存到临时 JSON 文件 `{snapshot-file}`，调用 `agent-infra-internal platform-pr sync-in-labels --pr {pr#} --expected-snapshot-file {snapshot-file}`。调用后重新执行 `platform-pr inspect {task-id}`，核对 open、PR number、双方仓库/ref/SHA 与预期快照一致；读取失败或漂移按未知处理。检查结果中的 error、关联原因、PR 的 `labels:in:pull-request` 和资源；唯一同仓关联还须检查 Issue 对应操作及资源。顶层 `degraded` 仅在 error 为空、关联原因为 `ISSUE_ASSOCIATION_NONE` 或 `ISSUE_ASSOCIATION_AMBIGUOUS`，且 PR 操作和回读资源均确认 `applied` 或 `no-op` 时，记录原因并作为 PR-only 成功继续。其他情况只接受已回读确认的 `applied` 或 `no-op`；`TRIAGE_REQUIRED`、unsupported、skipped、失败、部分或未知结果进入步骤 4，不盲目重试。调用前后 head 或身份变化时，记录可能已有写入，重新进入新 head 的刷新；无法确定则求助。其他仓库不调用此入口。
-
-`platform-checks watch` 返回后，在按 `readiness.state` 分流前比较 `readiness.headSha` 与已完成标签及摘要刷新的 `H`；不一致则重新执行本步骤的新 head 刷新，缺失或长期不稳定则进入步骤 4。其他仓库保持既有 readiness 流程。
+仅当 verified 任务绑定和已读取的 provider scope 均为 `fitlab-ai/agent-infra`，且已读取的 PR 编号与仓库与可信 base 工作目录一致时，在该刷新周期使用经独立审查批准、身份明确的候选 CLI 绝对路径调用 `platform-pr sync-in-labels --pr {pr#} --cwd {trusted-base-dir}`。`{pr#}` 来自 verified `pr_delivery_fact.identity.resource.value`；`{trusted-base-dir}` 使用已核实的 base 检出，必要时在临时目录以标准 Git 检出可信 base 并设置本仓 origin，调用后清理，不从中执行代码。不可使用未知 PR 二进制或裸 v0.12.6 作为写入回退。按原回执如实报告成功、无变化、权限不足、失败、部分或未知；可信入口或目录不可用时报告未执行。标签结果不新增 readiness 门禁；其他仓库不调用。
 
 `--strict` 将报告或摘要刷新失败保留为 `failed/blocked`，不得把 warning 当作成功；刷新失败时不得进入 ready/complete 出口，按步骤 4 记录阻塞。刷新成功后，消费 `summary-sync` 结构化结果的 `nextAction`：`review-code` 立即结束 readiness/self-heal 路径，按步骤 7 的代码审查分支退出；`watch-pr` 才继续调用 `agent-infra-internal platform-checks watch {task-id} --interval-seconds 30 --deadline-seconds 1800`。缺失或 invalid `nextAction` 按刷新失败处理，不推断为 `watch-pr`。readiness 只按结构化 `readiness.state` 分流：`ready` 进入步骤 7，`conflicting` 或 `checks-failed` 进入步骤 3，`pending|timed-out|cancelled` 进入步骤 4。
 

@@ -11,7 +11,6 @@ import type { TaskMutation } from '../task/write.ts';
 import { captureTaskWriteMetadata, writeTask } from '../task/write.ts';
 import type { PlatformChangeRequestSnapshot } from './snapshots.ts';
 import { resolvePlatformProviderContext } from './context.ts';
-import { isDeepStrictEqual } from 'node:util';
 import type { PlatformClient } from './context.ts';
 import { inspectPlatformIssue } from './issues.ts';
 import { providerErrorRetryable } from './provider-validation.ts';
@@ -68,7 +67,7 @@ type PullRequestResult = PlatformResult & {
   }>;
 };
 type InspectionOptions = { cwd?: string; client?: PlatformClient; runtimeVersion?: string };
-type SharedOptions = { cwd?: string; client?: PlatformClient; runtimeVersion?: string; skipQueue?: boolean; coordinate?: CoordinatePlatformWrite; expectedSnapshot?: PullRequestSnapshot };
+type SharedOptions = { cwd?: string; client?: PlatformClient; runtimeVersion?: string; skipQueue?: boolean; coordinate?: CoordinatePlatformWrite };
 type CreateOptions = SharedOptions & {
   agent: string;
   base: string;
@@ -517,8 +516,7 @@ function providerPullRequestError(
 async function inspectExternalPullRequest(
   base: Awaited<ReturnType<typeof resolvedContext>> & { ok: true },
   prIdentity: ResourceIdentity,
-  requireFresh = false,
-  requireOpen = false
+  requireFresh = false
 ): Promise<PullRequestResult> {
   const prNumber = resourceIdentityNumber(prIdentity);
   const fallback = base.fact?.state === 'bound' && resourceIdentityEquals(base.fact.identity.resource, prIdentity)
@@ -530,7 +528,6 @@ async function inspectExternalPullRequest(
   if (!inspected.ok) return providerPullRequestError(base, inspected.error, prNumber);
   const identityError = inspectedPullRequestIdentityError(inspected.value, prIdentity);
   if (identityError) return providerPullRequestError(base, identityError, prNumber);
-  if (requireOpen && inspected.value.state !== 'open') return providerPullRequestError(base, { code: 'PR_NOT_OPEN', message: 'Pull request is not open', retryable: false }, prNumber);
   const freshError = requireFresh ? freshIdentityError(inspected.value) : null;
   if (freshError) return providerPullRequestError(base, freshError, prNumber);
   const pullRequest = normalizeProviderPullRequest(inspected.value, base.context.platform.repository!, prNumber || 0, fallback);
@@ -607,12 +604,11 @@ async function inspectPlatformPullRequestByNumber(prNumber: string | number, opt
   return inspectLoadedPlatformPullRequestByNumber(loaded, identity);
 }
 
-function readInLabelMapping(repoRoot: string, requirePresent = false): { ok: true; value: Record<string, unknown> } | { ok: false; error: { code: string; message: string; retryable: boolean } } {
+function readInLabelMapping(repoRoot: string): { ok: true; value: Record<string, unknown> } | { ok: false; error: { code: string; message: string; retryable: boolean } } {
   try {
     const config = JSON.parse(fs.readFileSync(path.join(repoRoot, '.agents', '.airc.json'), 'utf8')) as {
       labels?: { in?: unknown };
     };
-    if (requirePresent && config.labels?.in === undefined) return { ok: false, error: { code: 'IN_LABEL_SYNC_CONFIG_INVALID', message: 'Trusted in-label mapping is missing', retryable: false } };
     const mapping = validateInLabelMapping(config.labels?.in);
     return mapping.ok ? { ok: true, value: mapping.value } : mapping;
   } catch (error) {
@@ -684,8 +680,6 @@ type InLabelPlanningContext = {
   issueIdentity: ResourceIdentity | null;
   issueNumber: number | null;
   issue: ProviderIssueSnapshot | null;
-  expectedIssueId: string | null;
-  associationReason: string | null;
   options: SharedOptions & { dryRun?: boolean };
 };
 
@@ -701,10 +695,6 @@ type InLabelExecutionContext = InLabelPlanningContext & {
   operations: PlatformOperation[];
   resourcesState: ReturnType<typeof inLabelResource>[];
 };
-
-function scopedIssueMismatch(expectedId: string | null, kind: string, issue: ProviderIssueSnapshot): boolean {
-  return kind === 'issue' && expectedId !== null && issue.id !== expectedId;
-}
 
 async function verifyInLabelResource(input: InLabelExecutionContext, item: InLabelResourcePlan, targetIdentity: ResourceIdentity, currentPullRequest: PullRequestSnapshot, successfulWrites: number): Promise<PullRequestResult | { currentPullRequest: PullRequestSnapshot; successfulWrites: number }> {
   const { provider, context, operationContext, repository, pullRequestIdentity, prNumber, changedFiles, closingIssueIdentities, issueNumber, operations, resourcesState } = input;
@@ -730,10 +720,6 @@ async function verifyInLabelResource(input: InLabelExecutionContext, item: InLab
       error: { ...identityError, code: 'IN_LABEL_SYNC_PARTIAL', message: `In-label synchronization is partial or unknown: ${identityError.message}` }
     });
   }
-  if (scopedIssueMismatch(input.expectedIssueId, item.kind, reread.value as ProviderIssueSnapshot)) return result('blocked', null, issueNumber, prNumber, {
-    changed: true, platform: context.platform, capabilities: context.capabilities, operations, resources: resourcesState,
-    error: { code: 'IN_LABEL_SYNC_PARTIAL', message: 'Issue readback identity changed; outcome is unknown', retryable: false }
-  });
   const after = reread.value.labels || [];
   const state = resourcesState.find((resource) => resource.kind === item.kind && resourceIdentityEquals(resource.identity, item.identity))!;
   state.after = after;
@@ -800,7 +786,7 @@ async function executeInLabelPlans(input: InLabelExecutionContext): Promise<Pull
     currentPullRequest = outcome.currentPullRequest;
     successfulWrites = outcome.successfulWrites;
   }
-  return result(input.issueIdentity === null ? 'degraded' : successfulWrites > 0 ? 'applied' : 'no-op', null, issueNumber, prNumber, {
+  return result(closingIssueIdentities.length !== 1 ? 'degraded' : successfulWrites > 0 ? 'applied' : 'no-op', null, issueNumber, prNumber, {
     changed: successfulWrites > 0, platform: context.platform, capabilities: context.capabilities,
     pullRequest: currentPullRequest, resource: { kind: 'pull-request', number: prNumber, identity: pullRequestIdentity },
     operations: operations.map((operation) => operation.status === 'planned' ? { ...operation, status: 'applied' as const } : operation),
@@ -824,7 +810,7 @@ async function planAndSyncInLabelResources(input: InLabelPlanningContext): Promi
     })
   }));
   const operations: PlatformOperation[] = [
-    { name: 'closing-issues', status: 'no-op', reasonCode: input.associationReason },
+    { name: 'closing-issues', status: 'no-op', reasonCode: closingIssueIdentities.length === 1 ? null : closingIssueIdentities.length === 0 ? 'ISSUE_ASSOCIATION_NONE' : 'ISSUE_ASSOCIATION_AMBIGUOUS' },
     ...plans.map((item) => ({
       name: `labels:in:${item.kind}`,
       status: !context.capabilities.triage ? 'skipped' as const : item.plan.changed ? 'planned' as const : 'no-op' as const,
@@ -842,7 +828,7 @@ async function planAndSyncInLabelResources(input: InLabelPlanningContext): Promi
     item.number
   ));
   if (options.dryRun || !context.capabilities.triage) return result(
-    !context.capabilities.triage || issueIdentity === null ? 'degraded' : plans.some((item) => item.plan.changed) ? 'planned' : 'no-op',
+    !context.capabilities.triage || closingIssueIdentities.length !== 1 ? 'degraded' : plans.some((item) => item.plan.changed) ? 'planned' : 'no-op',
     null, issueNumber, prNumber, {
       platform: context.platform, capabilities: context.capabilities, pullRequest: fetched,
       resource: { kind: 'pull-request', number: prNumber, identity: pullRequestIdentity }, operations, resources: resourcesState,
@@ -880,33 +866,6 @@ type InLabelAssociationContext = InLabelReadContext & {
   repositoryLabels: Set<string>;
 };
 
-function selectClosingAssociation(items: (ResourceIdentity | import('./provider-contract.ts').ClosingIssueAssociation)[], repository: string) {
-  const only = items.length === 1 ? items[0]! : null;
-  if (!only) return null;
-  if (!('identity' in only)) return only;
-  return only.repository.toLowerCase() === repository.toLowerCase() ? only : null;
-}
-
-function associationIdentity(item: ResourceIdentity | import('./provider-contract.ts').ClosingIssueAssociation | null): ResourceIdentity | null {
-  return item ? ('identity' in item ? item.identity : item) : null;
-}
-
-function associationNodeId(item: ResourceIdentity | import('./provider-contract.ts').ClosingIssueAssociation | null): string | null {
-  return item && 'identity' in item ? item.id : null;
-}
-
-async function inspectAssociatedIssue(input: InLabelAssociationContext, identity: ResourceIdentity) {
-  return input.provider.issues?.inspect
-    ? input.provider.issues.inspect({ context: input.operationContext, target: identity })
-    : unsupportedProviderOperation(input.provider, 'issues.inspect');
-}
-
-function associatedIssueMatches(issue: ProviderIssueSnapshot, association: ResourceIdentity | import('./provider-contract.ts').ClosingIssueAssociation): boolean {
-  return 'identity' in association
-    ? issue.id === association.id && resourceIdentityEquals(issue.identity, association.identity)
-    : resourceIdentityEquals(issue.identity, association);
-}
-
 async function associateInLabelIssue(input: InLabelAssociationContext): Promise<PullRequestResult> {
   const { provider, context, operationContext, repository, pullRequestIdentity, prNumber, options, fetched, changedFiles, mapping, repositoryLabels } = input;
   const association = provider.changeRequests?.listClosingIssues
@@ -914,21 +873,19 @@ async function associateInLabelIssue(input: InLabelAssociationContext): Promise<
     : unsupportedProviderOperation(provider, 'changeRequests.listClosingIssues');
   if (!association.ok) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, association.error);
 
-  if (options.expectedSnapshot && association.value.some((item) => !('identity' in item))) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, { code: 'IN_LABEL_SYNC_ASSOCIATION_INVALID', message: 'Closing Issue repository and node identity evidence is required', retryable: false });
-  const selected = selectClosingAssociation(association.value, repository);
-  const issueIdentity = associationIdentity(selected);
+  const issueIdentity = association.value.length === 1 ? association.value[0]! : null;
   const issueNumber = issueIdentity ? resourceIdentityNumber(issueIdentity) : null;
-  const closingIssueIdentities = issueIdentity ? [issueIdentity] : [];
-  const associationReason = selected ? null : association.value.length > 1 ? 'ISSUE_ASSOCIATION_AMBIGUOUS' : 'ISSUE_ASSOCIATION_NONE';
+  const closingIssueIdentities = association.value;
   let issue: ProviderIssueSnapshot | null = null;
   if (issueIdentity) {
-    const fetchedIssue = await inspectAssociatedIssue(input, issueIdentity);
+    const fetchedIssue = provider.issues?.inspect
+      ? await provider.issues.inspect({ context: operationContext, target: issueIdentity })
+      : unsupportedProviderOperation(provider, 'issues.inspect');
     if (!fetchedIssue.ok) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, fetchedIssue.error);
-    if (!associatedIssueMatches(fetchedIssue.value, selected!)) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, { code: 'IN_LABEL_SYNC_ASSOCIATION_INVALID', message: 'Closing Issue identity does not match association', retryable: false });
     issue = fetchedIssue.value;
   }
 
-  return planAndSyncInLabelResources({ provider, context, operationContext, repository, pullRequestIdentity, prNumber, fetched, changedFiles: changedFiles, mapping: mapping, repositoryLabels, closingIssueIdentities, issueIdentity, issueNumber, issue, options, expectedIssueId: associationNodeId(selected), associationReason });
+  return planAndSyncInLabelResources({ provider, context, operationContext, repository, pullRequestIdentity, prNumber, fetched, changedFiles: changedFiles, mapping: mapping, repositoryLabels, closingIssueIdentities, issueIdentity, issueNumber, issue, options });
 }
 
 async function readInLabelEvidence(input: InLabelReadContext): Promise<PullRequestResult> {
@@ -938,12 +895,11 @@ async function readInLabelEvidence(input: InLabelReadContext): Promise<PullReque
     ? await provider.changeRequests.listFiles({ context: operationContext, target: pullRequestIdentity })
     : unsupportedProviderOperation(provider, 'changeRequests.listFiles');
   if (!files.ok) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, files.error);
-  const mapping = readInLabelMapping(cwd, input.options.expectedSnapshot !== undefined);
+  const mapping = readInLabelMapping(cwd);
   if (!mapping.ok) return result('failed', null, null, prNumber, {
     platform: context.platform, capabilities: context.capabilities, pullRequest: fetched,
     resource: { kind: 'pull-request', number: prNumber, identity: pullRequestIdentity }, error: mapping.error
   });
-  if (input.options.expectedSnapshot && !trustedMappingMatches(cwd, input.options.expectedSnapshot.base.sha, mapping.value)) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, { code: 'IN_LABEL_SYNC_CONFIG_MISMATCH', message: 'Actual mapping does not match trusted base', retryable: false });
   let repositoryLabels = new Set<string>();
   if (Object.keys(mapping.value).length > 0) {
     const labels = provider.issues?.listLabels
@@ -972,7 +928,6 @@ async function inspectInLabelPullRequest(input: Omit<InLabelReadContext, 'prNumb
   if (!inspected.ok) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, inspected.error);
   const identityError = inspectedPullRequestIdentityError(inspected.value, pullRequestIdentity);
   if (identityError) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, identityError);
-  if (options.expectedSnapshot && !watchProviderSnapshotUnchanged(inspected.value, repository, prNumber, options.expectedSnapshot)) return inLabelProviderFailure(context, pullRequestIdentity, prNumber, { code: 'IN_LABEL_SYNC_HEAD_CHANGED', message: 'PR state, head, or base changed before label synchronization', retryable: true });
   if (Number.isSafeInteger(inspected.value.number) && (inspected.value.number as number) > 0) {
     prNumber = inspected.value.number as number;
   }
@@ -1004,36 +959,7 @@ async function syncPlatformPullRequestInLabels(prToken: string | number, options
       error: { code: 'PR_IDENTITY_INVALID', message: error instanceof Error ? error.message : String(error), retryable: false }
     });
   }
-  if (options.expectedSnapshot !== undefined && !validExpectedSnapshot(options.expectedSnapshot, repository, resourceIdentityNumber(pullRequestIdentity))) return result('failed', null, null, null, { platform: context.platform, capabilities: context.capabilities, error: { code: 'IN_LABEL_SYNC_SCOPE_INVALID', message: 'Expected PR identity or repository does not match', retryable: false } });
   return inspectInLabelPullRequest({ cwd, provider, context, operationContext, repository, pullRequestIdentity, options });
-}
-
-function validExpectedSide(side: PullRequestSnapshot['head'] | undefined): boolean {
-  return !!side && typeof side.repository === 'string' && !!side.repository && typeof side.ref === 'string' && !!side.ref && typeof side.sha === 'string' && /^[a-f0-9]{40}$/i.test(side.sha);
-}
-
-function validExpectedSnapshot(snapshot: PullRequestSnapshot, repository: string, number: number | null): boolean {
-  return !!snapshot && snapshot.state === 'open' && snapshot.repository === repository && snapshot.number === number && validExpectedSide(snapshot.head) && validExpectedSide(snapshot.base);
-}
-
-function watchPullRequestUnchanged(current: PullRequestSnapshot, initial: PullRequestSnapshot): boolean {
-  return current.state === 'open' && current.head.sha === initial.head.sha && current.base.sha === initial.base.sha && current.repository === initial.repository
-    && current.head.repository === initial.head.repository && current.head.ref === initial.head.ref
-    && current.base.repository === initial.base.repository && current.base.ref === initial.base.ref;
-}
-
-function watchProviderSnapshotUnchanged(current: ProviderChangeRequestSnapshot, repository: string, number: number | null, initial: PullRequestSnapshot): boolean {
-  if (current.state !== 'open' || freshIdentityError(current)) return false;
-  return watchPullRequestUnchanged(normalizeProviderPullRequest(current, repository, number ?? 0), initial);
-}
-
-function trustedMappingMatches(cwd: string, baseSha: string, actual: Record<string, unknown>): boolean {
-  try {
-    const config = JSON.parse(execNoInput('git', ['show', `${baseSha}:.agents/.airc.json`], { cwd, encoding: 'utf8' })) as { labels?: { in?: unknown } };
-    if (config.labels?.in === undefined) return false;
-    const trusted = validateInLabelMapping(config.labels?.in);
-    return trusted.ok && isDeepStrictEqual(trusted.value, actual);
-  } catch { return false; }
 }
 
 function activityMutation(content: string, line: string): TaskMutation[] {

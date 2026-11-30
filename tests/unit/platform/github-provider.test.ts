@@ -155,13 +155,14 @@ test('GitHub Pull Request update preserves endpoint order and explicit milestone
 test('GitHub provider paginates and de-duplicates closing Issue identities', async () => {
   const calls: string[][] = [];
   let page = 0;
+  let mixed = false;
   const client: GitHubClient = {
     version: () => ({ ok: true, value: '2.72.0' }),
     json(args) {
       calls.push(args);
       page += 1;
       return { ok: true, value: { data: { repository: { pullRequest: { closingIssuesReferences: {
-        nodes: (page === 1 ? [5, 6] : [6, 7]).map((number) => ({ id: `I_${number}`, number, repository: { nameWithOwner: 'acme/project' } })),
+        nodes: (page === 1 ? [5, 6] : [6, 7]).map((number) => ({ number, repository: { nameWithOwner: mixed && page === 2 && number === 6 ? 'other/project' : 'acme/project' } })),
         pageInfo: page === 1 ? { hasNextPage: true, endCursor: 'cursor-1' } : { hasNextPage: false, endCursor: null }
       } } } } } } as never;
     },
@@ -174,20 +175,15 @@ test('GitHub provider paginates and de-duplicates closing Issue identities', asy
   });
 
   assert.deepEqual(result, { ok: true, value: [
-    { identity: { kind: 'number', value: 5 }, id: 'I_5', repository: 'acme/project' }, { identity: { kind: 'number', value: 6 }, id: 'I_6', repository: 'acme/project' }, { identity: { kind: 'number', value: 7 }, id: 'I_7', repository: 'acme/project' }
+    { kind: 'number', value: 5 }, { kind: 'number', value: 6 }, { kind: 'number', value: 7 }
   ] });
   assert.equal(calls.length, 2);
   assert.ok(calls[1]?.includes('cursor=cursor-1'));
-});
-
-test('GitHub closing Issue pagination rejects repeated cursors and conflicting identities', async () => {
-  for (const nodes of [[{ id: 'I_5', number: 5, repository: { nameWithOwner: 'acme/project' } }], [{ id: 'I_5', number: 5, repository: { nameWithOwner: 'acme/project' } }, { id: 'I_6', number: 5, repository: { nameWithOwner: 'acme/project' } }]]) {
-    const client = { version: () => ({ ok: true, value: '2.72.0' }), json: () => ({ ok: true, value: { data: { repository: { pullRequest: { closingIssuesReferences: { nodes, pageInfo: { hasNextPage: true, endCursor: 'repeat' } } } } } } }), text: () => ({ ok: true, value: '' }) } as unknown as GitHubClient;
-    const provider = createGitHubProvider({ providerType: 'github', contractVersion: 2, repositoryRoot: '/repo', config: {} }, client);
-    const result = await provider.changeRequests!.listClosingIssues!({ context: { repositoryRoot: '/repo', workingDirectory: '/repo', scopeId: 'acme/project' }, target: { kind: 'number', value: 31 } });
-    assert.equal(result.ok, false);
-    if (!result.ok) assert.equal(result.error.code, 'IN_LABEL_SYNC_ASSOCIATION_INVALID');
-  }
+  page = 0; mixed = true;
+  const mixedResult = await provider.changeRequests!.listClosingIssues!({
+    context: { repositoryRoot: '/repo', workingDirectory: '/repo', scopeId: 'acme/project' }, target: { kind: 'number', value: 31 }
+  });
+  assert.deepEqual(mixedResult, { ok: true, value: [] });
 });
 
 test('release-note provider emits typed history and keeps commit and closing-issue facts linked', async () => {

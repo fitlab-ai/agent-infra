@@ -67,7 +67,7 @@ function publicProviderErrors(provider: PlatformProvider): PlatformProvider {
 
 const CURRENT_USER_QUERY = 'query { viewer { login } }';
 const ISSUE_TYPES_QUERY = `query($owner:String!){organization(login:$owner){issueTypes(first:20){nodes{id name pinnedFields{__typename ... on IssueFieldSingleSelect{id name options{id name}} ... on IssueFieldDate{id name} ... on IssueFieldText{id name} ... on IssueFieldNumber{id name}}}}}}`;
-const CLOSING_ISSUES_QUERY = 'query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){closingIssuesReferences(first:100,after:$cursor){nodes{id number repository{nameWithOwner}} pageInfo{hasNextPage endCursor}}}}}';
+const CLOSING_ISSUES_QUERY = 'query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){closingIssuesReferences(first:100,after:$cursor){nodes{number repository{nameWithOwner}} pageInfo{hasNextPage endCursor}}}}}';
 
 function parseGitHubRemote(remote: string): string | null {
   const trimmed = remote.trim().replace(/\.git$/, '');
@@ -568,50 +568,48 @@ function updateGitHubIssueFields(client: GitHubClient, cwd: string, issueId: str
   return updated.ok ? { ok: true, value: { changed: true } } : updated;
 }
 
-type ClosingNode = { identity: ResourceIdentity; id: string; repository: string };
-
-function validClosingNode(item: any, repository: unknown): boolean {
-  return typeof item?.id === 'string' && !!item.id && Number.isSafeInteger(item.number) && item.number > 0 && typeof repository === 'string' && !!repository;
+function validClosingIssue(number: unknown, repository: unknown): boolean {
+  return Number.isSafeInteger(number) && (number as number) > 0 && typeof repository === 'string' && /^[^/\s]+\/[^/\s]+$/.test(repository);
 }
 
-function conflictingClosingNode(nodes: Map<string, ClosingNode>, item: any, repository: string): boolean {
-  return [...nodes.values()].some((node) => node.id !== item.id && node.identity.kind === 'number' && node.identity.value === item.number && node.repository.toLowerCase() === repository.toLowerCase());
-}
-
-function addClosingNodes(nodes: Map<string, ClosingNode>, items: any[]): ProviderResult<null> {
-  for (const item of items) {
-    const repository = item?.repository?.nameWithOwner;
-    if (!validClosingNode(item, repository)) return invalid('IN_LABEL_SYNC_ASSOCIATION_INVALID', 'Closing Issue identity is incomplete');
-    const previous = nodes.get(item.id);
-    if (previous && (previous.identity.kind !== 'number' || previous.identity.value !== item.number || previous.repository.toLowerCase() !== repository.toLowerCase())) return invalid('IN_LABEL_SYNC_ASSOCIATION_INVALID', 'Closing Issue identity conflicts');
-    if (conflictingClosingNode(nodes, item, repository)) return invalid('IN_LABEL_SYNC_ASSOCIATION_INVALID', 'Closing Issue identity conflicts');
-    nodes.set(item.id, { id: item.id, identity: { kind: 'number', value: item.number }, repository });
+function parseClosingIssuePage(value: unknown): ProviderResult<{ issues: { repository: string; number: number }[]; hasNextPage: boolean; endCursor: string | null }> {
+  const connection = (value as {
+    data?: { repository?: { pullRequest?: { closingIssuesReferences?: {
+      nodes?: unknown[]; pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
+    } } } };
+  })?.data?.repository?.pullRequest?.closingIssuesReferences;
+  if (!connection || !Array.isArray(connection.nodes) || !connection.pageInfo || typeof connection.pageInfo.hasNextPage !== 'boolean') return invalid('IN_LABEL_SYNC_ASSOCIATION_INVALID', 'Closing Issue response is incomplete');
+  const issues: { repository: string; number: number }[] = [];
+  for (const node of connection.nodes) {
+    const issue = node as { number?: unknown; repository?: { nameWithOwner?: unknown } };
+    const repository = issue?.repository?.nameWithOwner;
+    if (!validClosingIssue(issue?.number, repository)) return invalid('IN_LABEL_SYNC_ASSOCIATION_INVALID', 'Closing Issue identity is invalid');
+    issues.push({ repository: repository as string, number: issue.number as number });
   }
-  return { ok: true, value: null };
+  return { ok: true, value: { issues, hasNextPage: connection.pageInfo.hasNextPage, endCursor: connection.pageInfo.endCursor || null } };
 }
 
-function closingPage(value: any): any { return value?.data?.repository?.pullRequest?.closingIssuesReferences; }
-function validClosingPage(page: any): boolean { return !!page && Array.isArray(page.nodes) && typeof page.pageInfo?.hasNextPage === 'boolean'; }
-
-function fetchClosingIssues(client: GitHubClient, repositoryName: string, cwd: string, number: number): ProviderResult<ClosingNode[]> {
+function fetchClosingIssues(client: GitHubClient, repositoryName: string, cwd: string, number: number): ProviderResult<ResourceIdentity[]> {
   const [owner, name] = repositoryName.split('/');
   if (!owner || !name) return invalid('IN_LABEL_SYNC_REPOSITORY_INVALID', 'Repository identity is invalid');
-  const nodes = new Map<string, ClosingNode>();
-  const cursors = new Set<string>();
+  const issues = new Map<string, { repository: string; number: number }>();
   let cursor: string | null = null;
   for (;;) {
     const args = ['api', 'graphql', '-f', `query=${CLOSING_ISSUES_QUERY}`, '-F', `owner=${owner}`, '-F', `name=${name}`, '-F', `number=${number}`];
     if (cursor) args.push('-F', `cursor=${cursor}`);
     const response = client.json<unknown>(args, { cwd });
     if (!response.ok) return response;
-    const page = closingPage(response.value);
-    if (!validClosingPage(page)) return invalid('IN_LABEL_SYNC_ASSOCIATION_INVALID', 'Closing Issue response is incomplete');
-    const added = addClosingNodes(nodes, page.nodes);
-    if (!added.ok) return { ok: false, error: added.error };
-    if (!page.pageInfo.hasNextPage) return { ok: true, value: [...nodes.values()] };
-    cursor = page.pageInfo.endCursor;
-    if (typeof cursor !== 'string' || !cursor || cursors.has(cursor)) return invalid('IN_LABEL_SYNC_ASSOCIATION_INVALID', 'Closing Issue pagination cursor is invalid');
-    cursors.add(cursor);
+    const page = parseClosingIssuePage(response.value);
+    if (!page.ok) return { ok: false, error: page.error };
+    for (const issue of page.value.issues) issues.set(`${issue.repository.toLowerCase()}:${issue.number}`, issue);
+    if (!page.value.hasNextPage) {
+      const all = [...issues.values()];
+      return { ok: true, value: all.some((issue) => issue.repository.toLowerCase() !== repositoryName.toLowerCase()) ? [] : all.map((issue) => ({ kind: 'number', value: issue.number })) };
+    }
+    if (!page.value.endCursor || page.value.endCursor === cursor) {
+      return invalid('IN_LABEL_SYNC_ASSOCIATION_INVALID', 'Closing Issue pagination cursor is invalid');
+    }
+    cursor = page.value.endCursor;
   }
 }
 
