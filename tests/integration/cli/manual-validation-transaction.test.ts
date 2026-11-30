@@ -7,6 +7,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 import { executeManualValidationTransaction } from '../../../lib/internal/manual-validation.ts';
+import { syncPullRequestSummary } from '../../../lib/platform/coordinated-writes.ts';
 import type { GitHubClient } from '../../../lib/platform/github-client.ts';
 import { buildPrChangeReport, runMechanicalChangeReport, taskIntentDigest, writePrChangeReportAtomic } from '../../../lib/platform/pr-change-report.ts';
 import type { MechanicalChangeReport, PrecheckCandidate } from '../../../lib/platform/pr-change-report.ts';
@@ -550,6 +551,27 @@ test('completed new transaction rejects missing or explicitly unnecessary valida
     assert.equal(fs.readFileSync(fixture.taskPath, 'utf8'), before);
     assert.equal(fs.existsSync(manualValidationTransactionPath(fixture.taskDir)), false);
   }
+});
+
+test('completed transaction ignores a fenced no-validation example in a required summary', async (t) => {
+  const { fixture } = completedFixture();
+  t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
+  const state: FakeGitHubState = { comments: [], writes: 0 };
+  const client = fakeClient(fixture.baseSha, fixture.headSha, state);
+  const content = manualSummaryContent();
+  content.tests.detail = 'Previous summary example:\n```md\n### ✅ 无需人工校验\n\n状态：none\n```';
+  const synced = await syncPullRequestSummary(fixture.taskId, {
+    cwd: fixture.root, client, agent: 'codex', body: JSON.stringify(content),
+    changeReportFile: fixture.reportPath, primaryResult: 'no_op', strict: true
+  });
+  assert.equal(synced.status, 'applied', JSON.stringify(synced));
+  assert.ok(state.comments[0]?.body.includes('### ⚠️ 需人工校验'));
+  assert.ok(state.comments[0]?.body.includes(content.tests.detail));
+  const before = state.writes;
+  const prepared = await prepare(fixture, state, { client });
+  assert.equal(prepared.status, 'applied', JSON.stringify(prepared));
+  assert.equal(prepared.transaction?.phase, 'prepared');
+  assert.equal(state.writes, before);
 });
 
 test('completed transaction recovery is not blocked by a changed or missing summary', async (t) => {

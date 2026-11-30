@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { activityWarnings } from '../task/activity-log.ts';
 import { lifecycleExecutions } from '../task/lifecycle-execution.ts';
+import { findSectionRange } from '../task/sections.ts';
 import { findAuthoritativeReviewCodeArtifact } from '../task/review-artifact.ts';
 import { parseReviewSummary } from '../task/review-artifacts.ts';
 import { resolveTaskRef } from '../task/resolve-ref.ts';
@@ -166,8 +167,9 @@ function selectManualValidationExecution(input: ManualValidationInputContext): M
     if (input.preimage.commentId === null) {
       return { result: result('failed', { code: 'MANUAL_VALIDATION_SUMMARY_REQUIRED', message: 'an existing unique PR summary is required' }) };
     }
-    // The renderer writes a canonical state immediately after this heading.
-    const notRequired = /^### ✅ 无需人工校验\s*\n\s*状态：(none|not-required)\s*$/mu.test(input.preimage.body);
+    // Match the renderer's state only under a visible section heading.
+    const section = findSectionRange(input.preimage.body, ['✅ 无需人工校验'], 3);
+    const notRequired = section !== null && /^[ \t\r\n]*状态：(none|not-required)[ \t]*(?:\r?\n|$)/u.test(input.preimage.body.slice(section.bodyStart, section.end));
     const review = findAuthoritativeReviewCodeArtifact(resolved.taskDir);
     const parsed = review.ok ? parseReviewSummary(fs.readFileSync(review.path!, 'utf8')) : null;
     if (notRequired || (parsed?.ok && parsed.summary.manualValidation === 0)) {
