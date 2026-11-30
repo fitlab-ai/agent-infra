@@ -26,13 +26,8 @@ function digest(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-function assertPrivateDirectory(directory: string, home: string): void {
-  const resolvedHome = path.resolve(home);
+function preparePrivateDirectories(resolvedHome: string, relative: string): void {
   let current = resolvedHome;
-  const relative = path.relative(resolvedHome, path.resolve(directory));
-  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
-    throw new Error('SANDBOX_LOCK_UNSUPPORTED: lock root must be below the user home');
-  }
   for (const segment of relative.split(path.sep).filter(Boolean)) {
     current = path.join(current, segment);
     if (fs.existsSync(current)) {
@@ -57,6 +52,15 @@ function assertPrivateDirectory(directory: string, home: string): void {
     }
     if (process.platform !== 'win32') fs.chmodSync(current, 0o700);
   }
+}
+
+function assertPrivateDirectory(directory: string, home: string): void {
+  const resolvedHome = path.resolve(home);
+  const relative = path.relative(resolvedHome, path.resolve(directory));
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+    throw new Error('SANDBOX_LOCK_UNSUPPORTED: lock root must be below the user home');
+  }
+  preparePrivateDirectories(resolvedHome, relative);
   const real = fs.realpathSync.native(path.resolve(directory));
   const realRelative = path.relative(fs.realpathSync.native(resolvedHome), real);
   if (!realRelative || realRelative.startsWith('..') || path.isAbsolute(realRelative)) {

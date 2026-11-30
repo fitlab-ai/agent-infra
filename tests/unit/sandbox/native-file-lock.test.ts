@@ -68,3 +68,87 @@ test('native lock preserves a replacement file during acquisition', onPlatforms(
   assert.equal(fs.statSync(lockPath).mode & 0o777, 0o644);
   assert.equal(fs.statSync(movedPath).mode & 0o777, 0o600);
 });
+
+test('lock namespace rejects existing non-directories and symbolic links', onPlatforms('darwin', 'linux'), (t) => {
+  for (const kind of ['file', 'symlink'] as const) {
+    const home = createTempDir('sandbox-lock-invalid-');
+    t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+    const entry = path.join(home, '.agent-infra');
+    if (kind === 'file') fs.writeFileSync(entry, 'file');
+    else fs.symlinkSync(home, entry, 'dir');
+    assert.throws(() => resolveSandboxLockNamespace('resource', { home }), /lock namespace contains a link or non-directory/);
+  }
+});
+
+test('lock namespace rejects an existing directory with a different owner', onPlatforms('darwin', 'linux'), (t) => {
+  const home = createTempDir('sandbox-lock-owner-');
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const entry = path.join(home, '.agent-infra');
+  fs.mkdirSync(entry);
+  const lstat = fs.lstatSync;
+  t.mock.method(fs, 'lstatSync', ((file: fs.PathLike) => {
+    const stat = lstat(file);
+    return file === entry ? Object.assign(stat, { uid: process.getuid!() + 1 }) : stat;
+  }) as typeof fs.lstatSync);
+  assert.throws(() => resolveSandboxLockNamespace('resource', { home }), /lock namespace owner mismatch/);
+});
+
+test('lock namespace checks a concurrently created entry and preserves mkdir errors', (t) => {
+  for (const kind of ['directory', 'file', 'error'] as const) {
+    const home = createTempDir('sandbox-lock-race-');
+    t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+    const entry = path.join(home, '.agent-infra');
+    const mkdir = fs.mkdirSync;
+    const failure = Object.assign(new Error('mkdir denied'), { code: 'EACCES' });
+    const mock = t.mock.method(fs, 'mkdirSync', ((dir: fs.PathLike, options?: fs.MakeDirectoryOptions | fs.Mode | null) => {
+      if (dir === entry) {
+        if (kind === 'error') throw failure;
+        if (kind === 'directory') mkdir(entry);
+        else fs.writeFileSync(entry, 'file');
+        throw Object.assign(new Error('already exists'), { code: 'EEXIST' });
+      }
+      return mkdir(dir, options as fs.MakeDirectoryOptions);
+    }) as typeof fs.mkdirSync);
+    try {
+      if (kind === 'directory') {
+        const namespace = resolveSandboxLockNamespace('resource', { home });
+        assert.equal(fs.statSync(namespace.domainDirectory).isDirectory(), true);
+        if (process.platform !== 'win32') assert.equal(fs.statSync(entry).mode & 0o777, 0o700);
+      } else if (kind === 'file') {
+        assert.throws(() => resolveSandboxLockNamespace('resource', { home }), /lock namespace contains a link or non-directory/);
+      } else {
+        assert.throws(() => resolveSandboxLockNamespace('resource', { home }), (error) => error === failure);
+      }
+    } finally {
+      mock.mock.restore();
+    }
+  }
+});
+
+
+test('lock namespace rejects a symbolic link created during mkdir', onPlatforms('darwin', 'linux'), (t) => {
+  const home = createTempDir('sandbox-lock-race-link-');
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const entry = path.join(home, '.agent-infra');
+  const mkdir = fs.mkdirSync;
+  t.mock.method(fs, 'mkdirSync', ((dir: fs.PathLike, options?: fs.MakeDirectoryOptions | fs.Mode | null) => {
+    if (dir === entry) {
+      fs.symlinkSync(home, entry, 'dir');
+      throw Object.assign(new Error('already exists'), { code: 'EEXIST' });
+    }
+    return mkdir(dir, options as fs.MakeDirectoryOptions);
+  }) as typeof fs.mkdirSync);
+  assert.throws(() => resolveSandboxLockNamespace('resource', { home }), /lock namespace contains a link or non-directory/);
+});
+
+test('lock namespace rejects a real path outside home', (t) => {
+  const home = createTempDir('sandbox-lock-realpath-');
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const lockRoot = path.join(home, '.agent-infra', 'sandbox-locks');
+  const realpath = fs.realpathSync.native;
+  t.mock.method(fs.realpathSync, 'native', ((target: fs.PathLike, options?: unknown) => {
+    if (target === lockRoot) return path.parse(home).root;
+    return realpath(target, options as BufferEncoding);
+  }) as typeof fs.realpathSync.native);
+  assert.throws(() => resolveSandboxLockNamespace('resource', { home }), /lock namespace realpath escapes the user home/);
+});
