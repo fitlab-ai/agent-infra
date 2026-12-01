@@ -191,15 +191,6 @@
     {
       "file": "lib/process-data/store.ts",
       "ruleId": "complexity",
-      "stableId": "e26e33fd3b8a7c366819687d0e0d0a1ff1ac6fa574fd7765269efa446b09d123",
-      "displayName": "verifySnapshot",
-      "metric": 35,
-      "normalizedMessage": "complexity=35",
-      "count": 1
-    },
-    {
-      "file": "lib/process-data/store.ts",
-      "ruleId": "complexity",
       "stableId": "ba0facfee85f3b41977303d5ca7a48641e73e0baf34378781e7e39407d781649",
       "displayName": "verifyV2Snapshot",
       "metric": 116,

@@ -512,6 +512,64 @@ function verifyV2Snapshot(root: string, snapshotId: string, snapshotPath: string
   return { ok: errors.length === 0, snapshotId, snapshotPath, errors, manifest };
 }
 
+function verifyV1DerivedFiles(snapshotPath: string, manifest: SnapshotManifestV1, errors: string[]): void {
+  try {
+    const lines = fs.readFileSync(path.join(snapshotPath, 'normalized.jsonl'), 'utf8').split('\n').filter(Boolean);
+    const ids = new Set<string>();
+    for (const line of lines) {
+      const record = JSON.parse(line) as { schema?: string; recordId?: string };
+      if (record.schema !== 'normalized/v1' || typeof record.recordId !== 'string') {
+        errors.push('normalized record schema is invalid');
+        continue;
+      }
+      if (ids.has(record.recordId)) errors.push(`duplicate normalized record: ${record.recordId}`);
+      ids.add(record.recordId);
+    }
+    if (lines.length !== manifest.recordCount) errors.push('normalized record count mismatch');
+    const quality = JSON.parse(fs.readFileSync(path.join(snapshotPath, 'quality.json'), 'utf8')) as { schema?: string; findings?: unknown[] };
+    if (quality.schema !== 'quality/v1' || !Array.isArray(quality.findings)) errors.push('quality schema is invalid');
+    else if (quality.findings.length !== manifest.findingCount) errors.push('quality finding count mismatch');
+    const repairLines = fs.readFileSync(path.join(snapshotPath, 'repair-manifest.jsonl'), 'utf8').split('\n').filter(Boolean);
+    for (const line of repairLines) {
+      const repair = JSON.parse(line) as { schema?: string; repairId?: string };
+      if (repair.schema !== 'repair/v1' || typeof repair.repairId !== 'string') errors.push('repair manifest schema is invalid');
+    }
+    if (repairLines.length !== manifest.repairCount) errors.push('repair manifest count mismatch');
+  } catch {
+    errors.push('snapshot derived files are missing or invalid');
+  }
+}
+
+function verifyV1RawObjects(
+  manifest: SnapshotManifestV1,
+  store: ObjectStore,
+  errors: string[],
+  checkMode: (target: string, expected: number, label: string) => void
+): void {
+  for (const object of manifest.objects) {
+    if (object.disposition?.state && object.disposition.state !== 'included') continue;
+    try {
+      const objectPath = store.pathFor(object.sha256);
+      checkMode(path.dirname(objectPath), 0o700, `object directory ${object.sha256.slice(0, 2)}`);
+      checkMode(objectPath, 0o600, `object ${object.sourceIdentity}`);
+      const bytes = fs.readFileSync(objectPath);
+      if (sha256(bytes) !== object.sha256) errors.push(`object hash mismatch: ${object.sourceIdentity}`);
+      if (bytes.length !== object.bytes) errors.push(`object byte count mismatch: ${object.sourceIdentity}`);
+    } catch {
+      errors.push(`object missing: ${object.sourceIdentity}`);
+    }
+  }
+  for (const page of manifest.endpoints.flatMap((endpoint) => endpoint.pages)) {
+    try {
+      if (sha256(fs.readFileSync(store.pathFor(page.canonicalSha256))) !== page.canonicalSha256) {
+        errors.push(`page hash mismatch: ${page.index}`);
+      }
+    } catch {
+      errors.push(`page object missing: ${page.canonicalSha256}`);
+    }
+  }
+}
+
 function verifySnapshot(root: string, snapshotId: string, seen: Set<string> = new Set()): VerificationResult {
   const snapshotPath = findSnapshot(root, snapshotId);
   if (!snapshotPath) return { ok: false, snapshotId, snapshotPath: null, errors: ['snapshot not found'] };
@@ -546,53 +604,8 @@ function verifySnapshot(root: string, snapshotId: string, seen: Set<string> = ne
   const { manifestSha256, ...partial } = manifest;
   if (manifestDigest(partial) !== manifestSha256) errors.push('manifest hash mismatch');
   const store = createObjectStore(root);
-  try {
-    const lines = fs.readFileSync(path.join(snapshotPath, 'normalized.jsonl'), 'utf8').split('\n').filter(Boolean);
-    const ids = new Set<string>();
-    for (const line of lines) {
-      const record = JSON.parse(line) as { schema?: string; recordId?: string };
-      if (record.schema !== 'normalized/v1' || typeof record.recordId !== 'string') {
-        errors.push('normalized record schema is invalid');
-        continue;
-      }
-      if (ids.has(record.recordId)) errors.push(`duplicate normalized record: ${record.recordId}`);
-      ids.add(record.recordId);
-    }
-    if (lines.length !== manifest.recordCount) errors.push('normalized record count mismatch');
-    const quality = JSON.parse(fs.readFileSync(path.join(snapshotPath, 'quality.json'), 'utf8')) as { schema?: string; findings?: unknown[] };
-    if (quality.schema !== 'quality/v1' || !Array.isArray(quality.findings)) errors.push('quality schema is invalid');
-    else if (quality.findings.length !== manifest.findingCount) errors.push('quality finding count mismatch');
-    const repairLines = fs.readFileSync(path.join(snapshotPath, 'repair-manifest.jsonl'), 'utf8').split('\n').filter(Boolean);
-    for (const line of repairLines) {
-      const repair = JSON.parse(line) as { schema?: string; repairId?: string };
-      if (repair.schema !== 'repair/v1' || typeof repair.repairId !== 'string') errors.push('repair manifest schema is invalid');
-    }
-    if (repairLines.length !== manifest.repairCount) errors.push('repair manifest count mismatch');
-  } catch {
-    errors.push('snapshot derived files are missing or invalid');
-  }
-  for (const object of manifest.objects) {
-    if (object.disposition?.state && object.disposition.state !== 'included') continue;
-    try {
-      const objectPath = store.pathFor(object.sha256);
-      checkMode(path.dirname(objectPath), 0o700, `object directory ${object.sha256.slice(0, 2)}`);
-      checkMode(objectPath, 0o600, `object ${object.sourceIdentity}`);
-      const bytes = fs.readFileSync(objectPath);
-      if (sha256(bytes) !== object.sha256) errors.push(`object hash mismatch: ${object.sourceIdentity}`);
-      if (bytes.length !== object.bytes) errors.push(`object byte count mismatch: ${object.sourceIdentity}`);
-    } catch {
-      errors.push(`object missing: ${object.sourceIdentity}`);
-    }
-  }
-  for (const page of manifest.endpoints.flatMap((endpoint) => endpoint.pages)) {
-    try {
-      if (sha256(fs.readFileSync(store.pathFor(page.canonicalSha256))) !== page.canonicalSha256) {
-        errors.push(`page hash mismatch: ${page.index}`);
-      }
-    } catch {
-      errors.push(`page object missing: ${page.canonicalSha256}`);
-    }
-  }
+  verifyV1DerivedFiles(snapshotPath, manifest, errors);
+  verifyV1RawObjects(manifest, store, errors, checkMode);
   return { ok: errors.length === 0, snapshotId, snapshotPath, errors, manifest };
 }
 
