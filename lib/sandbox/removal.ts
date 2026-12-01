@@ -410,6 +410,23 @@ async function rmOneCore(
   return removeUncheckedSandbox(config, target, options);
 }
 
+function purgeConfirmed(selected: boolean | symbol, isCancel: typeof p.isCancel): boolean {
+  return !isCancel(selected) && Boolean(selected);
+}
+
+function removePurgeWorktrees(config: SandboxConfig, worktrees: string[]): void {
+  for (const worktree of worktrees) fs.rmSync(worktree, { recursive: true, force: true });
+  runSafe('git', ['-C', config.repoRoot, 'worktree', 'prune'], { stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+function finishPurgeCleanup(config: SandboxConfig, controlRoots: string[], completedTaskIds: string[], cleanupCompleted: boolean): void {
+  fs.rmSync(path.join(config.workspaceViewBase, config.project), { recursive: true, force: true });
+  for (const root of new Set(controlRoots)) fs.rmSync(root, { recursive: true, force: true });
+  if (cleanupCompleted) {
+    for (const taskId of completedTaskIds) releaseStaleShortIdRegistry(config.repoRoot, taskId);
+  }
+}
+
 async function rmPurge(
   config: SandboxConfig,
   tools: SandboxTool[],
@@ -457,30 +474,25 @@ async function rmPurge(
     : [];
   if (worktrees.length > 0) {
     const selected = await confirm({ message: `Remove all worktrees in ${config.worktreeBase}?`, initialValue: true });
-    if (!isCancel(selected) && selected) {
-      for (const worktree of worktrees) fs.rmSync(worktree, { recursive: true, force: true });
-      runSafe('git', ['-C', config.repoRoot, 'worktree', 'prune'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    if (purgeConfirmed(selected, isCancel)) {
+      removePurgeWorktrees(config, worktrees);
     } else cleanupCompleted = false;
   }
 
   for (const dir of projectToolDirs(config, tools)) fs.rmSync(dir, { recursive: true, force: true });
   if (fs.existsSync(config.shellConfigBase)) {
     const selected = await confirm({ message: `Remove all shell config dirs in ${config.shellConfigBase}?`, initialValue: true });
-    if (!isCancel(selected) && selected) fs.rmSync(config.shellConfigBase, { recursive: true, force: true });
+    if (purgeConfirmed(selected, isCancel)) fs.rmSync(config.shellConfigBase, { recursive: true, force: true });
     else cleanupCompleted = false;
   }
   if (fs.existsSync(config.shareBase)) {
     const selected = await confirm({ message: `Remove all share dirs for project (${config.shareBase})?`, initialValue: true });
-    if (!isCancel(selected) && selected) fs.rmSync(config.shareBase, { recursive: true, force: true });
+    if (purgeConfirmed(selected, isCancel)) fs.rmSync(config.shareBase, { recursive: true, force: true });
     else cleanupCompleted = false;
   }
-  fs.rmSync(path.join(config.workspaceViewBase, config.project), { recursive: true, force: true });
-  for (const root of new Set(controlRoots)) fs.rmSync(root, { recursive: true, force: true });
-  if (cleanupCompleted) {
-    for (const taskId of completedTaskIds) releaseStaleShortIdRegistry(config.repoRoot, taskId);
-  }
+  finishPurgeCleanup(config, controlRoots, completedTaskIds, cleanupCompleted);
   const removeImage = await confirm({ message: `Remove image ${config.imageName}?`, initialValue: false });
-  if (!isCancel(removeImage) && removeImage) runSafeEngine(engine, 'docker', ['rmi', config.imageName], { stdio: ['ignore', 'pipe', 'pipe'] });
+  if (purgeConfirmed(removeImage, isCancel)) runSafeEngine(engine, 'docker', ['rmi', config.imageName], { stdio: ['ignore', 'pipe', 'pipe'] });
   p.outro(pc.green('All project sandboxes removed'));
 }
 
