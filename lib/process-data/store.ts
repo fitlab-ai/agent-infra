@@ -338,10 +338,9 @@ function findSnapshot(root: string, snapshotId: string): string | null {
   return null;
 }
 
-function verifyV2Snapshot(root: string, snapshotId: string, snapshotPath: string, manifest: SnapshotManifestV2, seen: Set<string>): VerificationResult {
-  const errors: string[] = [];
-  if (seen.has(snapshotId)) return { ok: false, snapshotId, snapshotPath, errors: ['snapshot lineage cycle detected'], manifest };
-  seen.add(snapshotId);
+type NormalizedEvidence = { resourceIdentity: string; resourceSha256: string; pageSha256: string };
+
+function verifyV2Lineage(root: string, snapshotId: string, manifest: SnapshotManifestV2, seen: Set<string>, errors: string[]): void {
   if (manifest.snapshotId !== snapshotId) errors.push('snapshot identity mismatch');
   if (manifest.scope !== 'github') errors.push('v2 snapshot scope must be github');
   if (manifest.snapshotKind === 'base' && manifest.parentSnapshotId !== null) errors.push('base snapshot must not have a parent');
@@ -363,17 +362,29 @@ function verifyV2Snapshot(root: string, snapshotId: string, snapshotPath: string
       }
     }
   }
-  if (manifest.watermark !== manifest.window.toExclusive) errors.push('watermark and window cutoff mismatch');
-  const watermark = new Date(manifest.watermark);
-  const from = manifest.window.fromInclusive ? new Date(manifest.window.fromInclusive) : null;
-  const queryAfter = manifest.window.queryAfter ? new Date(manifest.window.queryAfter) : null;
+}
+
+function verifyV2WindowTimestamps(watermark: Date, from: Date | null, queryAfter: Date | null, errors: string[]): void {
   if (!Number.isFinite(watermark.getTime()) || (from && !Number.isFinite(from.getTime())) || (queryAfter && !Number.isFinite(queryAfter.getTime()))) {
     errors.push('v2 observation window contains an invalid timestamp');
   }
   if (from && queryAfter && queryAfter.getTime() !== from.getTime() - 1000) errors.push('queryAfter does not equal watermark minus one second');
   if (!from && queryAfter) errors.push('base/full window cannot have queryAfter without fromInclusive');
+}
+
+function verifyV2WindowStart(manifest: SnapshotManifestV2, errors: string[]): { from: Date | null; queryAfter: Date | null; strictSinceEndpoints: SnapshotManifestV2['endpoints']; expectedQueryAfter: string | null } {
+  if (manifest.watermark !== manifest.window.toExclusive) errors.push('watermark and window cutoff mismatch');
+  const watermark = new Date(manifest.watermark);
+  const from = manifest.window.fromInclusive ? new Date(manifest.window.fromInclusive) : null;
+  const queryAfter = manifest.window.queryAfter ? new Date(manifest.window.queryAfter) : null;
+  verifyV2WindowTimestamps(watermark, from, queryAfter, errors);
   const strictSinceEndpoints = manifest.endpoints.filter((endpoint) => endpoint.queryMode === 'strict-since');
   const expectedQueryAfter = from && Number.isFinite(from.getTime()) ? new Date(from.getTime() - 1000).toISOString() : null;
+  return { from, queryAfter, strictSinceEndpoints, expectedQueryAfter };
+}
+
+function verifyV2Window(manifest: SnapshotManifestV2, errors: string[]): string | null {
+  const { from, queryAfter, strictSinceEndpoints, expectedQueryAfter } = verifyV2WindowStart(manifest, errors);
   if (manifest.snapshotKind === 'base' && from) errors.push('base snapshot must not have fromInclusive');
   if (queryAfter && strictSinceEndpoints.length === 0) errors.push('queryAfter requires a strict-since endpoint');
   if (strictSinceEndpoints.length > 0 && (manifest.snapshotKind !== 'delta' || manifest.reconciliation !== 'incremental')) {
@@ -383,12 +394,33 @@ function verifyV2Snapshot(root: string, snapshotId: string, snapshotPath: string
     errors.push('incremental strict-since queryAfter proof is invalid');
   }
   if (manifest.coverage.mode !== 'boundary-reread-with-full-reconcile' || manifest.coverage.absoluteCompleteness !== false) errors.push('coverage declaration is invalid');
+  return expectedQueryAfter;
+}
+
+function verifyV2Observation(manifest: SnapshotManifestV2, errors: string[]): Date {
   const preflight = new Date(manifest.observation.preflightDate);
   if (!Number.isFinite(preflight.getTime())) errors.push('preflight Date is invalid');
   for (const responseDate of manifest.observation.responseDates) {
     const parsed = new Date(responseDate);
     if (!Number.isFinite(parsed.getTime()) || parsed.getTime() < preflight.getTime()) errors.push('response Date evidence is invalid');
   }
+  return preflight;
+}
+
+function verifyV2EndpointPage(endpoint: SnapshotManifestV2['endpoints'][number], page: SnapshotManifestV2['endpoints'][number]['pages'][number], expectedQueryAfter: string | null, preflight: Date, errors: string[]): void {
+  if (page.queryMode !== 'strict-since' && page.queryMode !== 'full-enumeration') {
+    errors.push(`page query mode is invalid: ${endpoint.endpoint}#${page.index}`);
+  }
+  if (page.queryMode !== endpoint.queryMode) errors.push(`page query mode mismatch: ${endpoint.endpoint}#${page.index}`);
+  if (endpoint.queryMode === 'strict-since') {
+    if (page.requestedSince !== expectedQueryAfter) errors.push(`page since proof mismatch: ${endpoint.endpoint}#${page.index}`);
+  } else if (page.requestedSince !== undefined) {
+    errors.push(`full-enumeration page has requestedSince: ${endpoint.endpoint}#${page.index}`);
+  }
+  if (page.responseDate && new Date(page.responseDate).getTime() < preflight.getTime()) errors.push(`page Date precedes preflight: ${endpoint.endpoint}#${page.index}`);
+}
+
+function verifyV2EndpointQueries(manifest: SnapshotManifestV2, expectedQueryAfter: string | null, preflight: Date, errors: string[]): void {
   for (const endpoint of manifest.endpoints) {
     if (!endpoint.queryMode) errors.push(`endpoint query mode missing: ${endpoint.endpoint}`);
     if (endpoint.queryMode !== 'strict-since' && endpoint.queryMode !== 'full-enumeration') {
@@ -399,18 +431,12 @@ function verifyV2Snapshot(root: string, snapshotId: string, snapshotPath: string
       errors.push(`full-enumeration endpoint has requestedSince: ${endpoint.endpoint}`);
     }
     for (const page of endpoint.pages) {
-      if (page.queryMode !== 'strict-since' && page.queryMode !== 'full-enumeration') {
-        errors.push(`page query mode is invalid: ${endpoint.endpoint}#${page.index}`);
-      }
-      if (page.queryMode !== endpoint.queryMode) errors.push(`page query mode mismatch: ${endpoint.endpoint}#${page.index}`);
-      if (endpoint.queryMode === 'strict-since') {
-        if (page.requestedSince !== expectedQueryAfter) errors.push(`page since proof mismatch: ${endpoint.endpoint}#${page.index}`);
-      } else if (page.requestedSince !== undefined) {
-        errors.push(`full-enumeration page has requestedSince: ${endpoint.endpoint}#${page.index}`);
-      }
-      if (page.responseDate && new Date(page.responseDate).getTime() < preflight.getTime()) errors.push(`page Date precedes preflight: ${endpoint.endpoint}#${page.index}`);
+      verifyV2EndpointPage(endpoint, page, expectedQueryAfter, preflight, errors);
     }
   }
+}
+
+function verifyV2PageEvidence(manifest: SnapshotManifestV2, expectedQueryAfter: string | null, errors: string[]): void {
   for (const endpoint of manifest.endpoints) {
     for (const page of endpoint.pages) {
       const matches = manifest.objects.filter((object) => object.role === 'page-evidence'
@@ -435,6 +461,9 @@ function verifyV2Snapshot(root: string, snapshotId: string, snapshotPath: string
       }
     }
   }
+}
+
+function verifyV2ManifestAndPermissions(snapshotPath: string, manifest: SnapshotManifestV2, errors: string[]): void {
   const { manifestSha256, ...partial } = manifest;
   if (manifestDigest(partial) !== manifestSha256) errors.push('manifest hash mismatch');
   const checkMode = (target: string, expected: number, label: string) => {
@@ -444,40 +473,44 @@ function verifyV2Snapshot(root: string, snapshotId: string, snapshotPath: string
   };
   checkMode(snapshotPath, 0o700, 'snapshot directory');
   for (const file of ['manifest.json', 'normalized.jsonl', 'quality.json', 'repair-manifest.jsonl']) checkMode(path.join(snapshotPath, file), 0o600, file);
-  const store = createObjectStore(root);
-  const normalizedEvidence: Array<{ resourceIdentity: string; resourceSha256: string; pageSha256: string }> = [];
+}
+
+type V2NormalizedRecord = { schema?: string; recordId?: string; resourceIdentity?: string; sourceSha256?: string; operation?: keyof SnapshotOperations; evidence?: Array<{ resourceIdentity?: string; resourceSha256?: string; pageSha256?: string }> };
+
+function verifyV2NormalizedEvidence(record: V2NormalizedRecord, errors: string[], normalizedEvidence: NormalizedEvidence[]): void {
+  for (const evidence of record.evidence ?? []) {
+    if (typeof evidence.resourceIdentity === 'string' && typeof evidence.resourceSha256 === 'string' && typeof evidence.pageSha256 === 'string') {
+      if (record.resourceIdentity !== evidence.resourceIdentity || record.sourceSha256 !== evidence.resourceSha256) {
+        errors.push(`normalized v2 evidence does not match record source: ${record.recordId ?? 'unknown'}`);
+      }
+      normalizedEvidence.push({ resourceIdentity: evidence.resourceIdentity, resourceSha256: evidence.resourceSha256, pageSha256: evidence.pageSha256 });
+    } else {
+      errors.push('normalized v2 evidence reference is invalid');
+    }
+  }
+}
+
+function verifyV2NormalizedRecord(line: string, ids: Set<string>, operationCounts: SnapshotOperations, errors: string[], normalizedEvidence: NormalizedEvidence[]): void {
+  const record = JSON.parse(line) as V2NormalizedRecord;
+  if (record.schema !== 'normalized/v2' || typeof record.recordId !== 'string') errors.push('normalized v2 record schema is invalid');
+  if (typeof record.recordId === 'string' && ids.has(record.recordId)) errors.push(`duplicate normalized record: ${record.recordId}`);
+  if (typeof record.recordId === 'string') ids.add(record.recordId);
+  if (!record.operation || !(record.operation in operationCounts)) errors.push('normalized v2 operation is invalid');
+  else operationCounts[record.operation] += 1;
+  if ((record.operation === 'upsert' || record.operation === 'supersede')
+    && (!Array.isArray(record.evidence) || record.evidence.length !== 1)) {
+    errors.push(`resource evidence is required for ${record.operation}: ${record.recordId ?? 'unknown'}`);
+  }
+  verifyV2NormalizedEvidence(record, errors, normalizedEvidence);
+}
+
+function verifyV2DerivedFiles(snapshotPath: string, manifest: SnapshotManifestV2, errors: string[], normalizedEvidence: NormalizedEvidence[]): void {
   try {
     const lines = fs.readFileSync(path.join(snapshotPath, 'normalized.jsonl'), 'utf8').split('\n').filter(Boolean);
     const ids = new Set<string>();
     const operationCounts: SnapshotOperations = { upsert: 0, supersede: 0, tombstone: 0, unavailable: 0 };
     for (const line of lines) {
-      const record = JSON.parse(line) as {
-        schema?: string;
-        recordId?: string;
-        resourceIdentity?: string;
-        sourceSha256?: string;
-        operation?: keyof SnapshotOperations;
-        evidence?: Array<{ resourceIdentity?: string; resourceSha256?: string; pageSha256?: string }>;
-      };
-      if (record.schema !== 'normalized/v2' || typeof record.recordId !== 'string') errors.push('normalized v2 record schema is invalid');
-      if (typeof record.recordId === 'string' && ids.has(record.recordId)) errors.push(`duplicate normalized record: ${record.recordId}`);
-      if (typeof record.recordId === 'string') ids.add(record.recordId);
-      if (!record.operation || !(record.operation in operationCounts)) errors.push('normalized v2 operation is invalid');
-      else operationCounts[record.operation] += 1;
-      if ((record.operation === 'upsert' || record.operation === 'supersede')
-        && (!Array.isArray(record.evidence) || record.evidence.length !== 1)) {
-        errors.push(`resource evidence is required for ${record.operation}: ${record.recordId ?? 'unknown'}`);
-      }
-      for (const evidence of record.evidence ?? []) {
-        if (typeof evidence.resourceIdentity === 'string' && typeof evidence.resourceSha256 === 'string' && typeof evidence.pageSha256 === 'string') {
-          if (record.resourceIdentity !== evidence.resourceIdentity || record.sourceSha256 !== evidence.resourceSha256) {
-            errors.push(`normalized v2 evidence does not match record source: ${record.recordId ?? 'unknown'}`);
-          }
-          normalizedEvidence.push({ resourceIdentity: evidence.resourceIdentity, resourceSha256: evidence.resourceSha256, pageSha256: evidence.pageSha256 });
-        } else {
-          errors.push('normalized v2 evidence reference is invalid');
-        }
-      }
+      verifyV2NormalizedRecord(line, ids, operationCounts, errors, normalizedEvidence);
     }
     if (lines.length !== manifest.recordCount) errors.push('normalized record count mismatch');
     if (canonicalJsonBytes(operationCounts).toString('utf8') !== canonicalJsonBytes(manifest.operations).toString('utf8')) errors.push('operation count mismatch');
@@ -490,6 +523,9 @@ function verifyV2Snapshot(root: string, snapshotId: string, snapshotPath: string
   } catch {
     errors.push('snapshot derived files are missing or invalid');
   }
+}
+
+function verifyV2Objects(manifest: SnapshotManifestV2, store: ObjectStore, errors: string[]): void {
   for (const object of manifest.objects) {
     if (object.role !== 'page-evidence' && object.role !== 'resource') errors.push(`object role is invalid: ${object.sourceIdentity}`);
     if (object.disposition?.state && object.disposition.state !== 'included') continue;
@@ -501,6 +537,9 @@ function verifyV2Snapshot(root: string, snapshotId: string, snapshotPath: string
       errors.push(`object missing: ${object.sourceIdentity}`);
     }
   }
+}
+
+function verifyV2EvidenceReferences(manifest: SnapshotManifestV2, normalizedEvidence: NormalizedEvidence[], errors: string[]): void {
   for (const evidence of normalizedEvidence) {
     const resources = manifest.objects.filter((object) => object.role === 'resource'
       && object.resourceIdentity === evidence.resourceIdentity
@@ -509,6 +548,23 @@ function verifyV2Snapshot(root: string, snapshotId: string, snapshotPath: string
     if (resources.length !== 1) errors.push(`resource evidence reference is missing or ambiguous: ${evidence.resourceIdentity}`);
     if (pages.length === 0) errors.push(`resource page evidence reference is missing: ${evidence.resourceIdentity}`);
   }
+}
+
+function verifyV2Snapshot(root: string, snapshotId: string, snapshotPath: string, manifest: SnapshotManifestV2, seen: Set<string>): VerificationResult {
+  const errors: string[] = [];
+  if (seen.has(snapshotId)) return { ok: false, snapshotId, snapshotPath, errors: ['snapshot lineage cycle detected'], manifest };
+  seen.add(snapshotId);
+  verifyV2Lineage(root, snapshotId, manifest, seen, errors);
+  const expectedQueryAfter = verifyV2Window(manifest, errors);
+  const preflight = verifyV2Observation(manifest, errors);
+  verifyV2EndpointQueries(manifest, expectedQueryAfter, preflight, errors);
+  verifyV2PageEvidence(manifest, expectedQueryAfter, errors);
+  verifyV2ManifestAndPermissions(snapshotPath, manifest, errors);
+  const store = createObjectStore(root);
+  const normalizedEvidence: NormalizedEvidence[] = [];
+  verifyV2DerivedFiles(snapshotPath, manifest, errors, normalizedEvidence);
+  verifyV2Objects(manifest, store, errors);
+  verifyV2EvidenceReferences(manifest, normalizedEvidence, errors);
   return { ok: errors.length === 0, snapshotId, snapshotPath, errors, manifest };
 }
 
