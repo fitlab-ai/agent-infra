@@ -234,15 +234,6 @@
       "count": 2
     },
     {
-      "file": "lib/sandbox/removal.ts",
-      "ruleId": "max-depth",
-      "stableId": "e3cefdc6bc17605f6c093d4b2b4ced6a3873e4fc41c68e6a2b028dd5d3507ff6",
-      "displayName": "rmUnbound.discovered.map callback[0]#1",
-      "metric": 5,
-      "normalizedMessage": "depth=5",
-      "count": 2
-    },
-    {
       "file": "lib/sandbox/control/server.ts",
       "ruleId": "max-depth",
       "stableId": "4db70cefc7f1fcd3c885d55612f9dff6eebd9da6b000c980a70f6ad2f1073d14",

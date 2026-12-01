@@ -507,17 +507,18 @@ async function rmUnbound(
       } catch {
         try {
           const cleanupTarget = resolveSandboxCleanupTarget(row.taskId, config.repoRoot, { allowProtected: true });
-          if (cleanupTarget.taskState === 'blocked'
-            || cleanupTarget.taskState === 'completed'
-            || cleanupTarget.taskState === 'archive') {
-            if (row.branch !== cleanupTarget.branch) {
-              branchMismatches.push({ container: row.name, labelBranch: row.branch, taskBranch: cleanupTarget.branch });
-              return { row, protected: true, cleanupTarget: null };
-            }
-            const activeBranchTarget = resolveSandboxTarget(cleanupTarget.branch, config.repoRoot);
-            if (activeBranchTarget.workspace.mode === 'branch-only') {
-              return { row, protected: false, cleanupTarget };
-            }
+          if (cleanupTarget.taskState !== 'blocked'
+            && cleanupTarget.taskState !== 'completed'
+            && cleanupTarget.taskState !== 'archive') {
+            return { row, protected: true, cleanupTarget: null };
+          }
+          if (row.branch !== cleanupTarget.branch) {
+            branchMismatches.push({ container: row.name, labelBranch: row.branch, taskBranch: cleanupTarget.branch });
+            return { row, protected: true, cleanupTarget: null };
+          }
+          const activeBranchTarget = resolveSandboxTarget(cleanupTarget.branch, config.repoRoot);
+          if (activeBranchTarget.workspace.mode === 'branch-only') {
+            return { row, protected: false, cleanupTarget };
           }
         } catch {
           // An unresolved task identity has no active short-id evidence, so keep it out of bulk cleanup.
