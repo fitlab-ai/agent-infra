@@ -30,6 +30,37 @@ function invalid(): Error {
   return new Error('SANDBOX_COMPLETED_REENTRY_EVIDENCE_INVALID');
 }
 
+function completedReceipt(manifest: SandboxControlManifest, taskId: string): ReentryEvidence['receipt'] {
+  const task = resolveTaskWorkspace(taskId, manifest.repoRoot);
+  const metadata = parseTypedTaskFrontmatter(fs.readFileSync(task.taskMd, 'utf8'));
+  if (task.state !== 'completed' || task.branch !== manifest.branch
+    || metadata.id !== manifest.taskId || metadata.status !== 'completed') throw invalid();
+  const receipt = readTaskFinalizationReceipt(manifest.repoRoot, taskId);
+  if (!receipt || receipt.taskId !== manifest.taskId) throw invalid();
+  const view = taskViewForManifest({ ...manifest, receipt });
+  if (view.state !== 'current' || view.observedSource !== 'completed' || !view.receipt) throw invalid();
+  return view.receipt;
+}
+
+function assertPreviousReceipt(manifest: SandboxControlManifest, receipt: ReentryEvidence['receipt']): void {
+  const status = readSandboxControlStatus(manifest.publicStatusDir);
+  const previous = status.taskView;
+  if (status.generation !== manifest.generation || status.activeRequestId !== null
+    || previous.taskId !== manifest.taskId || !previous.receipt
+    || previous.receipt.receiptId !== receipt.receiptId
+    || previous.receipt.generation !== receipt.generation
+    || previous.receipt.requestId !== receipt.requestId
+    || previous.receipt.revision > receipt.revision) throw invalid();
+}
+
+function completedSource(manifest: SandboxControlManifest, taskId: string) {
+  const completedRoot = fs.realpathSync.native(path.join(resolveProjectTaskWorkspaceRoot(manifest.repoRoot), 'completed'));
+  const source = fs.realpathSync.native(path.join(completedRoot, taskId));
+  if (source !== path.join(completedRoot, taskId)) throw invalid();
+  const stat = fs.statSync(source, { bigint: true });
+  return { source, stat };
+}
+
 export async function prepareCompletedReentry(
   manifest: SandboxControlManifest,
   inspect: typeof inspectSandboxControlContainer = inspectSandboxControlContainer
@@ -38,31 +69,14 @@ export async function prepareCompletedReentry(
   assertGitWorktreeBinding(manifest.repoRoot, manifest.worktreeRoot, manifest.branch);
   const container = await inspect(manifest);
   if (container.state !== 'found' || container.id !== manifest.containerIdentity.id) throw invalid();
-  const task = resolveTaskWorkspace(manifest.taskId, manifest.repoRoot);
-  const metadata = parseTypedTaskFrontmatter(fs.readFileSync(task.taskMd, 'utf8'));
-  if (task.state !== 'completed' || task.branch !== manifest.branch
-    || metadata.id !== manifest.taskId || metadata.status !== 'completed') throw invalid();
-  const receipt = readTaskFinalizationReceipt(manifest.repoRoot, manifest.taskId);
-  if (!receipt || receipt.taskId !== manifest.taskId) throw invalid();
-  const view = taskViewForManifest({ ...manifest, receipt });
-  if (view.state !== 'current' || view.observedSource !== 'completed' || !view.receipt) throw invalid();
-  const status = readSandboxControlStatus(manifest.publicStatusDir);
-  const previous = status.taskView;
-  if (status.generation !== manifest.generation || status.activeRequestId !== null
-    || previous.taskId !== manifest.taskId || !previous.receipt
-    || previous.receipt.receiptId !== view.receipt.receiptId
-    || previous.receipt.generation !== view.receipt.generation
-    || previous.receipt.requestId !== view.receipt.requestId
-    || previous.receipt.revision > view.receipt.revision) throw invalid();
-  const completedRoot = fs.realpathSync.native(path.join(resolveProjectTaskWorkspaceRoot(manifest.repoRoot), 'completed'));
-  const source = fs.realpathSync.native(path.join(completedRoot, manifest.taskId));
-  if (source !== path.join(completedRoot, manifest.taskId)) throw invalid();
-  const stat = fs.statSync(source, { bigint: true });
+  const receipt = completedReceipt(manifest, manifest.taskId);
+  assertPreviousReceipt(manifest, receipt);
+  const { source, stat } = completedSource(manifest, manifest.taskId);
   return {
     taskId: manifest.taskId, generation: manifest.generation,
     containerId: container.id, branch: manifest.branch,
     worktreeRoot: fs.realpathSync.native(manifest.worktreeRoot),
-    source, sourceDevice: String(stat.dev), sourceInode: String(stat.ino), receipt: view.receipt
+    source, sourceDevice: String(stat.dev), sourceInode: String(stat.ino), receipt
   };
 }
 
