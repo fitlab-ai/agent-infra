@@ -99,13 +99,17 @@ function validateVerificationArtifact(request: { taskRef: string; event: string;
   return null;
 }
 
+function verificationStateMatches(event: string, state: TaskWorkspaceState, expected: VerificationSpec['expectedState']): boolean {
+  return state === expected || (event === 'manual-validation.completed' && state === 'completed');
+}
+
 async function verifyTaskEvent(request: { taskRef: string; event: string; artifact?: string }, options: VerificationOptions = {}): Promise<TaskVerificationResult> {
   const spec = VERIFICATION_CATALOG[request.event as VerificationEvent];
   if (!spec) return failure(request, 'VERIFY_EVENT_UNKNOWN', `unknown verification event '${request.event}'`);
   const resolved = resolveTaskRef(request.taskRef, { repoRoot: options.repoRoot });
   if (!resolved.ok) return failure(request, resolved.code, resolved.message, { taskId: resolved.taskId, skill: spec.skill, mode: spec.mode });
   const identity = { taskId: resolved.taskId, taskDir: resolved.taskDir, taskState: resolved.state, skill: spec.skill, mode: spec.mode } as const;
-  if (resolved.state !== spec.expectedState && !(request.event === 'manual-validation.completed' && resolved.state === 'completed')) {
+  if (!verificationStateMatches(request.event, resolved.state, spec.expectedState)) {
     return failure(request, 'VERIFY_TASK_STATE_MISMATCH', `event '${request.event}' requires workspace '${spec.expectedState}', received '${resolved.state}'`, identity);
   }
   const artifactError = validateVerificationArtifact(request, spec, identity);
