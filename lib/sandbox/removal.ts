@@ -410,6 +410,39 @@ async function rmOneCore(
   return removeUncheckedSandbox(config, target, options);
 }
 
+async function purgeProjectDirectories(
+  config: SandboxConfig,
+  tools: SandboxTool[],
+  confirm: typeof p.confirm,
+  isCancel: typeof p.isCancel
+): Promise<boolean> {
+  let cleanupCompleted = true;
+
+  const worktrees = fs.existsSync(config.worktreeBase)
+    ? fs.readdirSync(config.worktreeBase).map((entry) => path.join(config.worktreeBase, entry))
+    : [];
+  if (worktrees.length > 0) {
+    const selected = await confirm({ message: `Remove all worktrees in ${config.worktreeBase}?`, initialValue: true });
+    if (!isCancel(selected) && selected) {
+      for (const worktree of worktrees) fs.rmSync(worktree, { recursive: true, force: true });
+      runSafe('git', ['-C', config.repoRoot, 'worktree', 'prune'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    } else cleanupCompleted = false;
+  }
+
+  for (const dir of projectToolDirs(config, tools)) fs.rmSync(dir, { recursive: true, force: true });
+  if (fs.existsSync(config.shellConfigBase)) {
+    const selected = await confirm({ message: `Remove all shell config dirs in ${config.shellConfigBase}?`, initialValue: true });
+    if (!isCancel(selected) && selected) fs.rmSync(config.shellConfigBase, { recursive: true, force: true });
+    else cleanupCompleted = false;
+  }
+  if (fs.existsSync(config.shareBase)) {
+    const selected = await confirm({ message: `Remove all share dirs for project (${config.shareBase})?`, initialValue: true });
+    if (!isCancel(selected) && selected) fs.rmSync(config.shareBase, { recursive: true, force: true });
+    else cleanupCompleted = false;
+  }
+  return cleanupCompleted;
+}
+
 async function rmPurge(
   config: SandboxConfig,
   tools: SandboxTool[],
@@ -450,30 +483,7 @@ async function rmPurge(
     throw new Error(`SANDBOX_REMOVAL_CONTAINER_STILL_PRESENT: ${containers.join(', ')}`);
   }
 
-  let cleanupCompleted = true;
-
-  const worktrees = fs.existsSync(config.worktreeBase)
-    ? fs.readdirSync(config.worktreeBase).map((entry) => path.join(config.worktreeBase, entry))
-    : [];
-  if (worktrees.length > 0) {
-    const selected = await confirm({ message: `Remove all worktrees in ${config.worktreeBase}?`, initialValue: true });
-    if (!isCancel(selected) && selected) {
-      for (const worktree of worktrees) fs.rmSync(worktree, { recursive: true, force: true });
-      runSafe('git', ['-C', config.repoRoot, 'worktree', 'prune'], { stdio: ['ignore', 'pipe', 'pipe'] });
-    } else cleanupCompleted = false;
-  }
-
-  for (const dir of projectToolDirs(config, tools)) fs.rmSync(dir, { recursive: true, force: true });
-  if (fs.existsSync(config.shellConfigBase)) {
-    const selected = await confirm({ message: `Remove all shell config dirs in ${config.shellConfigBase}?`, initialValue: true });
-    if (!isCancel(selected) && selected) fs.rmSync(config.shellConfigBase, { recursive: true, force: true });
-    else cleanupCompleted = false;
-  }
-  if (fs.existsSync(config.shareBase)) {
-    const selected = await confirm({ message: `Remove all share dirs for project (${config.shareBase})?`, initialValue: true });
-    if (!isCancel(selected) && selected) fs.rmSync(config.shareBase, { recursive: true, force: true });
-    else cleanupCompleted = false;
-  }
+  const cleanupCompleted = await purgeProjectDirectories(config, tools, confirm, isCancel);
   fs.rmSync(path.join(config.workspaceViewBase, config.project), { recursive: true, force: true });
   for (const root of new Set(controlRoots)) fs.rmSync(root, { recursive: true, force: true });
   if (cleanupCompleted) {
