@@ -292,6 +292,29 @@ async function rmOne(
   await runRmOne(config, tools, branch, options);
 }
 
+function removeToolCandidates(toolCandidates: RmTarget['toolCandidates']): string[] {
+  const toolRemovalFailures: string[] = [];
+  for (const candidate of toolCandidates.flatMap(({ candidates }) => candidates)) {
+    try {
+      fs.rmSync(candidate, { recursive: true, force: true });
+      continue;
+    } catch (initialError) {
+      if (isPermissionRemovalError(initialError)) {
+        try {
+          addOwnerWriteToDirectories(candidate);
+          fs.rmSync(candidate, { recursive: true, force: true });
+          continue;
+        } catch (retryError) {
+          toolRemovalFailures.push(`${candidate}: ${removalErrorMessage(initialError)}; retry failed: ${removalErrorMessage(retryError)}`);
+        }
+      } else {
+        toolRemovalFailures.push(`${candidate}: ${removalErrorMessage(initialError)}`);
+      }
+    }
+  }
+  return toolRemovalFailures;
+}
+
 async function removeUncheckedSandbox(
   config: SandboxConfig,
   target: RmTarget,
@@ -348,25 +371,7 @@ async function removeUncheckedSandbox(
     fs.rmSync(root, { recursive: true, force: true });
     removeEmptyManagedParent(path.join(config.workspaceViewBase, config.project), root);
   }
-  const toolRemovalFailures: string[] = [];
-  for (const candidate of toolCandidates.flatMap(({ candidates }) => candidates)) {
-    try {
-      fs.rmSync(candidate, { recursive: true, force: true });
-      continue;
-    } catch (initialError) {
-      if (isPermissionRemovalError(initialError)) {
-        try {
-          addOwnerWriteToDirectories(candidate);
-          fs.rmSync(candidate, { recursive: true, force: true });
-          continue;
-        } catch (retryError) {
-          toolRemovalFailures.push(`${candidate}: ${removalErrorMessage(initialError)}; retry failed: ${removalErrorMessage(retryError)}`);
-        }
-      } else {
-        toolRemovalFailures.push(`${candidate}: ${removalErrorMessage(initialError)}`);
-      }
-    }
-  }
+  const toolRemovalFailures = removeToolCandidates(toolCandidates);
   for (const shell of shellConfigDirCandidates(config, effectiveBranch)) fs.rmSync(shell, { recursive: true, force: true });
   if (shouldRemoveShare) fs.rmSync(sharePath, { recursive: true, force: true });
   if (shouldRemoveWorktree) {
