@@ -54,6 +54,41 @@ function writeNodeCommandShim(commandPath: string, scriptPath: string): string {
   return commandPath;
 }
 
+function prepareSandboxFixtureConfig(sandbox: Record<string, unknown>, agentClients: unknown) {
+  const sandboxTools = sandbox.tools && typeof sandbox.tools === "object" && !Array.isArray(sandbox.tools)
+    ? sandbox.tools as Record<string, unknown>
+    : undefined;
+  const inputToolIds = Array.isArray(sandboxTools?.ids) ? sandboxTools.ids : [];
+  const configuredSandbox = sandboxTools
+    ? {
+      ...sandbox,
+      tools: {
+        ...sandboxTools,
+        ids: inputToolIds.filter((tool) =>
+          typeof tool === "string" && !AGENT_CLIENT_IDS.some((id) => id === tool))
+      }
+    }
+    : sandbox;
+  const selectedClientIds = new Set(
+    inputToolIds.length > 0
+      ? inputToolIds.filter((tool): tool is string =>
+        typeof tool === "string" && AGENT_CLIENT_IDS.some((id) => id === tool))
+      : []
+  );
+  const configuredAgentClients = agentClients ?? AGENT_CLIENT_IDS.map((id) => ({
+    id,
+    enabled: true,
+    installInSandbox: selectedClientIds.size === 0 || selectedClientIds.has(id)
+  }));
+  const configuredAgentClientState = Object.fromEntries(
+    (configuredAgentClients as Array<{ id: string; enabled: boolean; installInSandbox: boolean }>).map((entry) => [
+      entry.id,
+      { enabled: entry.enabled, installInSandbox: entry.installInSandbox }
+    ])
+  ) as AgentClientState;
+  return { configuredSandbox, configuredAgentClients, configuredAgentClientState };
+}
+
 function writeSandboxEngineFixture(
   tmpDir: string,
   {
@@ -90,37 +125,8 @@ function writeSandboxEngineFixture(
   fs.mkdirSync(binDir, { recursive: true });
   fs.writeFileSync(dockerStatePath, dockerStdoutForPs, "utf8");
   initIsolatedGitRepo(repoDir);
-  const sandboxTools = sandbox.tools && typeof sandbox.tools === "object" && !Array.isArray(sandbox.tools)
-    ? sandbox.tools as Record<string, unknown>
-    : undefined;
-  const inputToolIds = Array.isArray(sandboxTools?.ids) ? sandboxTools.ids : [];
-  const configuredSandbox = sandboxTools
-    ? {
-      ...sandbox,
-      tools: {
-        ...sandboxTools,
-        ids: inputToolIds.filter((tool) =>
-          typeof tool === "string" && !AGENT_CLIENT_IDS.some((id) => id === tool))
-      }
-    }
-    : sandbox;
-  const selectedClientIds = new Set(
-    inputToolIds.length > 0
-      ? inputToolIds.filter((tool): tool is string =>
-        typeof tool === "string" && AGENT_CLIENT_IDS.some((id) => id === tool))
-      : []
-  );
-  const configuredAgentClients = agentClients ?? AGENT_CLIENT_IDS.map((id) => ({
-    id,
-    enabled: true,
-    installInSandbox: selectedClientIds.size === 0 || selectedClientIds.has(id)
-  }));
-  const configuredAgentClientState = Object.fromEntries(
-    (configuredAgentClients as Array<{ id: string; enabled: boolean; installInSandbox: boolean }>).map((entry) => [
-      entry.id,
-      { enabled: entry.enabled, installInSandbox: entry.installInSandbox }
-    ])
-  ) as AgentClientState;
+  const { configuredSandbox, configuredAgentClients, configuredAgentClientState } =
+    prepareSandboxFixtureConfig(sandbox, agentClients);
   const configuredToolShape = configuredSandbox.tools && typeof configuredSandbox.tools === "object" && !Array.isArray(configuredSandbox.tools)
     ? configuredSandbox.tools as Record<string, unknown>
     : undefined;
