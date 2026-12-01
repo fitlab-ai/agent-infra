@@ -207,15 +207,6 @@
       "count": 1
     },
     {
-      "file": "lib/sandbox/control/executor.ts",
-      "ruleId": "complexity",
-      "stableId": "d748cf1d09b2106c44ae90019bbf9e37e7ec2eed63932aabefab4de6da4430eb",
-      "displayName": "waitForGate.<anonymous ArrowFunctionExpression#1>.process.once callback[1]#1",
-      "metric": 18,
-      "normalizedMessage": "complexity=18",
-      "count": 1
-    },
-    {
       "file": "lib/sandbox/control/lifecycle.ts",
       "ruleId": "max-depth",
       "stableId": "207d28a7daf1ce697ce08e361e1129dc992473b8b234345db2ed19401ec9f170",

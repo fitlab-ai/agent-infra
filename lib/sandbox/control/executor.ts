@@ -186,6 +186,29 @@ export async function prepareSandboxControlExecution(params: {
   };
 }
 
+function validGateOwner(owner: Partial<BrokerOwner> | null | undefined): boolean {
+  return !(!owner || owner.version !== 3 || !Number.isSafeInteger(owner.pid) || (owner.pid ?? 0) <= 0
+    || typeof owner.startTime !== 'number' || !Number.isSafeInteger(owner.startTime)
+    || typeof owner.brokerId !== 'string' || owner.brokerId.length === 0
+    || typeof owner.token !== 'string' || typeof owner.generation !== 'string');
+}
+
+function validateGateMessage(message: unknown, nonce: string): Readonly<{ owner: BrokerOwner; requestId: string }> | null {
+  const value = message as {
+    version?: unknown;
+    nonce?: unknown;
+    owner?: Partial<BrokerOwner> | null;
+    requestId?: unknown;
+  } | null;
+  const owner = value?.owner;
+  if (!value || Object.keys(value).sort().join(',') !== 'nonce,owner,requestId,version'
+    || value.version !== 2 || value.nonce !== nonce || !validGateOwner(owner)) {
+    return null;
+  }
+  if (typeof value.requestId !== 'string') return null;
+  return { owner: owner as BrokerOwner, requestId: value.requestId };
+}
+
 function waitForGate(nonce: string, timeoutMs = 2_000): Promise<Readonly<{ owner: BrokerOwner; requestId: string }>> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('SANDBOX_CONTROL_EXECUTOR_GATE_TIMEOUT')), timeoutMs);
@@ -197,30 +220,12 @@ function waitForGate(nonce: string, timeoutMs = 2_000): Promise<Readonly<{ owner
     process.once('message', (message: unknown) => {
       clearTimeout(timer);
       process.off('disconnect', onDisconnect);
-      const value = message as {
-        version?: unknown;
-        nonce?: unknown;
-        owner?: Partial<BrokerOwner> | null;
-        requestId?: unknown;
-      } | null;
-      const owner = value?.owner;
-      if (!value || Object.keys(value).sort().join(',') !== 'nonce,owner,requestId,version'
-        || value.version !== 2 || value.nonce !== nonce
-        || !owner || owner.version !== 3 || !Number.isSafeInteger(owner.pid) || (owner.pid ?? 0) <= 0
-        || typeof owner.startTime !== 'number' || !Number.isSafeInteger(owner.startTime)
-        || typeof owner.brokerId !== 'string' || owner.brokerId.length === 0
-        || typeof owner.token !== 'string' || typeof owner.generation !== 'string') {
+      const gate = validateGateMessage(message, nonce);
+      if (!gate) {
         reject(new Error('SANDBOX_CONTROL_EXECUTOR_GATE_INVALID'));
         return;
       }
-      if (typeof value.requestId !== 'string') {
-        reject(new Error('SANDBOX_CONTROL_EXECUTOR_GATE_INVALID'));
-        return;
-      }
-      resolve({
-        owner: owner as BrokerOwner,
-        requestId: value.requestId
-      });
+      resolve(gate);
     });
   });
 }
