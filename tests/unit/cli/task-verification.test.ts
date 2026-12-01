@@ -41,6 +41,19 @@ function engine(status: 'pass' | 'fail' | 'blocked') {
   });
 }
 
+test('completed tasks permit only manual validation completion verification', async () => {
+  const f = fixture('completed');
+  try {
+    const manual = await verifyTaskEvent({ taskRef: f.taskId, event: 'manual-validation.completed', artifact: 'manual-validation.md' }, { repoRoot: f.root, engine: engine('pass') });
+    assert.equal(manual.status, 'pass');
+    assert.equal(manual.taskDir, f.taskDir);
+    const run = await verifyTaskEvent({ taskRef: f.taskId, event: 'validation-run.completed', artifact: 'validation-run.md' }, { repoRoot: f.root, engine: engine('pass') });
+    assert.equal(run.error?.code, 'VERIFY_TASK_STATE_MISMATCH');
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
 test('review ledger success count includes only scoped, non-exempt rows', async () => {
   const f = fixture();
   const taskPath = path.join(f.taskDir, 'task.md');

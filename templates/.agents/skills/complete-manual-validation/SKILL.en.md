@@ -38,7 +38,7 @@ agent-infra-internal task-snapshot {task-id} --format text
 
 ## Task Context Resolution
 
-> The entry point may omit the task ref; explicit task scope accepts only `--task <ref>` or `-t <ref>`, and positional task refs are not interpreted. Preserve every other business operand, then call `agent-infra-internal task-context resolve {task-scope}` where `{task-scope}` is empty or one task flag. Read only `taskId` from the structured result and bind `{task-id}` to the full `TASK-YYYYMMDD-HHMMSS` for downstream commands. Pass through resolution failures without scanning tasks locally.
+> The entry point may omit the task ref; explicit task scope accepts only `--task <ref>` or `-t <ref>`, and positional task refs are not interpreted. Preserve every other business operand, then call `agent-infra-internal task-context resolve {task-scope}` where `{task-scope}` is empty or one task flag. Read `taskId`, `taskDir`, and `taskState` from the structured result; bind `{task-id}` to the full `TASK-YYYYMMDD-HHMMSS` and `{task-dir}` to the resolved directory. Pass through resolution failures without scanning tasks locally.
 
 > Resolve the task reference, then confirm that the task is in a state or directory supported by this skill and that `task.md` exists; if it cannot be located, handle it as a missing task and stop.
 
@@ -59,7 +59,7 @@ complete-manual-validation [--task <ref> | -t <ref>] [{pr-ref}] {verification-su
 ### 2. Verify Prerequisites
 
 Check:
-- `<task-workspace>/active/{task-id}/task.md`
+- `{task-dir}/task.md` in active or completed, using the resolved task directory (use the full task ID when its short ID was released)
 - a valid PR: prefer explicit `{pr-ref}`, otherwise read verified `pr_delivery_fact.identity.number` from task.md frontmatter
 
 Stop if the task is missing, the validation summary is missing, or no valid PR can be resolved.
@@ -96,7 +96,7 @@ Follow `reference/summary-update.md` to validate the PR binding, obtain canonica
 ```bash
 agent-infra-internal manual-validation transaction {task-id} \
   --artifact {manual-validation-artifact} \
-  --summary-file {summary-body-file} --change-report-file <task-workspace>/active/{task-id}/pr-change-report.json \
+  --summary-file {summary-body-file} --change-report-file {task-dir}/pr-change-report.json \
   --agent {standard-agent-token} --result no_op
 ```
 
@@ -127,7 +127,7 @@ Report:
 - Artifact path
 - PR summary sync result
 - Present the completion verification summary per `.agents/rules/validation-output.md`
-- Suggested next step: enter the final closing flow and run /complete-task --task {task-ref}
+- For an active task, run /complete-task --task {task-ref}; a completed task remains completed.
 
 
 ## Completion Checklist
