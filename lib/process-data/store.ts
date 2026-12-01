@@ -364,27 +364,23 @@ function verifyV2Lineage(root: string, snapshotId: string, manifest: SnapshotMan
   }
 }
 
-function verifyV2WindowTimestamps(watermark: Date, from: Date | null, queryAfter: Date | null, errors: string[]): void {
+function verifyV2WindowDates(manifest: SnapshotManifestV2, errors: string[]): { from: Date | null; queryAfter: Date | null } {
+  if (manifest.watermark !== manifest.window.toExclusive) errors.push('watermark and window cutoff mismatch');
+  const watermark = new Date(manifest.watermark);
+  const from = manifest.window.fromInclusive ? new Date(manifest.window.fromInclusive) : null;
+  const queryAfter = manifest.window.queryAfter ? new Date(manifest.window.queryAfter) : null;
   if (!Number.isFinite(watermark.getTime()) || (from && !Number.isFinite(from.getTime())) || (queryAfter && !Number.isFinite(queryAfter.getTime()))) {
     errors.push('v2 observation window contains an invalid timestamp');
   }
   if (from && queryAfter && queryAfter.getTime() !== from.getTime() - 1000) errors.push('queryAfter does not equal watermark minus one second');
   if (!from && queryAfter) errors.push('base/full window cannot have queryAfter without fromInclusive');
-}
-
-function verifyV2WindowStart(manifest: SnapshotManifestV2, errors: string[]): { from: Date | null; queryAfter: Date | null; strictSinceEndpoints: SnapshotManifestV2['endpoints']; expectedQueryAfter: string | null } {
-  if (manifest.watermark !== manifest.window.toExclusive) errors.push('watermark and window cutoff mismatch');
-  const watermark = new Date(manifest.watermark);
-  const from = manifest.window.fromInclusive ? new Date(manifest.window.fromInclusive) : null;
-  const queryAfter = manifest.window.queryAfter ? new Date(manifest.window.queryAfter) : null;
-  verifyV2WindowTimestamps(watermark, from, queryAfter, errors);
-  const strictSinceEndpoints = manifest.endpoints.filter((endpoint) => endpoint.queryMode === 'strict-since');
-  const expectedQueryAfter = from && Number.isFinite(from.getTime()) ? new Date(from.getTime() - 1000).toISOString() : null;
-  return { from, queryAfter, strictSinceEndpoints, expectedQueryAfter };
+  return { from, queryAfter };
 }
 
 function verifyV2Window(manifest: SnapshotManifestV2, errors: string[]): string | null {
-  const { from, queryAfter, strictSinceEndpoints, expectedQueryAfter } = verifyV2WindowStart(manifest, errors);
+  const { from, queryAfter } = verifyV2WindowDates(manifest, errors);
+  const strictSinceEndpoints = manifest.endpoints.filter((endpoint) => endpoint.queryMode === 'strict-since');
+  const expectedQueryAfter = from && Number.isFinite(from.getTime()) ? new Date(from.getTime() - 1000).toISOString() : null;
   if (manifest.snapshotKind === 'base' && from) errors.push('base snapshot must not have fromInclusive');
   if (queryAfter && strictSinceEndpoints.length === 0) errors.push('queryAfter requires a strict-since endpoint');
   if (strictSinceEndpoints.length > 0 && (manifest.snapshotKind !== 'delta' || manifest.reconciliation !== 'incremental')) {
