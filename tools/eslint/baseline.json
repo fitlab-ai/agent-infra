@@ -27,15 +27,6 @@
       "count": 1
     },
     {
-      "file": "lib/sandbox/control/native-file-lock.ts",
-      "ruleId": "complexity",
-      "stableId": "9422a81d6ab7114b964b5b411b10140efb67a173b2b6077c04857a7d43ed93b2",
-      "displayName": "assertPrivateDirectory",
-      "metric": 19,
-      "normalizedMessage": "complexity=19",
-      "count": 1
-    },
-    {
       "file": "lib/process-data/index.ts",
       "ruleId": "complexity",
       "stableId": "0b058968fd8a5212b9f3ca46b76dbfc7881868d0d8a5c853e18ea45a18fb9e63",
