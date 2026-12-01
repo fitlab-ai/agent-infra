@@ -59,6 +59,22 @@ function projectSensitiveText(value: unknown): unknown {
     : { state: 'unavailable', reason: 'privacy-excluded', ruleId: disposition.ruleId, sha256: sha256(value) };
 }
 
+function projectGitHubCommit(value: unknown): Record<string, unknown> | undefined {
+  const commit = projectFields(value, []);
+  if (!commit) return undefined;
+  const sourceCommit = value as Record<string, unknown>;
+  const projectedCommit: Record<string, unknown> = {};
+  const message = projectSensitiveText(sourceCommit.message);
+  if (message !== undefined) projectedCommit.message = message;
+  const tree = projectFields(sourceCommit.tree, ['sha']);
+  if (tree) projectedCommit.tree = tree;
+  for (const field of ['author', 'committer']) {
+    const actor = projectFields(sourceCommit[field], ['name', 'email', 'date']);
+    if (actor) projectedCommit[field] = actor;
+  }
+  return projectedCommit;
+}
+
 function projectGitHubItem(item: unknown): unknown {
   if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('GitHub item must be an object');
   const source = item as Record<string, unknown>;
@@ -87,20 +103,8 @@ function projectGitHubItem(item: unknown): unknown {
       return projected ? [projected] : [];
     });
   }
-  const commit = projectFields(source.commit, []);
-  if (commit) {
-    const sourceCommit = source.commit as Record<string, unknown>;
-    const projectedCommit: Record<string, unknown> = {};
-    const message = projectSensitiveText(sourceCommit.message);
-    if (message !== undefined) projectedCommit.message = message;
-    const tree = projectFields(sourceCommit.tree, ['sha']);
-    if (tree) projectedCommit.tree = tree;
-    for (const field of ['author', 'committer']) {
-      const actor = projectFields(sourceCommit[field], ['name', 'email', 'date']);
-      if (actor) projectedCommit[field] = actor;
-    }
-    output.commit = projectedCommit;
-  }
+  const commit = projectGitHubCommit(source.commit);
+  if (commit) output.commit = commit;
   return output;
 }
 
