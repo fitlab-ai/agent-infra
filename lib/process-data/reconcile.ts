@@ -136,10 +136,12 @@ function reconcileResourceRecords(
     }
   }
   if (options.full) {
+    const isProtectedFromTombstone = (identity: string, previous: NormalizedRecord) =>
+      currentMap.has(identity) || deferred.has(identity) || unavailable.has(identity)
+      || (previous.parentIdentity && deferred.has(previous.parentIdentity))
+      || (previous.parentIdentity && unavailable.has(previous.parentIdentity));
     for (const [identity, previous] of parent) {
-      if (currentMap.has(identity) || deferred.has(identity) || unavailable.has(identity)
-        || (previous.parentIdentity && deferred.has(previous.parentIdentity))
-        || (previous.parentIdentity && unavailable.has(previous.parentIdentity))) continue;
+      if (isProtectedFromTombstone(identity, previous)) continue;
       records.push({
         recordId: previous.recordId,
         kind: 'platform-resource',
