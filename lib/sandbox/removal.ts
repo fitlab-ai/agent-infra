@@ -292,62 +292,7 @@ async function rmOne(
   await runRmOne(config, tools, branch, options);
 }
 
-async function removeUncheckedSandbox(
-  config: SandboxConfig,
-  target: RmTarget,
-  options: RmOneOptions
-): Promise<null> {
-  const confirm = options.prompt?.confirm ?? p.confirm;
-  const isCancel = options.prompt?.isCancel ?? p.isCancel;
-  const { effectiveBranch, engine, matchedContainers, existingWorktrees, toolCandidates, controlRoots, workspaceViewRoots } = target;
-
-  if (!options.quiet) p.intro(pc.cyan(`Removing sandbox for ${target.branch}`));
-
-  const shouldRemoveWorktree = existingWorktrees.length > 0 && !options.assumeYes
-    ? await confirm({ message: `Remove worktree(s): ${existingWorktrees.join(', ')}?`, initialValue: true })
-    : existingWorktrees.length > 0;
-  if (isCancel(shouldRemoveWorktree)) {
-    if (!options.quiet) p.outro('Cancelled');
-    return null;
-  }
-
-  const shouldDeleteBranch = Boolean(shouldRemoveWorktree) && existingWorktrees.length > 0 && !options.assumeYes
-    ? await confirm({ message: `Also delete local branch '${effectiveBranch}'?`, initialValue: true })
-    : Boolean(shouldRemoveWorktree) && existingWorktrees.length > 0;
-  if (isCancel(shouldDeleteBranch)) {
-    if (!options.quiet) p.outro('Cancelled');
-    return null;
-  }
-
-  const sharePath = path.resolve(shareBranchDir(config, effectiveBranch));
-  const shouldRemoveShare = fs.existsSync(sharePath) && !options.assumeYes
-    ? await confirm({ message: `Remove share dir for branch '${effectiveBranch}' (${sharePath})?`, initialValue: true })
-    : fs.existsSync(sharePath);
-  if (isCancel(shouldRemoveShare)) {
-    if (!options.quiet) p.outro('Cancelled');
-    return null;
-  }
-
-  const worktreePermits = options.permits ?? await authorizeWorktrees(
-    existingWorktrees,
-    { allowDirtyDiscard: true, assumeYes: Boolean(options.assumeYes) },
-    { ...options.prompt, interactive: options.interactive }
-  );
-
-  for (const container of matchedContainers) runSafeEngine(engine, 'docker', ['rm', '-f', container], { stdio: ['ignore', 'pipe', 'pipe'] });
-  if (!sandboxContainersRemoved(engine, matchedContainers)) {
-    throw new Error(`SANDBOX_REMOVAL_CONTAINER_STILL_PRESENT: ${matchedContainers.join(', ')}`);
-  }
-  for (const root of controlRoots) {
-    fs.rmSync(root, { recursive: true, force: true });
-    if (target.workspace.mode !== 'task-bound') {
-      removeEmptyManagedParent(path.join(config.controlBase, config.project), root);
-    }
-  }
-  for (const root of workspaceViewRoots) {
-    fs.rmSync(root, { recursive: true, force: true });
-    removeEmptyManagedParent(path.join(config.workspaceViewBase, config.project), root);
-  }
+function removeToolCandidates(toolCandidates: RmTarget['toolCandidates']): string[] {
   const toolRemovalFailures: string[] = [];
   for (const candidate of toolCandidates.flatMap(({ candidates }) => candidates)) {
     try {
@@ -367,8 +312,45 @@ async function removeUncheckedSandbox(
       }
     }
   }
+  return toolRemovalFailures;
+}
+
+type SandboxRemovalResources = Pick<RmTarget, 'effectiveBranch' | 'engine' | 'matchedContainers' | 'existingWorktrees' | 'toolCandidates' | 'controlRoots' | 'workspaceViewRoots'>;
+
+function removeSandboxContainers(resources: SandboxRemovalResources): void {
+  const { engine, matchedContainers } = resources;
+  for (const container of matchedContainers) runSafeEngine(engine, 'docker', ['rm', '-f', container], { stdio: ['ignore', 'pipe', 'pipe'] });
+  if (!sandboxContainersRemoved(engine, matchedContainers)) {
+    throw new Error(`SANDBOX_REMOVAL_CONTAINER_STILL_PRESENT: ${matchedContainers.join(', ')}`);
+  }
+}
+
+function removeSandboxLocalResources(config: SandboxConfig, target: RmTarget, resources: SandboxRemovalResources, sharePath: string, shouldRemoveShare: boolean | symbol): string[] {
+  const { effectiveBranch, toolCandidates, controlRoots, workspaceViewRoots } = resources;
+  for (const root of controlRoots) {
+    fs.rmSync(root, { recursive: true, force: true });
+    if (target.workspace.mode !== 'task-bound') {
+      removeEmptyManagedParent(path.join(config.controlBase, config.project), root);
+    }
+  }
+  for (const root of workspaceViewRoots) {
+    fs.rmSync(root, { recursive: true, force: true });
+    removeEmptyManagedParent(path.join(config.workspaceViewBase, config.project), root);
+  }
+  const toolRemovalFailures = removeToolCandidates(toolCandidates);
   for (const shell of shellConfigDirCandidates(config, effectiveBranch)) fs.rmSync(shell, { recursive: true, force: true });
   if (shouldRemoveShare) fs.rmSync(sharePath, { recursive: true, force: true });
+  return toolRemovalFailures;
+}
+
+function removeSelectedWorktreesAndBranch(
+  config: SandboxConfig,
+  resources: SandboxRemovalResources,
+  worktreePermits: ReadonlyMap<string, WorktreeRemovalPermit>,
+  shouldRemoveWorktree: boolean | symbol,
+  shouldDeleteBranch: boolean | symbol
+): void {
+  const { effectiveBranch, existingWorktrees } = resources;
   if (shouldRemoveWorktree) {
     for (const worktree of existingWorktrees) {
       const permit = worktreePermits.get(path.resolve(worktree));
@@ -380,6 +362,65 @@ async function removeUncheckedSandbox(
     assertBranchRemovalIdentity(config, effectiveBranch, worktreePermits);
     runSafe('git', ['-C', config.repoRoot, 'branch', '-D', effectiveBranch], { stdio: ['ignore', 'pipe', 'pipe'] });
   }
+}
+
+function resolveRemovalPrompts(options: RmOneOptions): Required<PromptDependencies> {
+  return {
+    confirm: options.prompt?.confirm ?? p.confirm,
+    isCancel: options.prompt?.isCancel ?? p.isCancel
+  };
+}
+
+function logRemovalCancelled(quiet: boolean | undefined): void {
+  if (!quiet) p.outro('Cancelled');
+}
+
+async function removeUncheckedSandbox(
+  config: SandboxConfig,
+  target: RmTarget,
+  options: RmOneOptions
+): Promise<null> {
+  const { confirm, isCancel } = resolveRemovalPrompts(options);
+  const { effectiveBranch, engine, matchedContainers, existingWorktrees, toolCandidates, controlRoots, workspaceViewRoots } = target;
+  const resources = { effectiveBranch, engine, matchedContainers, existingWorktrees, toolCandidates, controlRoots, workspaceViewRoots };
+
+  if (!options.quiet) p.intro(pc.cyan(`Removing sandbox for ${target.branch}`));
+
+  const shouldRemoveWorktree = existingWorktrees.length > 0 && !options.assumeYes
+    ? await confirm({ message: `Remove worktree(s): ${existingWorktrees.join(', ')}?`, initialValue: true })
+    : existingWorktrees.length > 0;
+  if (isCancel(shouldRemoveWorktree)) {
+    logRemovalCancelled(options.quiet);
+    return null;
+  }
+
+  const branchSelected = Boolean(shouldRemoveWorktree) && existingWorktrees.length > 0;
+  const shouldDeleteBranch = branchSelected && !options.assumeYes
+    ? await confirm({ message: `Also delete local branch '${effectiveBranch}'?`, initialValue: true })
+    : branchSelected;
+  if (isCancel(shouldDeleteBranch)) {
+    logRemovalCancelled(options.quiet);
+    return null;
+  }
+
+  const sharePath = path.resolve(shareBranchDir(config, effectiveBranch));
+  const shouldRemoveShare = fs.existsSync(sharePath) && !options.assumeYes
+    ? await confirm({ message: `Remove share dir for branch '${effectiveBranch}' (${sharePath})?`, initialValue: true })
+    : fs.existsSync(sharePath);
+  if (isCancel(shouldRemoveShare)) {
+    logRemovalCancelled(options.quiet);
+    return null;
+  }
+
+  const worktreePermits = options.permits ?? await authorizeWorktrees(
+    existingWorktrees,
+    { allowDirtyDiscard: true, assumeYes: Boolean(options.assumeYes) },
+    { ...options.prompt, interactive: options.interactive }
+  );
+
+  removeSandboxContainers(resources);
+  const toolRemovalFailures = removeSandboxLocalResources(config, target, resources, sharePath, shouldRemoveShare);
+  removeSelectedWorktreesAndBranch(config, resources, worktreePermits, shouldRemoveWorktree, shouldDeleteBranch);
   if (toolRemovalFailures.length > 0) {
     throw new Error(`SANDBOX_TOOL_CLEANUP_INCOMPLETE:\n${toolRemovalFailures.map((failure) => `  - ${failure}`).join('\n')}`);
   }
