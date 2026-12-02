@@ -550,6 +550,208 @@ function assertCurrentSandboxControlIdentity(manifest: SandboxControlManifest, m
   }
 }
 
+function readTerminalAndPayload(
+  manifest: SandboxControlManifest, id: string, processingDirectory: string,
+  request: SandboxControlRequest | null, resultEvidence: ReturnType<typeof readSandboxControlResultEvidence> | null
+) {
+  let terminalResult: ReturnType<typeof readSandboxControlTerminalResult> | null = null;
+  let payload: ReturnType<typeof readSandboxControlPayload> | null = null;
+  let payloadInvalid = false;
+  const terminalResultPathValue = path.join(processingDirectory, 'terminal-result.json');
+  if (fs.existsSync(terminalResultPathValue)) {
+    try {
+      terminalResult = readSandboxControlTerminalResult(terminalResultPathValue);
+      if (terminalResult.requestId !== id || terminalResult.generation !== manifest.generation
+        || !request || !terminalResultMatchesRequest(request, terminalResult)) {
+        terminalResult = null;
+      }
+    } catch {
+      terminalResult = null;
+    }
+  }
+  const publishedPayloadPath = payloadPath(manifest, id);
+  if (fs.existsSync(publishedPayloadPath)) {
+    try {
+      payload = readSandboxControlPayload(publishedPayloadPath);
+      if (payload.id !== id || payload.generation !== manifest.generation
+        || (resultEvidence !== null && !payloadMatchesEvidence(payload, resultEvidence))) {
+        payloadInvalid = true;
+      }
+    } catch {
+      payloadInvalid = true;
+    }
+  }
+  return { terminalResult, payload, payloadInvalid };
+}
+
+function readProcessingEvidence(manifest: SandboxControlManifest, id: string, processingDirectory: string) {
+  let resultEvidence: ReturnType<typeof readSandboxControlResultEvidence> | null = null;
+  let request: SandboxControlRequest | null = null;
+  try {
+    const rawRequest = JSON.parse(fs.readFileSync(path.join(processingDirectory, 'request.json'), 'utf8')) as Record<string, unknown>;
+    request = validateSandboxControlRequest(rawRequest, manifest);
+  } catch {
+    // Missing or malformed request evidence remains fail-closed below.
+  }
+  const resultPath = path.join(processingDirectory, 'result.json');
+  if (fs.existsSync(resultPath)) {
+    try {
+      resultEvidence = readSandboxControlResultEvidence(resultPath);
+      if (resultEvidence.id !== id || resultEvidence.generation !== manifest.generation) {
+        resultEvidence = null;
+      }
+    } catch {
+      resultEvidence = null;
+    }
+  }
+  const { terminalResult, payload, payloadInvalid } = readTerminalAndPayload(manifest, id, processingDirectory, request, resultEvidence);
+  return { request, resultEvidence, terminalResult, payload, payloadInvalid };
+}
+
+function terminalPayloadInvalid(
+  response: SandboxControlResponse, payload: ReturnType<typeof readSandboxControlPayload> | null, payloadInvalid: boolean
+): boolean {
+  return !response.payload || payloadInvalid || !payload
+    || response.payload.version !== payload.version
+    || response.payload.id !== payload.id
+    || response.payload.generation !== payload.generation
+    || response.payload.stdoutBytes !== payload.stdoutBytes
+    || response.payload.stderrBytes !== payload.stderrBytes
+    || response.payload.stdoutSha256 !== payload.stdoutSha256
+    || response.payload.stderrSha256 !== payload.stderrSha256;
+}
+
+function readExistingTerminal(
+  existingResponse: string, id: string, payload: ReturnType<typeof readSandboxControlPayload> | null, payloadInvalid: boolean
+): SandboxControlResponse | null {
+  if (!fs.existsSync(existingResponse)) return null;
+  try {
+    const response = JSON.parse(fs.readFileSync(existingResponse, 'utf8')) as SandboxControlResponse;
+    const terminal = response.version === 2 && response.id === id
+      && (response.phase === 'completed' || response.phase === 'rejected');
+    if (terminal && response.outputState === 'available') {
+      if (terminalPayloadInvalid(response, payload, payloadInvalid)) throw new Error('payload missing or mismatched');
+    } else if (terminal && ((response.outputState !== undefined && response.outputState !== 'unavailable')
+      || response.payload !== undefined && response.payload !== null)) {
+      throw new Error('payload state invalid');
+    }
+    if (!terminal) throw new Error('SANDBOX_CONTROL_RESPONSE_LAYOUT_INVALID');
+    return response;
+  } catch {
+    throw new Error('SANDBOX_CONTROL_RESPONSE_LAYOUT_INVALID');
+  }
+}
+
+function terminateRecoveredExecution(execution: ReturnType<typeof readExecution>, id: string): void {
+  if (!terminateSandboxControlExecution(execution)) {
+    throw new Error(`SANDBOX_CONTROL_EXECUTION_STILL_RUNNING: ${id}`);
+  }
+}
+
+function cleanupProcessing(manifest: SandboxControlManifest, id: string, directory: string, payloadReferenced: boolean): void {
+  removeAcceptedResponse(manifest, id);
+  fs.rmSync(directory, { recursive: true, force: true });
+  if (!payloadReferenced) fs.rmSync(payloadPath(manifest, id), { force: true });
+}
+
+function prepareProcessingRecovery(
+  manifest: SandboxControlManifest, id: string, descriptor: string, existingResponse: string,
+  processingDirectory: string, transitionProtocolActive: boolean, startedCommitted: boolean, brokerOwns: () => boolean
+) {
+  const execution = readExecution(descriptor);
+  const evidence = readProcessingEvidence(manifest, id, processingDirectory);
+  if (transitionProtocolActive && startedCommitted && !evidence.terminalResult) {
+    if (!brokerOwns()) return { kind: 'ownership-lost' } as const;
+    terminateRecoveredExecution(execution, id);
+    appendDiagnosticAudit(manifest, 'orphan-tree-terminated', { requestId: id });
+    writeSandboxControlResponse(manifest, unknown(id));
+    return { kind: 'retain' } as const;
+  }
+  if (transitionProtocolActive && !startedCommitted && evidence.terminalResult) return { kind: 'retain' } as const;
+  terminateRecoveredExecution(execution, id);
+  if (!brokerOwns()) return { kind: 'ownership-lost' } as const;
+  appendDiagnosticAudit(manifest, 'orphan-tree-terminated', { requestId: id });
+  const existing = readExistingTerminal(existingResponse, id, evidence.payload, evidence.payloadInvalid);
+  return { kind: 'ready', evidence, existing } as const;
+}
+
+function publishWithoutTerminalResult(
+  manifest: SandboxControlManifest, id: string, evidence: ReturnType<typeof readProcessingEvidence>,
+  brokerOwns: () => boolean
+) {
+  if (!brokerOwns()) return 'ownership-lost';
+  const { request, resultEvidence, payload, payloadInvalid } = evidence;
+  if (!resultEvidence || !request || payloadInvalid) return 'retain';
+  if (request.family === 'task-create' && resultEvidence.exitCode === 0 && payload === null) {
+    writeSandboxControlResponse(manifest, genericRecoveryResponse(request, resultEvidence.exitCode, null));
+    return 'published';
+  }
+  writeSandboxControlResponse(manifest, unknown(id));
+  return 'retain';
+}
+
+function prepareRecoveryResponse(evidence: ReturnType<typeof readProcessingEvidence>, brokerOwns: () => boolean) {
+  if (!brokerOwns()) return { kind: 'ownership-lost' } as const;
+  const { resultEvidence, request, payloadInvalid } = evidence;
+  if (!resultEvidence || !request || payloadInvalid) return { kind: 'retain' } as const;
+  return { kind: 'ready', request, resultEvidence } as const;
+}
+
+function publishRecoveredResponse(
+  manifest: SandboxControlManifest, id: string, recovered: SandboxControlResponse, transitionProtocolActive: boolean
+): boolean {
+  writeSandboxControlResponse(manifest, recovered);
+  const preserveRecoveryEvidence = recovered.error?.code === 'SANDBOX_CONTROL_RESULT_UNKNOWN';
+  if (transitionProtocolActive && !preserveRecoveryEvidence) {
+    writeSandboxControlTransition(manifest, { requestId: id, phase: 'recovered' });
+  }
+  return !preserveRecoveryEvidence;
+}
+
+function publishUnclaimedRecovery(
+  manifest: SandboxControlManifest, id: string, transitionProtocolActive: boolean,
+  startedCommitted: boolean, brokerOwns: () => boolean
+) {
+  if (!brokerOwns()) return 'ownership-lost';
+  if (transitionProtocolActive && startedCommitted) {
+    writeSandboxControlResponse(manifest, unknown(id));
+    return 'retain';
+  }
+  writeSandboxControlResponse(manifest, notExecuted(id));
+  return 'published';
+}
+
+function prepareProcessingEntry(
+  manifest: SandboxControlManifest, id: string, descriptor: string, existingResponse: string,
+  processingDirectory: string, transitionProtocolActive: boolean, startedCommitted: boolean, brokerOwns: () => boolean
+) {
+  if (!fs.existsSync(descriptor)) {
+    const result = publishUnclaimedRecovery(manifest, id, transitionProtocolActive, startedCommitted, brokerOwns);
+    if (result === 'ownership-lost') return { kind: 'ownership-lost' } as const;
+    if (result === 'retain') return { kind: 'retain' } as const;
+    return { kind: 'cleanup', payloadReferenced: false } as const;
+  }
+  const prepared = prepareProcessingRecovery(manifest, id, descriptor, existingResponse, processingDirectory,
+    transitionProtocolActive, startedCommitted, brokerOwns);
+  if (prepared.kind !== 'ready') return prepared;
+  const { evidence, existing } = prepared;
+  const { request, resultEvidence, terminalResult, payload, payloadInvalid } = evidence;
+  if (existing) {
+    if (!request || !resultEvidence) return { kind: 'retain' } as const;
+    if (!terminalResult && request.family !== 'task-create') return { kind: 'retain' } as const;
+    return { kind: 'reconcile', request, resultEvidence, response: existing, payload, payloadInvalid } as const;
+  }
+  if (!terminalResult) {
+    const result = publishWithoutTerminalResult(manifest, id, evidence, brokerOwns);
+    if (result === 'ownership-lost') return { kind: 'ownership-lost' } as const;
+    if (result === 'retain') return { kind: 'retain' } as const;
+    return { kind: 'cleanup', payloadReferenced: false } as const;
+  }
+  const recovery = prepareRecoveryResponse(evidence, brokerOwns);
+  if (recovery.kind !== 'ready') return recovery;
+  return { kind: 'recover', request: recovery.request, resultEvidence: recovery.resultEvidence, terminalResult, payload } as const;
+}
+
 async function recoverProcessing(manifest: SandboxControlManifest, brokerOwns: () => boolean): Promise<boolean> {
   for (const entry of fs.readdirSync(manifest.processingDir, { withFileTypes: true })) {
     if (!entry.isDirectory() || !/^[a-f0-9-]{16,64}$/.test(entry.name)) continue;
@@ -560,149 +762,33 @@ async function recoverProcessing(manifest: SandboxControlManifest, brokerOwns: (
     const transitionsDirectory = path.join(processingDirectory, 'transitions');
     const transitionProtocolActive = fs.existsSync(transitionsDirectory);
     const startedCommitted = fs.existsSync(path.join(transitionsDirectory, 'started-committed.json'));
-    let payloadReferenced = false;
-    if (fs.existsSync(descriptor)) {
-      const execution = readExecution(descriptor);
-      let resultEvidence: ReturnType<typeof readSandboxControlResultEvidence> | null = null;
-      let terminalResult: ReturnType<typeof readSandboxControlTerminalResult> | null = null;
-      let payload: ReturnType<typeof readSandboxControlPayload> | null = null;
-      let payloadInvalid = false;
-      let request: SandboxControlRequest | null = null;
-      let existingTerminalResponse: SandboxControlResponse | null = null;
-      let terminalReconciled = false;
-      try {
-        const rawRequest = JSON.parse(fs.readFileSync(path.join(processingDirectory, 'request.json'), 'utf8')) as Record<string, unknown>;
-        request = validateSandboxControlRequest(rawRequest, manifest);
-      } catch {
-        // Missing or malformed request evidence remains fail-closed below.
-      }
-      const resultPath = path.join(manifest.processingDir, entry.name, 'result.json');
-      if (fs.existsSync(resultPath)) {
-        try {
-          resultEvidence = readSandboxControlResultEvidence(resultPath);
-          if (resultEvidence.id !== entry.name || resultEvidence.generation !== manifest.generation) {
-            resultEvidence = null;
-          }
-        } catch {
-          resultEvidence = null;
-        }
-      }
-      const terminalResultPathValue = path.join(processingDirectory, 'terminal-result.json');
-      if (fs.existsSync(terminalResultPathValue)) {
-        try {
-          terminalResult = readSandboxControlTerminalResult(terminalResultPathValue);
-          if (terminalResult.requestId !== entry.name || terminalResult.generation !== manifest.generation
-            || !request || !terminalResultMatchesRequest(request, terminalResult)) {
-            terminalResult = null;
-          }
-        } catch {
-          terminalResult = null;
-        }
-      }
-      const publishedPayloadPath = payloadPath(manifest, entry.name);
-      if (fs.existsSync(publishedPayloadPath)) {
-        try {
-          payload = readSandboxControlPayload(publishedPayloadPath);
-          if (payload.id !== entry.name || payload.generation !== manifest.generation
-            || (resultEvidence !== null && !payloadMatchesEvidence(payload, resultEvidence))) {
-            payloadInvalid = true;
-          }
-        } catch {
-          payloadInvalid = true;
-        }
-      }
-      if (transitionProtocolActive && startedCommitted && !terminalResult) {
-        if (!brokerOwns()) return false;
-        if (!terminateSandboxControlExecution(execution)) {
-          throw new Error(`SANDBOX_CONTROL_EXECUTION_STILL_RUNNING: ${entry.name}`);
-        }
-        appendDiagnosticAudit(manifest, 'orphan-tree-terminated', { requestId: entry.name });
-        writeSandboxControlResponse(manifest, unknown(entry.name));
-        continue;
-      }
-      if (transitionProtocolActive && !startedCommitted && terminalResult) continue;
-      if (!terminateSandboxControlExecution(execution)) {
-        throw new Error(`SANDBOX_CONTROL_EXECUTION_STILL_RUNNING: ${entry.name}`);
-      }
-      if (!brokerOwns()) return false;
-      appendDiagnosticAudit(manifest, 'orphan-tree-terminated', { requestId: entry.name });
-      let terminal = false;
-      if (fs.existsSync(existingResponse)) {
-        try {
-          const response = JSON.parse(fs.readFileSync(existingResponse, 'utf8')) as SandboxControlResponse;
-          existingTerminalResponse = response;
-          terminal = response.version === 2 && response.id === entry.name
-            && (response.phase === 'completed' || response.phase === 'rejected');
-          if (terminal && response.outputState === 'available') {
-            if (!response.payload || payloadInvalid || !payload
-              || response.payload.version !== payload.version
-              || response.payload.id !== payload.id
-              || response.payload.generation !== payload.generation
-              || response.payload.stdoutBytes !== payload.stdoutBytes
-              || response.payload.stderrBytes !== payload.stderrBytes
-              || response.payload.stdoutSha256 !== payload.stdoutSha256
-              || response.payload.stderrSha256 !== payload.stderrSha256) throw new Error('payload missing or mismatched');
-            payloadReferenced = true;
-          } else if (terminal && ((response.outputState !== undefined && response.outputState !== 'unavailable')
-            || response.payload !== undefined && response.payload !== null)) {
-            throw new Error('payload state invalid');
-          }
-          if (!terminal) throw new Error('SANDBOX_CONTROL_RESPONSE_LAYOUT_INVALID');
-        } catch {
-          throw new Error('SANDBOX_CONTROL_RESPONSE_LAYOUT_INVALID');
-        }
-      }
-      if (terminal && (!request || !resultEvidence)) continue;
-      if (terminal && request && resultEvidence) {
-        if (!terminalResult && request.family !== 'task-create') continue;
+    const prepared = prepareProcessingEntry(manifest, entry.name, descriptor, existingResponse, processingDirectory,
+      transitionProtocolActive, startedCommitted, brokerOwns);
+    let payloadReferenced: boolean;
+    switch (prepared.kind) {
+      case 'ownership-lost': return false;
+      case 'retain': continue;
+      case 'cleanup':
+        payloadReferenced = prepared.payloadReferenced;
+        break;
+      case 'reconcile': {
         const reconciliation = await terminalMatchesEvidence(
-          request,
-          existingTerminalResponse!,
-          resultEvidence,
-          payload,
-          payloadInvalid
+          prepared.request, prepared.response, prepared.resultEvidence, prepared.payload, prepared.payloadInvalid
         );
         if (!reconciliation.valid) continue;
-        terminalReconciled = true;
         payloadReferenced = reconciliation.payloadReferenced;
+        break;
       }
-      if (!terminalResult && !terminalReconciled) {
-        if (terminal) continue;
-        if (!brokerOwns()) return false;
-        if (!resultEvidence || !request || payloadInvalid) continue;
-        if (request.family === 'task-create' && resultEvidence.exitCode === 0 && payload === null) {
-          writeSandboxControlResponse(manifest, genericRecoveryResponse(request, resultEvidence.exitCode, null));
-          terminal = true;
-        } else {
-          writeSandboxControlResponse(manifest, unknown(entry.name));
-          continue;
-        }
-      }
-      if (!terminal) {
-        if (!brokerOwns()) return false;
-        if (!resultEvidence || !request || payloadInvalid) continue;
-        const recovered = await recoveryResponse(manifest, request, resultEvidence, payload, terminalResult!);
+      case 'recover': {
+        const recovered = await recoveryResponse(manifest, prepared.request, prepared.resultEvidence, prepared.payload, prepared.terminalResult);
         if (!recovered) continue;
-        writeSandboxControlResponse(manifest, recovered);
-        const preserveRecoveryEvidence = recovered.error?.code === 'SANDBOX_CONTROL_RESULT_UNKNOWN';
-        if (transitionProtocolActive && !preserveRecoveryEvidence) {
-          writeSandboxControlTransition(manifest, { requestId: entry.name, phase: 'recovered' });
-        }
-        if (preserveRecoveryEvidence) continue;
-        payloadReferenced = Boolean(payload);
+        if (!publishRecoveredResponse(manifest, entry.name, recovered, transitionProtocolActive)) continue;
+        payloadReferenced = Boolean(prepared.payload);
+        break;
       }
-    } else {
-      if (!brokerOwns()) return false;
-      if (transitionProtocolActive && startedCommitted) {
-        writeSandboxControlResponse(manifest, unknown(entry.name));
-        continue;
-      }
-      writeSandboxControlResponse(manifest, notExecuted(entry.name));
     }
     if (!brokerOwns()) return false;
-    removeAcceptedResponse(manifest, entry.name);
-    fs.rmSync(processingDirectory, { recursive: true, force: true });
-    if (!payloadReferenced) fs.rmSync(payloadPath(manifest, entry.name), { force: true });
+    cleanupProcessing(manifest, entry.name, processingDirectory, payloadReferenced);
   }
   return true;
 }
