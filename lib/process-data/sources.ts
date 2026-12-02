@@ -255,7 +255,56 @@ function collectBoundaryCollection(
   const identities = new Set<string>();
   let previousHash: string | null = null;
 
-  for (let page = 1; ; page += 1) {
+  const addPageResource = (raw: unknown, projected: unknown, identity: string, eventTime: string, pageHash: string): ProcessResult<void> => {
+    const resourceBytes = canonicalJsonBytes(projected);
+    const rawRecord = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+    const routeNumber = typeof rawRecord.number === 'number' ? rawRecord.number : undefined;
+    return addResource({
+      sourceKind: 'github-rest',
+      sourceIdentity: identity,
+      resourceIdentity: identity,
+      sha256: sha256(resourceBytes),
+      bytes: resourceBytes.length,
+      content: resourceBytes.toString('utf8'),
+      disposition: { state: 'included' },
+      role: 'resource',
+      eventTime,
+      ...(routeNumber !== undefined ? { routeNumber } : {}),
+      ...(endpoint.parentIdentity ? { parentIdentity: endpoint.parentIdentity } : {}),
+      pageSha256: pageHash
+    }, identity, eventTime);
+  };
+
+  const collectPageResources = (items: unknown[], selected: unknown[], pageHash: string): ProcessResult<{ overlapItemCount: number; acceptedItemCount: number; deferredItemCount: number }> => {
+    let overlapItemCount = 0;
+    let acceptedItemCount = 0;
+    let deferredItemCount = 0;
+    for (let index = 0; index < items.length; index += 1) {
+      const raw = items[index];
+      const projected = selected[index];
+      const identity = endpoint.identity(raw);
+      const eventTime = endpoint.eventTime(raw);
+      if (!identity) return { ok: false, error: { code: endpoint.path.includes('/timeline') ? 'TIMELINE_IDENTITY_UNAVAILABLE' : 'RESOURCE_IDENTITY_UNAVAILABLE', message: `Stable identity is missing for ${endpoint.path}` } };
+      if (!eventTime || !validDate(eventTime)) return { ok: false, error: { code: 'RESOURCE_TIME_UNAVAILABLE', message: `Event time is missing for ${identity}` } };
+      if (identities.has(identity)) return { ok: false, error: { code: 'PAGINATION_UNSTABLE', message: `duplicate identity on ${endpoint.path}` } };
+      identities.add(identity);
+      const observed = validDate(eventTime)!;
+      if (fromInclusive && observed.getTime() < fromInclusive.getTime()) {
+        overlapItemCount += 1;
+      } else if (observed.getTime() >= watermark.getTime()) {
+        deferredItemCount += 1;
+        if (endpoint.includeResource?.(raw) !== false) deferred.add(identity);
+      } else {
+        acceptedItemCount += 1;
+        if (endpoint.includeResource?.(raw) === false) continue;
+        const added = addPageResource(raw, projected, identity, eventTime, pageHash);
+        if (!added.ok) return added;
+      }
+    }
+    return { ok: true, value: { overlapItemCount, acceptedItemCount, deferredItemCount } };
+  };
+
+  const readPage = (page: number): ProcessResult<{ items: unknown[]; selected: unknown[]; bytes: Buffer; pageHash: string; responseDate: string; metadata: { links: string[] } }> => {
     const url = queryEndpoint(endpoint.path, page, perPage, queryMode, queryAfter);
     if (!client.jsonWithMetadata) {
       return { ok: false, error: { code: 'PLATFORM_METADATA_UNAVAILABLE', message: 'GitHub response metadata boundary is unavailable' } };
@@ -283,54 +332,47 @@ function collectBoundaryCollection(
     if (previousHash === pageHash && selected.length > 0) {
       return { ok: false, error: { code: 'PAGINATION_UNSTABLE', message: `GitHub page ${page} repeats the previous page` } };
     }
-    let overlapItemCount = 0;
-    let acceptedItemCount = 0;
-    let deferredItemCount = 0;
-    for (let index = 0; index < response.value.value.length; index += 1) {
-      const raw = response.value.value[index];
-      const projected = selected[index];
-      const identity = endpoint.identity(raw);
-      const eventTime = endpoint.eventTime(raw);
-      if (!identity) return { ok: false, error: { code: endpoint.path.includes('/timeline') ? 'TIMELINE_IDENTITY_UNAVAILABLE' : 'RESOURCE_IDENTITY_UNAVAILABLE', message: `Stable identity is missing for ${endpoint.path}` } };
-      if (!eventTime || !validDate(eventTime)) return { ok: false, error: { code: 'RESOURCE_TIME_UNAVAILABLE', message: `Event time is missing for ${identity}` } };
-      if (identities.has(identity)) return { ok: false, error: { code: 'PAGINATION_UNSTABLE', message: `duplicate identity on ${endpoint.path}` } };
-      identities.add(identity);
-      const observed = validDate(eventTime)!;
-      if (fromInclusive && observed.getTime() < fromInclusive.getTime()) {
-        overlapItemCount += 1;
-      } else if (observed.getTime() >= watermark.getTime()) {
-        deferredItemCount += 1;
-        if (endpoint.includeResource?.(raw) !== false) deferred.add(identity);
-      } else {
-        acceptedItemCount += 1;
-        if (endpoint.includeResource?.(raw) === false) continue;
-        const resourceBytes = canonicalJsonBytes(projected);
-        const rawRecord = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
-        const routeNumber = typeof rawRecord.number === 'number' ? rawRecord.number : undefined;
-        const added = addResource({
-          sourceKind: 'github-rest',
-          sourceIdentity: identity,
-          resourceIdentity: identity,
-          sha256: sha256(resourceBytes),
-          bytes: resourceBytes.length,
-          content: resourceBytes.toString('utf8'),
-          disposition: { state: 'included' },
-          role: 'resource',
-          eventTime,
-          ...(routeNumber !== undefined ? { routeNumber } : {}),
-          ...(endpoint.parentIdentity ? { parentIdentity: endpoint.parentIdentity } : {}),
-          pageSha256: pageHash
-        }, identity, eventTime);
-        if (!added.ok) return added;
-      }
+    return { ok: true, value: { items: response.value.value, selected, bytes, pageHash, responseDate: dateResult.value.iso, metadata: response.value.metadata } };
+  };
+
+  const finishCollection = (): ProcessResult<RestCollectionEvidence> => {
+    const accepted = pages.reduce((sum, page) => sum + (page.acceptedItemCount ?? 0), 0);
+    const observed = pages.reduce((sum, page) => sum + page.itemCount, 0);
+    if (endpoint.maxItems !== undefined && observed >= endpoint.maxItems) {
+      return { ok: false, error: { code: 'PLATFORM_LIMIT_REACHED', message: `GitHub endpoint ${endpoint.path} reached its documented ${endpoint.maxItems}-item limit` } };
     }
+    const evidence: RestCollectionEvidence = {
+      endpoint: endpoint.path,
+      requestCount: pages.length,
+      dataPageCount: pages.filter((page) => page.itemCount > 0).length,
+      itemCount: accepted,
+      termination: 'short-page',
+      pages,
+      queryMode,
+      ...(queryAfter ? { requestedSince: queryAfter } : {})
+    };
+    // The caller adds these after all resources are known so page evidence stays separate from resource hashes.
+    for (const object of objects) {
+      const added = addResource(object, object.sourceIdentity, object.eventTime ?? watermark.toISOString());
+      if (!added.ok) return added;
+    }
+    return { ok: true, value: evidence };
+  };
+
+  for (let page = 1; ; page += 1) {
+    const pageResult = readPage(page);
+    if (!pageResult.ok) return pageResult;
+    const { items, selected, bytes, pageHash, responseDate, metadata } = pageResult.value;
+    const pageResources = collectPageResources(items, selected, pageHash);
+    if (!pageResources.ok) return pageResources;
+    const { overlapItemCount, acceptedItemCount, deferredItemCount } = pageResources.value;
     const pageEvidence: RestPageEvidence = {
       index: page,
-      itemCount: response.value.value.length,
+      itemCount: items.length,
       canonicalSha256: pageHash,
       queryMode,
       ...(queryAfter ? { requestedSince: queryAfter } : {}),
-      responseDate: dateResult.value.iso,
+      responseDate,
       overlapItemCount,
       acceptedItemCount,
       deferredItemCount
@@ -348,64 +390,50 @@ function collectBoundaryCollection(
       page,
       queryMode,
       ...(queryAfter ? { requestedSince: queryAfter } : {}),
-      responseDate: dateResult.value.iso
+      responseDate
     });
     previousHash = pageHash;
-    const links = response.value.metadata.links.join(' ');
-    if (response.value.value.length < perPage) {
-      if (/rel=["']next["']/.test(links)) return { ok: false, error: { code: 'PAGINATION_UNSTABLE', message: `short page ${page} has a next link` } };
+    const linkHeader = metadata.links.join(' ');
+    if (items.length < perPage) {
+      if (/rel=["']next["']/.test(linkHeader)) return { ok: false, error: { code: 'PAGINATION_UNSTABLE', message: `short page ${page} has a next link` } };
       break;
     }
   }
-  const accepted = pages.reduce((sum, page) => sum + (page.acceptedItemCount ?? 0), 0);
-  const observed = pages.reduce((sum, page) => sum + page.itemCount, 0);
-  if (endpoint.maxItems !== undefined && observed >= endpoint.maxItems) {
-    return { ok: false, error: { code: 'PLATFORM_LIMIT_REACHED', message: `GitHub endpoint ${endpoint.path} reached its documented ${endpoint.maxItems}-item limit` } };
-  }
-  const evidence: RestCollectionEvidence = {
-    endpoint: endpoint.path,
-    requestCount: pages.length,
-    dataPageCount: pages.filter((page) => page.itemCount > 0).length,
-    itemCount: accepted,
-    termination: 'short-page',
-    pages,
-    queryMode,
-    ...(queryAfter ? { requestedSince: queryAfter } : {})
-  };
-  // The caller adds these after all resources are known so page evidence stays separate from resource hashes.
-  for (const object of objects) {
-    const added = addResource(object, object.sourceIdentity, object.eventTime ?? watermark.toISOString());
-    if (!added.ok) return added;
-  }
-  return { ok: true, value: evidence };
+  return finishCollection();
 }
 
 function collectGitHubBoundary(repoRoot: string, options: BoundaryCaptureOptions = {}): ProcessResult<GitHubBoundaryCapture> {
   const client = options.client ?? createGitHubClient();
-  const repoResult = client.json<{ nameWithOwner?: string }>(['repo', 'view', '--json', 'nameWithOwner'], { cwd: repoRoot });
-  if (!repoResult.ok) return { ok: false, error: repoResult.error };
-  const repository = repoResult.value.nameWithOwner;
-  if (!repository || !/^[^/]+\/[^/]+$/.test(repository) || !client.jsonWithMetadata) {
-    return { ok: false, error: { code: 'INVALID_PLATFORM_RESPONSE', message: 'GitHub repository identity or response metadata is missing' } };
-  }
-  const preflightResult = client.jsonWithMetadata<unknown>(['api', `repos/${repository}`]);
-  if (!preflightResult.ok) return { ok: false, error: preflightResult.error };
-  const preflightDate = responseDateOrError(preflightResult.value.metadata.date);
-  if (!preflightDate.ok) return preflightDate;
-  const watermark = new Date(truncateSecond(preflightDate.value.date));
-  const fromInclusive = options.fromInclusive ? validDate(options.fromInclusive) : null;
-  if (options.fromInclusive && !fromInclusive) return { ok: false, error: { code: 'CHECKPOINT_INVALID', message: 'Checkpoint watermark is invalid' } };
-  if (fromInclusive && watermark.getTime() <= fromInclusive.getTime()) {
-    return { ok: false, error: { code: 'OBSERVATION_BOUNDARY_INVALID', message: 'Observation cutoff is not after checkpoint watermark' } };
-  }
-  const reconciliation = options.reconciliation ?? 'incremental';
+  const openObservation = (): ProcessResult<{ repository: string; preflight: { date: Date; iso: string }; watermark: Date; fromInclusive: Date | null; reconciliation: 'incremental' | 'full' }> => {
+    const repoResult = client.json<{ nameWithOwner?: string }>(['repo', 'view', '--json', 'nameWithOwner'], { cwd: repoRoot });
+    if (!repoResult.ok) return { ok: false, error: repoResult.error };
+    const repository = repoResult.value.nameWithOwner;
+    if (!repository || !/^[^/]+\/[^/]+$/.test(repository) || !client.jsonWithMetadata) {
+      return { ok: false, error: { code: 'INVALID_PLATFORM_RESPONSE', message: 'GitHub repository identity or response metadata is missing' } };
+    }
+    const preflightResult = client.jsonWithMetadata<unknown>(['api', `repos/${repository}`]);
+    if (!preflightResult.ok) return { ok: false, error: preflightResult.error };
+    const preflightDate = responseDateOrError(preflightResult.value.metadata.date);
+    if (!preflightDate.ok) return preflightDate;
+    const watermark = new Date(truncateSecond(preflightDate.value.date));
+    const fromInclusive = options.fromInclusive ? validDate(options.fromInclusive) : null;
+    if (options.fromInclusive && !fromInclusive) return { ok: false, error: { code: 'CHECKPOINT_INVALID', message: 'Checkpoint watermark is invalid' } };
+    if (fromInclusive && watermark.getTime() <= fromInclusive.getTime()) {
+      return { ok: false, error: { code: 'OBSERVATION_BOUNDARY_INVALID', message: 'Observation cutoff is not after checkpoint watermark' } };
+    }
+    const reconciliation = options.reconciliation ?? 'incremental';
+    return { ok: true, value: { repository, preflight: preflightDate.value, watermark, fromInclusive, reconciliation } };
+  };
+  const observation = openObservation();
+  if (!observation.ok) return observation;
+  const { repository, preflight, watermark, fromInclusive, reconciliation } = observation.value;
   const allObjects: CapturedObject[] = [];
   const resources = new Map<string, CapturedObject>();
   const pageObjects: CapturedObject[] = [];
   const endpoints: RestCollectionEvidence[] = [];
   const deferred = new Set<string>();
   const unavailable = new Set<string>();
-  const responseDates = [preflightDate.value.iso];
+  const responseDates = [preflight.iso];
   const addResource = (object: CapturedObject, identity: string): ProcessResult<void> => {
     if (object.role === 'page-evidence') {
       pageObjects.push(object);
@@ -421,7 +449,7 @@ function collectGitHubBoundary(repoRoot: string, options: BoundaryCaptureOptions
     return { ok: true, value: undefined };
   };
   const collect = (endpoint: EndpointDescriptor): ProcessResult<void> => {
-    const result = collectBoundaryCollection(client, endpoint, preflightDate.value.date, fromInclusive, watermark, reconciliation, addResource, deferred, responseDates);
+    const result = collectBoundaryCollection(client, endpoint, preflight.date, fromInclusive, watermark, reconciliation, addResource, deferred, responseDates);
     if (!result.ok) return result;
     endpoints.push(result.value);
     return { ok: true, value: undefined };
@@ -435,37 +463,41 @@ function collectGitHubBoundary(repoRoot: string, options: BoundaryCaptureOptions
     const result = collect(endpoint);
     if (!result.ok) return result;
   }
-  const issueNumbers = new Set<string>();
-  const pullNumbers = new Set<string>();
-  const issueRoots = new Map<string, CapturedObject>();
-  const pullRoots = new Map<string, CapturedObject>();
-  for (const resource of resources.values()) {
-    if (resource.routeNumber === undefined || !resource.resourceIdentity) continue;
-    if (resource.resourceIdentity.startsWith('pr:')) {
-      const number = String(resource.routeNumber);
-      pullNumbers.add(number);
-      pullRoots.set(number, resource);
-    } else if (resource.resourceIdentity.startsWith('issue:')) {
-      const number = String(resource.routeNumber);
-      issueNumbers.add(number);
-      issueRoots.set(number, resource);
+  const indexRootResources = () => {
+    const issueRoots = new Map<string, CapturedObject>();
+    const pullRoots = new Map<string, CapturedObject>();
+    for (const resource of resources.values()) {
+      if (resource.routeNumber === undefined || !resource.resourceIdentity) continue;
+      if (resource.resourceIdentity.startsWith('pr:')) {
+        const number = String(resource.routeNumber);
+        pullRoots.set(number, resource);
+      } else if (resource.resourceIdentity.startsWith('issue:')) {
+        const number = String(resource.routeNumber);
+        issueRoots.set(number, resource);
+      }
     }
-  }
-  for (const number of issueNumbers) {
-    const parentIdentity = issueRoots.get(number)?.resourceIdentity;
-    const result = collect(descriptor(`repos/${repository}/issues/${number}/comments`, 'strict-since', 'comment', undefined, { parentIdentity }));
-    if (!result.ok) return result;
-    const timeline = collect(descriptor(
-      `repos/${repository}/issues/${number}/timeline`,
-      'full-enumeration',
-      'timeline',
-      (item) => timelineIdentity(item, number),
-      { parentIdentity }
-    ));
-    if (!timeline.ok) return timeline;
-  }
-  for (const number of pullNumbers) {
-    const expected = pullRoots.get(number);
+    return { issueRoots, pullRoots };
+  };
+  const { issueRoots, pullRoots } = indexRootResources();
+  const collectIssueChildren = (): ProcessResult<void> => {
+    for (const [number, root] of issueRoots) {
+      const parentIdentity = root.resourceIdentity;
+      const result = collect(descriptor(`repos/${repository}/issues/${number}/comments`, 'strict-since', 'comment', undefined, { parentIdentity }));
+      if (!result.ok) return result;
+      const timeline = collect(descriptor(
+        `repos/${repository}/issues/${number}/timeline`,
+        'full-enumeration',
+        'timeline',
+        (item) => timelineIdentity(item, number),
+        { parentIdentity }
+      ));
+      if (!timeline.ok) return timeline;
+    }
+    return { ok: true, value: undefined };
+  };
+  const issues = collectIssueChildren();
+  if (!issues.ok) return issues;
+  const verifyPullHead = (number: string, expected: CapturedObject | undefined): ProcessResult<void> => {
     let expectedHead: string | undefined;
     if (expected?.content) {
       try {
@@ -474,11 +506,11 @@ function collectGitHubBoundary(repoRoot: string, options: BoundaryCaptureOptions
         expectedHead = undefined;
       }
     }
-    const current = client.jsonWithMetadata<unknown>(['api', `repos/${repository}/pulls/${number}`]);
+    const current = client.jsonWithMetadata!<unknown>(['api', `repos/${repository}/pulls/${number}`]);
     if (!current.ok) return { ok: false, error: current.error };
     const currentDate = responseDateOrError(current.value.metadata.date);
     if (!currentDate.ok) return currentDate;
-    if (currentDate.value.date.getTime() < preflightDate.value.date.getTime()) {
+    if (currentDate.value.date.getTime() < preflight.date.getTime()) {
       return { ok: false, error: { code: 'OBSERVATION_BOUNDARY_INVALID', message: `Response Date precedes preflight for pull request ${number}` } };
     }
     responseDates.push(currentDate.value.iso);
@@ -487,36 +519,46 @@ function collectGitHubBoundary(repoRoot: string, options: BoundaryCaptureOptions
     if (expectedHead && currentHead !== expectedHead) {
       return { ok: false, error: { code: 'SOURCE_DRIFT', message: `Pull request ${number} head changed during capture` } };
     }
-    const parentIdentity = expected?.resourceIdentity;
-    const conversationComments = collect(descriptor(`repos/${repository}/issues/${number}/comments`, 'strict-since', 'comment', undefined, { parentIdentity }));
-    if (!conversationComments.ok) return conversationComments;
-    for (const suffix of ['comments', 'reviews', 'commits']) {
-      const mode: EndpointQueryMode = suffix === 'reviews' || suffix === 'commits' ? 'full-enumeration' : 'strict-since';
-      const prefix = suffix === 'comments' ? 'review-comment' : suffix === 'reviews' ? 'review' : 'commit';
-      const result = collect(descriptor(
-        `repos/${repository}/pulls/${number}/${suffix}`,
-        mode,
-        prefix,
-        undefined,
-        { parentIdentity, ...(suffix === 'commits' ? { maxItems: 250 } : {}) }
+    return { ok: true, value: undefined };
+  };
+  const collectPullChildren = (): ProcessResult<void> => {
+    for (const [number, expected] of pullRoots) {
+      const head = verifyPullHead(number, expected);
+      if (!head.ok) return head;
+      const parentIdentity = expected?.resourceIdentity;
+      const conversationComments = collect(descriptor(`repos/${repository}/issues/${number}/comments`, 'strict-since', 'comment', undefined, { parentIdentity }));
+      if (!conversationComments.ok) return conversationComments;
+      for (const suffix of ['comments', 'reviews', 'commits']) {
+        const mode: EndpointQueryMode = suffix === 'reviews' || suffix === 'commits' ? 'full-enumeration' : 'strict-since';
+        const prefix = suffix === 'comments' ? 'review-comment' : suffix === 'reviews' ? 'review' : 'commit';
+        const result = collect(descriptor(
+          `repos/${repository}/pulls/${number}/${suffix}`,
+          mode,
+          prefix,
+          undefined,
+          { parentIdentity, ...(suffix === 'commits' ? { maxItems: 250 } : {}) }
+        ));
+        if (!result.ok) return result;
+      }
+      const timeline = collect(descriptor(
+        `repos/${repository}/issues/${number}/timeline`,
+        'full-enumeration',
+        'timeline',
+        (item) => timelineIdentity(item, number),
+        { parentIdentity }
       ));
-      if (!result.ok) return result;
+      if (!timeline.ok) return timeline;
     }
-    const timeline = collect(descriptor(
-      `repos/${repository}/issues/${number}/timeline`,
-      'full-enumeration',
-      'timeline',
-      (item) => timelineIdentity(item, number),
-      { parentIdentity }
-    ));
-    if (!timeline.ok) return timeline;
-  }
+    return { ok: true, value: undefined };
+  };
+  const pulls = collectPullChildren();
+  if (!pulls.ok) return pulls;
   allObjects.push(...pageObjects, ...resources.values());
   return {
     ok: true,
     value: {
       repository,
-      preflightDate: preflightDate.value.iso,
+      preflightDate: preflight.iso,
       watermark: watermark.toISOString(),
       objects: allObjects,
       endpoints,
