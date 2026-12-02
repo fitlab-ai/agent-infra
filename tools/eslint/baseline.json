@@ -54,15 +54,6 @@
       "count": 1
     },
     {
-      "file": "lib/sandbox/control/lifecycle.ts",
-      "ruleId": "complexity",
-      "stableId": "80c6d9dc9ac758a97fc7416a76fc4c67394f8a19c080784eb3fd08d1b7a6808e",
-      "displayName": "readSandboxControlManifestValue",
-      "metric": 46,
-      "normalizedMessage": "complexity=46",
-      "count": 1
-    },
-    {
       "file": "lib/sandbox/control/server.ts",
       "ruleId": "complexity",
       "stableId": "c44aee27f51b773d89109f7e3ce6cede053a3b80eff45261ec642af49240f399",

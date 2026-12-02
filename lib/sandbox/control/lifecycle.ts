@@ -1128,7 +1128,7 @@ export function assertSandboxControlCutoverSnapshot(snapshot: SandboxControlCuto
   }
 }
 
-function readSandboxControlManifestValue(manifestPath: string): SandboxControlManifest {
+function readSandboxControlManifestObject(manifestPath: string): Record<string, unknown> {
   if (!regularFile(manifestPath)) throw new Error('SANDBOX_CONTROL_MANIFEST_INVALID');
   let manifest: Record<string, unknown>;
   try {
@@ -1140,6 +1140,40 @@ function readSandboxControlManifestValue(manifestPath: string): SandboxControlMa
   } catch {
     throw new Error('SANDBOX_CONTROL_MANIFEST_INVALID');
   }
+  return manifest;
+}
+
+function validateManifestIdentityFields(candidate: Partial<SandboxControlManifest>, containerIdentity: Record<string, unknown>): void {
+  if (Object.keys(containerIdentity).sort().join(',') !== 'id,labels'
+    || typeof candidate.engine !== 'string' || candidate.engine.length === 0
+    || typeof candidate.repoRoot !== 'string' || typeof candidate.worktreeRoot !== 'string'
+    || typeof candidate.project !== 'string' || typeof candidate.container !== 'string'
+    || typeof containerIdentity.id !== 'string' || containerIdentity.id.length === 0) throw new Error('SANDBOX_CONTROL_MANIFEST_INVALID');
+}
+
+function validateManifestBindingFields(candidate: Partial<SandboxControlManifest>, containerIdentity: Record<string, unknown>): void {
+  if (typeof containerIdentity.labels !== 'object' || containerIdentity.labels === null
+    || Array.isArray(containerIdentity.labels)
+    || Object.values(containerIdentity.labels).some((value) => typeof value !== 'string')
+    || typeof candidate.branch !== 'string'
+    || (candidate.mode !== 'task-bound' && candidate.mode !== 'branch-only')
+    || (candidate.taskId !== null && typeof candidate.taskId !== 'string')) throw new Error('SANDBOX_CONTROL_MANIFEST_INVALID');
+}
+
+function validateManifestStorageFields(candidate: Partial<SandboxControlManifest>): void {
+  if (typeof candidate.channelDir !== 'string' || typeof candidate.publicStatusDir !== 'string'
+    || typeof candidate.processingDir !== 'string' || typeof candidate.runtimeDir !== 'string'
+    || typeof candidate.token !== 'string'
+    || typeof candidate.generation !== 'string'
+    || typeof candidate.controlRootId !== 'string' || !/^[a-f0-9]{64,128}$/u.test(candidate.controlRootId)) throw new Error('SANDBOX_CONTROL_MANIFEST_INVALID');
+}
+
+function validateManifestMode(candidate: Partial<SandboxControlManifest>): void {
+  if ((candidate.mode === 'task-bound' && (typeof candidate.taskId !== 'string' || candidate.taskId.length === 0))
+    || (candidate.mode === 'branch-only' && candidate.taskId !== null)) throw new Error('SANDBOX_CONTROL_MANIFEST_INVALID');
+}
+
+function validateSandboxControlManifest(manifest: Record<string, unknown>): SandboxControlManifest {
   // TODO(compat): Remove obsolete-field normalization after existing sandbox manifests are rewritten by their lifecycle.
   delete manifest.authorityEvidence;
   const candidate = manifest as Partial<SandboxControlManifest>;
@@ -1155,24 +1189,14 @@ function readSandboxControlManifestValue(manifestPath: string): SandboxControlMa
   if (typeof candidate.containerIdentity !== 'object' || candidate.containerIdentity === null
     || Array.isArray(candidate.containerIdentity)) throw new Error('SANDBOX_CONTROL_MANIFEST_INVALID');
   const containerIdentity = candidate.containerIdentity as Record<string, unknown>;
-  if (Object.keys(containerIdentity).sort().join(',') !== 'id,labels'
-    || typeof candidate.engine !== 'string' || candidate.engine.length === 0
-    || typeof candidate.repoRoot !== 'string' || typeof candidate.worktreeRoot !== 'string'
-    || typeof candidate.project !== 'string' || typeof candidate.container !== 'string'
-    || typeof containerIdentity.id !== 'string' || containerIdentity.id.length === 0
-    || typeof containerIdentity.labels !== 'object' || containerIdentity.labels === null
-    || Array.isArray(containerIdentity.labels)
-    || Object.values(containerIdentity.labels).some((value) => typeof value !== 'string')
-    || typeof candidate.branch !== 'string'
-    || (candidate.mode !== 'task-bound' && candidate.mode !== 'branch-only')
-    || (candidate.taskId !== null && typeof candidate.taskId !== 'string')
-    || typeof candidate.channelDir !== 'string' || typeof candidate.publicStatusDir !== 'string'
-    || typeof candidate.processingDir !== 'string' || typeof candidate.runtimeDir !== 'string'
-    || typeof candidate.token !== 'string'
-    || typeof candidate.generation !== 'string'
-    || typeof candidate.controlRootId !== 'string' || !/^[a-f0-9]{64,128}$/u.test(candidate.controlRootId)
-    || (candidate.mode === 'task-bound' && (typeof candidate.taskId !== 'string' || candidate.taskId.length === 0))
-    || (candidate.mode === 'branch-only' && candidate.taskId !== null)) throw new Error('SANDBOX_CONTROL_MANIFEST_INVALID');
+  validateManifestIdentityFields(candidate, containerIdentity);
+  validateManifestBindingFields(candidate, containerIdentity);
+  validateManifestStorageFields(candidate);
+  validateManifestMode(candidate);
+  return candidate as SandboxControlManifest;
+}
+
+function resolveSandboxControlManifestPaths(manifestPath: string, candidate: SandboxControlManifest) {
   const root = path.dirname(path.resolve(manifestPath));
   const canonicalRoot = fs.realpathSync.native(root);
   const resolveControlChildPath = (candidatePath: string, name: string): string | null => {
@@ -1201,6 +1225,14 @@ function readSandboxControlManifestValue(manifestPath: string): SandboxControlMa
     throw new Error('SANDBOX_CONTROL_MANIFEST_INVALID');
   }
   if (!runtimeDir) throw new Error('SANDBOX_CONTROL_MANIFEST_INVALID');
+  return { channelDir, publicStatusDir, processingDir, runtimeDir };
+}
+
+function readSandboxControlManifestValue(manifestPath: string): SandboxControlManifest {
+  const manifest = readSandboxControlManifestObject(manifestPath);
+  const candidate = validateSandboxControlManifest(manifest);
+  const { channelDir, publicStatusDir, processingDir, runtimeDir } = resolveSandboxControlManifestPaths(manifestPath, candidate);
+  const containerIdentity = candidate.containerIdentity;
   const normalized: SandboxControlManifest = {
     engine: candidate.engine,
     repoRoot: candidate.repoRoot,
