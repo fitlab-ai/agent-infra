@@ -90,15 +90,6 @@
       "count": 1
     },
     {
-      "file": "lib/process-data/reconcile.ts",
-      "ruleId": "complexity",
-      "stableId": "fbe8db00b7c00bcbb96b6a151293e67ec54040a91411eaa2f23d80034696e5df",
-      "displayName": "reconcileRecords",
-      "metric": 42,
-      "normalizedMessage": "complexity=42",
-      "count": 1
-    },
-    {
       "file": "lib/sandbox/control/server.ts",
       "ruleId": "complexity",
       "stableId": "c44aee27f51b773d89109f7e3ce6cede053a3b80eff45261ec642af49240f399",
