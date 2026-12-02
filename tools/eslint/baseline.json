@@ -27,15 +27,6 @@
       "count": 1
     },
     {
-      "file": "lib/sandbox/recovery.ts",
-      "ruleId": "complexity",
-      "stableId": "d38eb720243995e63441a761f00bb451a983a13252c4c152f2740bb3a5cacab4",
-      "displayName": "ensureSandboxReady",
-      "metric": 55,
-      "normalizedMessage": "complexity=55",
-      "count": 1
-    },
-    {
       "file": "lib/sandbox/control/lifecycle.ts",
       "ruleId": "complexity",
       "stableId": "2bfc5edda456388c9ef4d424858ff7b43a7be1cdb6657b372826f5a60c872ba1",

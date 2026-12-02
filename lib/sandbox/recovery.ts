@@ -1296,6 +1296,280 @@ export async function assertFreshSandboxReady(params: {
   }
 }
 
+function repairStoppedSandbox(params: EnsureSandboxReadyParams, container: string, deps: RecoveryCommandDeps | undefined): void {
+  const initial = assess({
+    config: params.config,
+    engine: params.engine,
+    branch: params.branch,
+    workspace: params.workspace,
+    container: container,
+    deps
+  });
+  if (initial.findings.some((finding) => finding.repairKind === 'hard-failure')) {
+    throw new Error(describeFindings(
+      initial.findings.filter((finding) => finding.repairKind === 'hard-failure')
+    ));
+  }
+  const tools = resolveTools(params.config);
+  prepareTmpfsMounts({
+    engine: params.engine,
+    container: container,
+    mountPaths: tools.filter((tool) => tool.tmpfs).map((tool) => tool.containerMount),
+    deps
+  });
+  hydrateTmpfsSeedEntries({
+    engine: params.engine,
+    container: container,
+    entries: mountedSeeds(initial.snapshot),
+    replace: true,
+    deps
+  });
+  let final = assess({
+    config: params.config,
+    engine: params.engine,
+    branch: params.branch,
+    workspace: params.workspace,
+    container: container,
+    deps
+  });
+  if (!final.findings.some((finding) => finding.repairKind === 'hard-failure')) {
+    repairFindings({
+      engine: params.engine,
+      container: container,
+      findings: final.findings,
+      deps
+    });
+    final = assess({
+      config: params.config,
+      engine: params.engine,
+      branch: params.branch,
+      workspace: params.workspace,
+      container: container,
+      deps
+    });
+  }
+  if (final.findings.length > 0) {
+    throw new Error(describeFindings(final.findings));
+  }
+}
+
+function repairRunningSandbox(params: EnsureSandboxReadyParams, container: string, deps: RecoveryCommandDeps | undefined): 'healthy' | 'recovered' {
+  const initial = assess({
+    config: params.config,
+    engine: params.engine,
+    branch: params.branch,
+    workspace: params.workspace,
+    container: container,
+    deps
+  });
+  if (initial.findings.length === 0) {
+    return 'healthy';
+  }
+  if (initial.findings.some((finding) => finding.repairKind === 'hard-failure')) {
+    throw new Error(describeFindings(initial.findings));
+  }
+  let current = initial;
+  const permissionFindings = current.findings.filter(
+    (finding) => finding.repairKind === 'permissions'
+  );
+  if (permissionFindings.length > 0) {
+    repairFindings({
+      engine: params.engine,
+      container: container,
+      findings: permissionFindings,
+      deps
+    });
+    current = assess({
+      config: params.config,
+      engine: params.engine,
+      branch: params.branch,
+      workspace: params.workspace,
+      container: container,
+      deps
+    });
+    if (current.findings.some(
+      (finding) => finding.repairKind === 'hard-failure'
+        || finding.repairKind === 'permissions'
+    )) {
+      throw new Error(describeFindings(current.findings));
+    }
+  }
+  repairFindings({
+    engine: params.engine,
+    container: container,
+    findings: current.findings,
+    deps
+  });
+  const final = assess({
+    config: params.config,
+    engine: params.engine,
+    branch: params.branch,
+    workspace: params.workspace,
+    container: container,
+    deps
+  });
+  if (final.findings.length > 0) {
+    throw new Error(describeFindings(final.findings));
+  }
+  return 'recovered';
+}
+
+function snapshotRecoveryWorktree(params: EnsureSandboxReadyParams, deps: RecoveryCommandDeps | undefined): { before: WorktreeSnapshot; worktreeProbe: typeof runProbe } {
+  const existingWorktrees = worktreeDirCandidates(params.config, params.branch).filter((candidate) => fs.existsSync(candidate));
+  const [worktree] = existingWorktrees;
+  if (existingWorktrees.length !== 1 || worktree === undefined) {
+    const remediation = existingWorktrees.length === 0
+      ? `Restore the worktree for '${params.branch}' before recovering the container.`
+      : `Found ${existingWorktrees.map((candidate) => JSON.stringify(candidate)).join(', ')}; `
+        + 'keep the worktree in use, remove the stale directory, then retry.';
+    throw new Error(
+      `SANDBOX_RECOVERY_WORKTREE_SNAPSHOT_INVALID: expected exactly one existing worktree for '${params.branch}', found ${existingWorktrees.length}. ${remediation}`
+    );
+  }
+  const worktreeProbe = worktreeProbeForEngine(params.engine, deps?.probe);
+  const beforeInspection = inspectWorktree(worktree, { probe: worktreeProbe });
+  if (beforeInspection.status === 'failed') {
+    throw new Error(`SANDBOX_RECOVERY_WORKTREE_SNAPSHOT_INVALID: ${beforeInspection.message}`);
+  }
+  const before: WorktreeSnapshot = beforeInspection.snapshot;
+  if (before.branch !== params.branch) {
+    throw new Error(
+      `SANDBOX_RECOVERY_WORKTREE_SNAPSHOT_INVALID: expected branch '${params.branch}', found '${before.branch}'. `
+      + `Run 'git -C ${JSON.stringify(before.worktree)} checkout ${params.branch}' to restore the expected branch, then retry.`
+    );
+  }
+
+  return { before, worktreeProbe };
+}
+
+function inspectReplacementSandbox(params: EnsureSandboxReadyParams, deps: RecoveryCommandDeps | undefined): string {
+  const rows = (deps?.fetchRows ?? fetchSandboxRows)(
+    params.engine,
+    sandboxLabel(params.config),
+    sandboxBranchLabel(params.config)
+  );
+  const replacement = selectSandboxContainer(
+    [...rows.running, ...rows.nonRunning],
+    containerNameCandidates(params.config, params.branch)
+  );
+  if (!replacement?.running) {
+    throw new Error('Replacement sandbox container was not found in a running state.');
+  }
+  const final = assess({
+    config: params.config,
+    engine: params.engine,
+    branch: params.branch,
+    workspace: params.workspace,
+    container: replacement.name,
+    deps
+  });
+  if (final.findings.length > 0) {
+    throw new Error(`Replacement sandbox readiness check failed: ${describeFindings(final.findings)}`);
+  }
+  return replacement.name;
+}
+
+function verifyRecoveryWorktree(before: WorktreeSnapshot, worktreeProbe: typeof runProbe, replacementFailure: unknown): void {
+  const afterInspection = inspectWorktree(before.worktree, { probe: worktreeProbe });
+  if (afterInspection.status === 'failed' || afterInspection.snapshot.identity !== before.identity) {
+    const detail = afterInspection.status === 'failed'
+      ? afterInspection.message
+      : `snapshot changed from ${before.identity} to ${afterInspection.snapshot.identity}`;
+    throw new Error(`SANDBOX_RECOVERY_WORKTREE_CHANGED: ${detail}`, replacementFailure === null ? undefined : { cause: replacementFailure });
+  }
+}
+
+function readCompletedReentryManifest(
+  params: EnsureSandboxReadyParams, container: string
+): SandboxControlManifest | null {
+  if (params.reentry !== 'completed' || params.workspace?.mode !== 'task-bound') return null;
+  const control = sandboxControlPaths({
+    base: params.config.controlBase, project: params.config.project,
+    container: container, identity: params.workspace
+  });
+  const manifest = readSandboxControlManifest(control.manifestPath);
+  if (manifest.taskId !== params.workspace.taskId || manifest.branch !== params.branch) {
+    throw new Error('SANDBOX_COMPLETED_REENTRY_EVIDENCE_INVALID');
+  }
+  return manifest;
+}
+
+function existingSandboxForRecovery(params: EnsureSandboxReadyParams): SandboxRow {
+  if (!params.row || params.forceRecreate || (params.reentry === 'completed' && params.allowRecreate)) {
+    throw new Error('Explicit container recreation requested.');
+  }
+  return params.row;
+}
+
+function publishVerifiedCompletedReentry(
+  manifest: SandboxControlManifest,
+  evidence: Awaited<ReturnType<typeof prepareCompletedReentry>>,
+  current: Awaited<ReturnType<typeof prepareCompletedReentry>>
+): void {
+  if (JSON.stringify(current) !== JSON.stringify(evidence)) {
+    throw new Error('SANDBOX_COMPLETED_REENTRY_EVIDENCE_INVALID');
+  }
+  publishCompletedReentry(manifest, evidence);
+}
+
+function throwCompletedReentryFailure(params: EnsureSandboxReadyParams, container: string, failure: Error): never {
+  if (params.workspace?.mode !== 'task-bound') {
+    throw new Error('SANDBOX_COMPLETED_REENTRY_INVALID: completed re-entry requires a task-bound workspace');
+  }
+  const taskId = params.workspace.taskId;
+  const commandChain = [
+    `docker exec -it ${container} bash /usr/local/bin/sandbox-tmux-entry`,
+    `ai sandbox rm ${taskId}`,
+    `ai sandbox create ${params.branch}`
+  ];
+  const code = params.allowRecreate || params.forceRecreate
+    ? 'SANDBOX_COMPLETED_RECREATE_UNSUPPORTED'
+    : 'SANDBOX_COMPLETED_REENTRY_FAILED';
+  const lead = code === 'SANDBOX_COMPLETED_RECREATE_UNSUPPORTED'
+    ? 'Completed sandbox replacement is unsupported; the existing container was not replaced.'
+    : 'Completed sandbox recovery failed; the existing container was not replaced.';
+  throw new Error([
+    `${code}: ${lead}`,
+    `Task: ${taskId}; container: ${container}; branch: ${params.branch}.`,
+    'To preserve the current container state, enter it manually with:',
+    `  ${commandChain[0]}`,
+    'If you intentionally want a replacement, the following is the full interactive sandbox cleanup, not a container-only delete.',
+    'It may remove the worktree, local branch, tool/shell state, and branch share:',
+    `  ${commandChain[1]}`,
+    `  ${commandChain[2]}`,
+    `Details: ${failure.message}`
+  ].join('\n'));
+}
+
+function prepareSandboxReplacement(params: EnsureSandboxReadyParams, container: string, failure: Error, warnings: string[], deps: RecoveryCommandDeps | undefined): {
+  before: WorktreeSnapshot; worktreeProbe: typeof runProbe
+} {
+  if (params.reentry === 'completed') {
+    throwCompletedReentryFailure(params, container, failure);
+  }
+  const dataBoundary =
+    'The existing container writable layer, ordinary /tmp data, processes, tmux sessions, and RAM state may be lost by replacement; worktree and host-managed sandbox data are preserved.';
+  const recoveryTarget = params.workspace?.mode === 'task-bound'
+    ? params.workspace.taskId
+    : params.branch;
+  if (!params.allowRecreate || !params.recreate) {
+    throw new Error([
+      `Sandbox recovery failed. Run 'ai sandbox start --recreate ${recoveryTarget}' on the host to authorize container-only replacement.`,
+      dataBoundary,
+      `Details: ${failure.message}`
+    ].join('\n'));
+  }
+
+  const { before, worktreeProbe } = snapshotRecoveryWorktree(params, deps);
+
+  const warning = params.forceRecreate
+    ? `Explicit sandbox recreation requested. Replacing only the container. ${dataBoundary}`
+    : `Sandbox recovery failed in place. Replacing only the container. ${dataBoundary}`;
+  warnings.push(warning);
+  (params.writeWarning ?? ((message) => process.stderr.write(`${message}\n`)))(warning);
+  return { before, worktreeProbe };
+}
+
 export async function ensureSandboxReady(params: EnsureSandboxReadyParams): Promise<SandboxReadyResult> {
   const deps = params.deps;
   const startFn = deps?.start ?? startSandboxContainer;
@@ -1312,269 +1586,51 @@ export async function ensureSandboxReady(params: EnsureSandboxReadyParams): Prom
         workspace: params.workspace ?? { mode: 'branch-only' }
       });
     }
-    if (!params.row || params.forceRecreate || (params.reentry === 'completed' && params.allowRecreate)) {
-      throw new Error('Explicit container recreation requested.');
-    }
-    if (!params.row.running) {
+    const row = existingSandboxForRecovery(params);
+    if (!row.running) {
       let completedReentry: { manifest: SandboxControlManifest; evidence: Awaited<ReturnType<typeof prepareCompletedReentry>> } | null = null;
-      if (params.reentry === 'completed' && params.workspace?.mode === 'task-bound') {
-        const control = sandboxControlPaths({
-          base: params.config.controlBase, project: params.config.project,
-          container: container, identity: params.workspace
-        });
-        const manifest = readSandboxControlManifest(control.manifestPath);
-        if (manifest.taskId !== params.workspace.taskId || manifest.branch !== params.branch) {
-          throw new Error('SANDBOX_COMPLETED_REENTRY_EVIDENCE_INVALID');
-        }
+      const manifest = readCompletedReentryManifest(params, container);
+      if (manifest) {
         completedReentry = { manifest, evidence: await prepareCompletedReentry(manifest) };
         startCompletedSandboxContainer({
           config: params.config,
           engine: params.engine,
           container: container,
-          taskId: params.workspace.taskId,
+          taskId: (params.workspace as Extract<SandboxWorkspaceReference, { mode: 'task-bound' }>).taskId,
           start: startFn
         });
       } else {
         startFn(params.engine, container);
       }
-      const initial = assess({
-        config: params.config,
-        engine: params.engine,
-        branch: params.branch,
-        workspace: params.workspace,
-        container: container,
-        deps
-      });
-      if (initial.findings.some((finding) => finding.repairKind === 'hard-failure')) {
-        throw new Error(describeFindings(
-          initial.findings.filter((finding) => finding.repairKind === 'hard-failure')
-        ));
-      }
-      const tools = resolveTools(params.config);
-      prepareTmpfsMounts({
-        engine: params.engine,
-        container: container,
-        mountPaths: tools.filter((tool) => tool.tmpfs).map((tool) => tool.containerMount),
-        deps
-      });
-      hydrateTmpfsSeedEntries({
-        engine: params.engine,
-        container: container,
-        entries: mountedSeeds(initial.snapshot),
-        replace: true,
-        deps
-      });
-      let final = assess({
-        config: params.config,
-        engine: params.engine,
-        branch: params.branch,
-        workspace: params.workspace,
-        container: container,
-        deps
-      });
-      if (!final.findings.some((finding) => finding.repairKind === 'hard-failure')) {
-        repairFindings({
-          engine: params.engine,
-          container: container,
-          findings: final.findings,
-          deps
-        });
-        final = assess({
-          config: params.config,
-          engine: params.engine,
-          branch: params.branch,
-          workspace: params.workspace,
-          container: container,
-          deps
-        });
-      }
-      if (final.findings.length > 0) {
-        throw new Error(describeFindings(final.findings));
-      }
+      repairStoppedSandbox(params, container, deps);
       if (completedReentry) {
         const { manifest, evidence } = completedReentry;
         const current = await prepareCompletedReentry(manifest);
-        if (JSON.stringify(current) !== JSON.stringify(evidence)) {
-          throw new Error('SANDBOX_COMPLETED_REENTRY_EVIDENCE_INVALID');
-        }
-        publishCompletedReentry(manifest, evidence);
+        publishVerifiedCompletedReentry(manifest, evidence, current);
         await waitForCompletedReentry(manifest, evidence);
       }
       return { container: container, path: 'recovered', warnings };
     }
 
-    const initial = assess({
-      config: params.config,
-      engine: params.engine,
-      branch: params.branch,
-      workspace: params.workspace,
-      container: container,
-      deps
-    });
-    if (initial.findings.length === 0) {
-      return { container: container, path: 'healthy', warnings };
-    }
-    if (initial.findings.some((finding) => finding.repairKind === 'hard-failure')) {
-      throw new Error(describeFindings(initial.findings));
-    }
-    let current = initial;
-    const permissionFindings = current.findings.filter(
-      (finding) => finding.repairKind === 'permissions'
-    );
-    if (permissionFindings.length > 0) {
-      repairFindings({
-        engine: params.engine,
-        container: container,
-        findings: permissionFindings,
-        deps
-      });
-      current = assess({
-        config: params.config,
-        engine: params.engine,
-        branch: params.branch,
-        workspace: params.workspace,
-        container: container,
-        deps
-      });
-      if (current.findings.some(
-        (finding) => finding.repairKind === 'hard-failure'
-          || finding.repairKind === 'permissions'
-      )) {
-        throw new Error(describeFindings(current.findings));
-      }
-    }
-    repairFindings({
-      engine: params.engine,
-      container: container,
-      findings: current.findings,
-      deps
-    });
-    const final = assess({
-      config: params.config,
-      engine: params.engine,
-      branch: params.branch,
-      workspace: params.workspace,
-      container: container,
-      deps
-    });
-    if (final.findings.length > 0) {
-      throw new Error(describeFindings(final.findings));
-    }
-    return { container: container, path: 'recovered', warnings };
+    const path = repairRunningSandbox(params, container, deps);
+    return { container: container, path, warnings };
   } catch (error) {
     failure = error instanceof Error ? error : new Error(String(error));
   }
 
-  if (params.reentry === 'completed') {
-    if (params.workspace?.mode !== 'task-bound') {
-      throw new Error('SANDBOX_COMPLETED_REENTRY_INVALID: completed re-entry requires a task-bound workspace');
-    }
-    const taskId = params.workspace.taskId;
-    const commandChain = [
-      `docker exec -it ${container} bash /usr/local/bin/sandbox-tmux-entry`,
-      `ai sandbox rm ${taskId}`,
-      `ai sandbox create ${params.branch}`
-    ];
-    const code = params.allowRecreate || params.forceRecreate
-      ? 'SANDBOX_COMPLETED_RECREATE_UNSUPPORTED'
-      : 'SANDBOX_COMPLETED_REENTRY_FAILED';
-    const lead = code === 'SANDBOX_COMPLETED_RECREATE_UNSUPPORTED'
-      ? 'Completed sandbox replacement is unsupported; the existing container was not replaced.'
-      : 'Completed sandbox recovery failed; the existing container was not replaced.';
-    throw new Error([
-      `${code}: ${lead}`,
-      `Task: ${taskId}; container: ${container}; branch: ${params.branch}.`,
-      'To preserve the current container state, enter it manually with:',
-      `  ${commandChain[0]}`,
-      'If you intentionally want a replacement, the following is the full interactive sandbox cleanup, not a container-only delete.',
-      'It may remove the worktree, local branch, tool/shell state, and branch share:',
-      `  ${commandChain[1]}`,
-      `  ${commandChain[2]}`,
-      `Details: ${failure.message}`
-    ].join('\n'));
-  }
-
-  const dataBoundary =
-    'The existing container writable layer, ordinary /tmp data, processes, tmux sessions, and RAM state may be lost by replacement; worktree and host-managed sandbox data are preserved.';
-  const recoveryTarget = params.workspace?.mode === 'task-bound'
-    ? params.workspace.taskId
-    : params.branch;
-  if (!params.allowRecreate || !params.recreate) {
-    throw new Error([
-      `Sandbox recovery failed. Run 'ai sandbox start --recreate ${recoveryTarget}' on the host to authorize container-only replacement.`,
-      dataBoundary,
-      `Details: ${failure.message}`
-    ].join('\n'));
-  }
-
-  const existingWorktrees = worktreeDirCandidates(params.config, params.branch).filter((candidate) => fs.existsSync(candidate));
-  if (existingWorktrees.length !== 1) {
-    const remediation = existingWorktrees.length === 0
-      ? `Restore the worktree for '${params.branch}' before recovering the container.`
-      : `Found ${existingWorktrees.map((candidate) => JSON.stringify(candidate)).join(', ')}; `
-        + 'keep the worktree in use, remove the stale directory, then retry.';
-    throw new Error(
-      `SANDBOX_RECOVERY_WORKTREE_SNAPSHOT_INVALID: expected exactly one existing worktree for '${params.branch}', found ${existingWorktrees.length}. ${remediation}`
-    );
-  }
-  const worktreeProbe = worktreeProbeForEngine(params.engine, deps?.probe);
-  const beforeInspection = inspectWorktree(existingWorktrees[0]!, { probe: worktreeProbe });
-  if (beforeInspection.status === 'failed') {
-    throw new Error(`SANDBOX_RECOVERY_WORKTREE_SNAPSHOT_INVALID: ${beforeInspection.message}`);
-  }
-  const before: WorktreeSnapshot = beforeInspection.snapshot;
-  if (before.branch !== params.branch) {
-    throw new Error(
-      `SANDBOX_RECOVERY_WORKTREE_SNAPSHOT_INVALID: expected branch '${params.branch}', found '${before.branch}'. `
-      + `Run 'git -C ${JSON.stringify(before.worktree)} checkout ${params.branch}' to restore the expected branch, then retry.`
-    );
-  }
-
-  const warning = params.forceRecreate
-    ? `Explicit sandbox recreation requested. Replacing only the container. ${dataBoundary}`
-    : `Sandbox recovery failed in place. Replacing only the container. ${dataBoundary}`;
-  warnings.push(warning);
-  (params.writeWarning ?? ((message) => process.stderr.write(`${message}\n`)))(warning);
+  const { before, worktreeProbe } = prepareSandboxReplacement(params, container, failure, warnings, deps);
   let replacementResult: SandboxReadyResult | null = null;
   let replacementFailure: unknown = null;
   try {
-    await params.recreate(params.branch);
+    await params.recreate!(params.branch);
 
-    const rows = (deps?.fetchRows ?? fetchSandboxRows)(
-      params.engine,
-      sandboxLabel(params.config),
-      sandboxBranchLabel(params.config)
-    );
-    const replacement = selectSandboxContainer(
-      [...rows.running, ...rows.nonRunning],
-      containerNameCandidates(params.config, params.branch)
-    );
-    if (!replacement?.running) {
-      throw new Error('Replacement sandbox container was not found in a running state.');
-    }
-    const final = assess({
-      config: params.config,
-      engine: params.engine,
-      branch: params.branch,
-      workspace: params.workspace,
-      container: replacement.name,
-      deps
-    });
-    if (final.findings.length > 0) {
-      throw new Error(`Replacement sandbox readiness check failed: ${describeFindings(final.findings)}`);
-    }
-    replacementResult = { container: replacement.name, path: 'recreated', warnings };
+    const replacement = inspectReplacementSandbox(params, deps);
+    replacementResult = { container: replacement, path: 'recreated', warnings };
   } catch (error) {
     replacementFailure = error;
   }
 
-  const afterInspection = inspectWorktree(before.worktree, { probe: worktreeProbe });
-  if (afterInspection.status === 'failed' || afterInspection.snapshot.identity !== before.identity) {
-    const detail = afterInspection.status === 'failed'
-      ? afterInspection.message
-      : `snapshot changed from ${before.identity} to ${afterInspection.snapshot.identity}`;
-    throw new Error(`SANDBOX_RECOVERY_WORKTREE_CHANGED: ${detail}`, replacementFailure === null ? undefined : { cause: replacementFailure });
-  }
+  verifyRecoveryWorktree(before, worktreeProbe, replacementFailure);
   if (replacementFailure !== null) throw replacementFailure;
   return replacementResult!;
 }
