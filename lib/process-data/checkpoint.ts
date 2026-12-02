@@ -138,22 +138,7 @@ function quarantine(lockPath: string): string {
   return target;
 }
 
-function acquireGitHubCheckpoint(root: string, repository: string): ProcessResult<CheckpointLease> {
-  const paths = checkpointPaths(root, repository);
-  ensurePrivateDirectory(paths.directory);
-  const recovery: RecoveryReport = { recovered: false, quarantined: [] };
-  const owner: CheckpointOwner = {
-    schema: 'checkpoint-owner/v1',
-    ownerId: crypto.randomUUID(),
-    pid: process.pid,
-    host: os.hostname(),
-    processStartToken: processStartToken(process.pid) ?? '',
-    createdAt: new Date().toISOString()
-  };
-  if (!owner.processStartToken) {
-    return { ok: false, error: { code: 'CHECKPOINT_TOPOLOGY_UNSUPPORTED', message: 'Process liveness cannot be verified on this host' } };
-  }
-  let recoveredOwnerId: string | null = null;
+function inspectCheckpointOwner(paths: CheckpointPaths, owner: CheckpointOwner, recovery: RecoveryReport): ProcessResult<string | null> {
   if (fs.existsSync(paths.lock)) {
     let previous: CheckpointOwner;
     try {
@@ -172,13 +157,17 @@ function acquireGitHubCheckpoint(root: string, repository: string): ProcessResul
       return { ok: false, error: { code: 'CHECKPOINT_RECOVERY_REQUIRED', message: 'Checkpoint owner liveness cannot be proven on this host' } };
     }
     try {
-      recoveredOwnerId = previous.ownerId;
       recovery.quarantined.push(quarantine(paths.lock));
       recovery.recovered = true;
+      return { ok: true, value: previous.ownerId };
     } catch {
       return { ok: false, error: { code: 'CHECKPOINT_RECOVERY_REQUIRED', message: 'Unable to quarantine an orphaned checkpoint lock' } };
     }
   }
+  return { ok: true, value: null };
+}
+
+function writeCheckpointLock(paths: CheckpointPaths, owner: CheckpointOwner): ProcessResult<void> {
   try {
     const fd = fs.openSync(paths.lock, 'wx', 0o600);
     try { fs.writeFileSync(fd, `${JSON.stringify(owner)}\n`); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
@@ -189,6 +178,68 @@ function acquireGitHubCheckpoint(root: string, repository: string): ProcessResul
     }
     return { ok: false, error: { code: 'CHECKPOINT_LOCK_FAILED', message: String(error) } };
   }
+
+  return { ok: true, value: undefined };
+}
+
+function recoverCheckpointCandidate(
+  root: string, repository: string, paths: CheckpointPaths, candidate: string,
+  candidateValue: CheckpointCandidate, checkpointBefore: GitHubCheckpoint | null,
+  recoveredOwnerId: string | null, recovery: RecoveryReport, releaseOwnedLock: () => void
+): ProcessResult<GitHubCheckpoint | null> {
+  const value: GitHubCheckpoint = candidateValue;
+  const expected = checkpointState(checkpointBefore);
+  const candidateExpected = candidateValue.expectedOld;
+  if (!recoveredOwnerId || candidateValue.ownerId !== recoveredOwnerId) {
+    recovery.quarantined.push(quarantine(candidate));
+    releaseOwnedLock();
+    return { ok: false, error: { code: 'CHECKPOINT_RECOVERY_REQUIRED', message: 'Checkpoint candidate owner proof does not match the recovered lock owner' } };
+  }
+  if (!validCheckpoint(value, repository)
+    || candidateExpected?.snapshotId !== expected.snapshotId
+    || candidateExpected?.manifestSha256 !== expected.manifestSha256) {
+    releaseOwnedLock();
+    return { ok: false, error: { code: 'CHECKPOINT_RECOVERY_REQUIRED', message: 'Checkpoint candidate does not match the current head' } };
+  }
+  if (!checkpointMatchesSnapshot(root, value)) {
+    recovery.quarantined.push(quarantine(candidate));
+    releaseOwnedLock();
+    return { ok: false, error: { code: 'CHECKPOINT_RECOVERY_REQUIRED', message: 'Checkpoint candidate snapshot failed full verification' } };
+  }
+  if (process.platform === 'win32' && checkpointBefore) {
+    releaseOwnedLock();
+    return { ok: false, error: { code: 'CHECKPOINT_TOPOLOGY_UNSUPPORTED', message: 'Checkpoint replacement durability cannot be proven on this host' } };
+  }
+  fs.renameSync(candidate, paths.checkpoint);
+  recovery.recovered = true;
+  fsyncDirectory(paths.directory);
+  const recovered = readGitHubCheckpoint(root, repository);
+  if (!recovered.ok) {
+    releaseOwnedLock();
+    return recovered;
+  }
+  return { ok: true, value: recovered.value };
+}
+
+function acquireGitHubCheckpoint(root: string, repository: string): ProcessResult<CheckpointLease> {
+  const paths = checkpointPaths(root, repository);
+  ensurePrivateDirectory(paths.directory);
+  const recovery: RecoveryReport = { recovered: false, quarantined: [] };
+  const owner: CheckpointOwner = {
+    schema: 'checkpoint-owner/v1',
+    ownerId: crypto.randomUUID(),
+    pid: process.pid,
+    host: os.hostname(),
+    processStartToken: processStartToken(process.pid) ?? '',
+    createdAt: new Date().toISOString()
+  };
+  if (!owner.processStartToken) {
+    return { ok: false, error: { code: 'CHECKPOINT_TOPOLOGY_UNSUPPORTED', message: 'Process liveness cannot be verified on this host' } };
+  }
+  const previous = inspectCheckpointOwner(paths, owner, recovery);
+  if (!previous.ok) return previous;
+  const locked = writeCheckpointLock(paths, owner);
+  if (!locked.ok) return locked;
 
   const releaseOwnedLock = () => {
     try {
@@ -218,38 +269,9 @@ function acquireGitHubCheckpoint(root: string, repository: string): ProcessResul
       const isCandidate = parsed && typeof parsed === 'object' && 'candidateSchema' in parsed
         && parsed.candidateSchema === 'github-checkpoint-candidate/v1';
       if (isCandidate) {
-        const candidateValue = parsed as CheckpointCandidate;
-        const value: GitHubCheckpoint = candidateValue;
-        const expected = checkpointState(checkpointBefore);
-        const candidateExpected = candidateValue.expectedOld;
-        if (!recoveredOwnerId || candidateValue.ownerId !== recoveredOwnerId) {
-          recovery.quarantined.push(quarantine(candidate));
-          releaseOwnedLock();
-          return { ok: false, error: { code: 'CHECKPOINT_RECOVERY_REQUIRED', message: 'Checkpoint candidate owner proof does not match the recovered lock owner' } };
-        }
-        if (!validCheckpoint(value, repository)
-          || candidateExpected?.snapshotId !== expected.snapshotId
-          || candidateExpected?.manifestSha256 !== expected.manifestSha256) {
-          releaseOwnedLock();
-          return { ok: false, error: { code: 'CHECKPOINT_RECOVERY_REQUIRED', message: 'Checkpoint candidate does not match the current head' } };
-        }
-        if (!checkpointMatchesSnapshot(root, value)) {
-          recovery.quarantined.push(quarantine(candidate));
-          releaseOwnedLock();
-          return { ok: false, error: { code: 'CHECKPOINT_RECOVERY_REQUIRED', message: 'Checkpoint candidate snapshot failed full verification' } };
-        }
-        if (process.platform === 'win32' && checkpointBefore) {
-          releaseOwnedLock();
-          return { ok: false, error: { code: 'CHECKPOINT_TOPOLOGY_UNSUPPORTED', message: 'Checkpoint replacement durability cannot be proven on this host' } };
-        }
-        fs.renameSync(candidate, paths.checkpoint);
-        recovery.recovered = true;
-        fsyncDirectory(paths.directory);
-        const recovered = readGitHubCheckpoint(root, repository);
-        if (!recovered.ok) {
-          releaseOwnedLock();
-          return recovered;
-        }
+        const recovered = recoverCheckpointCandidate(root, repository, paths, candidate, parsed as CheckpointCandidate,
+          checkpointBefore, previous.value, recovery, releaseOwnedLock);
+        if (!recovered.ok) return recovered;
         checkpointBefore = recovered.value;
       } else {
         recovery.quarantined.push(quarantine(candidate));
