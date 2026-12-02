@@ -908,6 +908,26 @@ function readReplacementRecord(filePath: string): { raw: string; record: Replace
   }
 }
 
+function reclaimExistingReplacement(
+  filePath: string,
+  options: Readonly<{ probeOwner?: (identity: ProcessIdentity) => ProcessIdentityState }>
+): void {
+  const existing = readReplacementRecord(filePath);
+  if (existing) {
+    const ownerState = (options.probeOwner ?? getProcessIdentityState)(existing.record);
+    if (ownerState === 'alive') {
+      throw new Error('SANDBOX_CONTROL_REPLACEMENT_BUSY');
+    }
+    if (ownerState === 'unknown') {
+      throw new Error('SANDBOX_CONTROL_REPLACEMENT_OWNER_UNAVAILABLE');
+    }
+    if (fs.readFileSync(filePath, 'utf8') !== existing.raw) {
+      throw new Error('SANDBOX_CONTROL_OWNER_TRANSITION');
+    }
+    fs.unlinkSync(filePath);
+  }
+}
+
 export function acquireSandboxControlReplacement(
   root: string,
   options: Readonly<{
@@ -928,20 +948,7 @@ export function acquireSandboxControlReplacement(
   const transitionId = randomUUID();
   const record = `${JSON.stringify({ version: 1, transitionId, ...owner })}\n`;
   const filePath = replacementPath(resolvedRoot);
-  const existing = readReplacementRecord(filePath);
-  if (existing) {
-    const ownerState = (options.probeOwner ?? getProcessIdentityState)(existing.record);
-    if (ownerState === 'alive') {
-      throw new Error('SANDBOX_CONTROL_REPLACEMENT_BUSY');
-    }
-    if (ownerState === 'unknown') {
-      throw new Error('SANDBOX_CONTROL_REPLACEMENT_OWNER_UNAVAILABLE');
-    }
-    if (fs.readFileSync(filePath, 'utf8') !== existing.raw) {
-      throw new Error('SANDBOX_CONTROL_OWNER_TRANSITION');
-    }
-    fs.unlinkSync(filePath);
-  }
+  reclaimExistingReplacement(filePath, options);
   try {
     fs.writeFileSync(filePath, record, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
   } catch (error) {
