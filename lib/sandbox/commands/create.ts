@@ -1774,13 +1774,11 @@ export async function create(
               };
               removeFailedContainer();
 
-              if (replacementCutover) {
-                try {
-                  await recoverSandboxControlReplacement(control.root, replacementLease);
-                  replacementCutover = null;
-                } catch {
-                  // Preserve the cutover state for the next explicit recreate to recover.
-                }
+              try {
+                replacementCutover && await recoverSandboxControlReplacement(control.root, replacementLease);
+                replacementCutover = null;
+              } catch {
+                // Preserve the cutover state for the next explicit recreate to recover.
               }
               removeDirRecursive(workspaceView.root);
 
