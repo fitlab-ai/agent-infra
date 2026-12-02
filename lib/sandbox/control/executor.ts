@@ -340,10 +340,11 @@ export async function executeRequest(
   }
 }
 
-export async function runSandboxControlExecutor(requestPath: string, nonce: string): Promise<void> {
-  const gate = await waitForGate(nonce);
-  const gateOwner = gate.owner;
-  process.disconnect?.();
+function readValidatedExecutorRequest(requestPath: string, gateRequestId: string): Readonly<{
+  manifest: SandboxControlManifest;
+  manifestPath: string;
+  request: SandboxControlRequest;
+}> {
   const requestedManifestPath = process.env.AGENT_INFRA_EXECUTOR_MANIFEST;
   if (!requestedManifestPath) throw new Error('SANDBOX_CONTROL_EXECUTOR_MANIFEST_MISSING');
   const manifest = readSandboxControlManifest(requestedManifestPath);
@@ -371,7 +372,7 @@ export async function runSandboxControlExecutor(requestPath: string, nonce: stri
   }
   const raw = JSON.parse(fs.readFileSync(requestPath, 'utf8')) as unknown;
   const request = validateSandboxControlRequest(raw, manifest);
-  if (gate.requestId !== request.id) throw new Error('SANDBOX_CONTROL_EXECUTOR_GATE_REQUEST_MISMATCH');
+  if (gateRequestId !== request.id) throw new Error('SANDBOX_CONTROL_EXECUTOR_GATE_REQUEST_MISMATCH');
   appendExecutorAudit(manifest, 'executor-request-validated', requestAuditFields(manifest, request));
   const requestDirectory = path.resolve(path.dirname(requestPath));
   const processingDirectory = path.resolve(path.join(manifest.processingDir, request.id));
@@ -386,6 +387,14 @@ export async function runSandboxControlExecutor(requestPath: string, nonce: stri
     });
     throw new Error('SANDBOX_CONTROL_EXECUTOR_REQUEST_INVALID');
   }
+  return { manifest, manifestPath, request };
+}
+
+export async function runSandboxControlExecutor(requestPath: string, nonce: string): Promise<void> {
+  const gate = await waitForGate(nonce);
+  const gateOwner = gate.owner;
+  process.disconnect?.();
+  const { manifest, manifestPath, request } = readValidatedExecutorRequest(requestPath, gate.requestId);
   let result: SandboxControlExecutionResult;
   try {
     assertSandboxControlExecutorAuthority(manifest, gateOwner);
