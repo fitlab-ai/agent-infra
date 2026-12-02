@@ -679,22 +679,15 @@ function publishWithoutTerminalResult(
   manifest: SandboxControlManifest, id: string, evidence: ReturnType<typeof readProcessingEvidence>,
   brokerOwns: () => boolean
 ) {
-  if (!brokerOwns()) return 'ownership-lost';
+  if (!brokerOwns()) return { kind: 'ownership-lost' } as const;
   const { request, resultEvidence, payload, payloadInvalid } = evidence;
-  if (!resultEvidence || !request || payloadInvalid) return 'retain';
+  if (!resultEvidence || !request || payloadInvalid) return { kind: 'retain' } as const;
   if (request.family === 'task-create' && resultEvidence.exitCode === 0 && payload === null) {
     writeSandboxControlResponse(manifest, genericRecoveryResponse(request, resultEvidence.exitCode, null));
-    return 'published';
+    return { kind: 'cleanup' } as const;
   }
   writeSandboxControlResponse(manifest, unknown(id));
-  return 'retain';
-}
-
-function prepareRecoveryResponse(evidence: ReturnType<typeof readProcessingEvidence>, brokerOwns: () => boolean) {
-  if (!brokerOwns()) return { kind: 'ownership-lost' } as const;
-  const { resultEvidence, request, payloadInvalid } = evidence;
-  if (!resultEvidence || !request || payloadInvalid) return { kind: 'retain' } as const;
-  return { kind: 'ready', request, resultEvidence } as const;
+  return { kind: 'retain' } as const;
 }
 
 function publishRecoveredResponse(
@@ -712,13 +705,13 @@ function publishUnclaimedRecovery(
   manifest: SandboxControlManifest, id: string, transitionProtocolActive: boolean,
   startedCommitted: boolean, brokerOwns: () => boolean
 ) {
-  if (!brokerOwns()) return 'ownership-lost';
+  if (!brokerOwns()) return { kind: 'ownership-lost' } as const;
   if (transitionProtocolActive && startedCommitted) {
     writeSandboxControlResponse(manifest, unknown(id));
-    return 'retain';
+    return { kind: 'retain' } as const;
   }
   writeSandboxControlResponse(manifest, notExecuted(id));
-  return 'published';
+  return { kind: 'cleanup' } as const;
 }
 
 function prepareProcessingEntry(
@@ -726,10 +719,7 @@ function prepareProcessingEntry(
   processingDirectory: string, transitionProtocolActive: boolean, startedCommitted: boolean, brokerOwns: () => boolean
 ) {
   if (!fs.existsSync(descriptor)) {
-    const result = publishUnclaimedRecovery(manifest, id, transitionProtocolActive, startedCommitted, brokerOwns);
-    if (result === 'ownership-lost') return { kind: 'ownership-lost' } as const;
-    if (result === 'retain') return { kind: 'retain' } as const;
-    return { kind: 'cleanup', payloadReferenced: false } as const;
+    return publishUnclaimedRecovery(manifest, id, transitionProtocolActive, startedCommitted, brokerOwns);
   }
   const prepared = prepareProcessingRecovery(manifest, id, descriptor, existingResponse, processingDirectory,
     transitionProtocolActive, startedCommitted, brokerOwns);
@@ -742,14 +732,11 @@ function prepareProcessingEntry(
     return { kind: 'reconcile', request, resultEvidence, response: existing, payload, payloadInvalid } as const;
   }
   if (!terminalResult) {
-    const result = publishWithoutTerminalResult(manifest, id, evidence, brokerOwns);
-    if (result === 'ownership-lost') return { kind: 'ownership-lost' } as const;
-    if (result === 'retain') return { kind: 'retain' } as const;
-    return { kind: 'cleanup', payloadReferenced: false } as const;
+    return publishWithoutTerminalResult(manifest, id, evidence, brokerOwns);
   }
-  const recovery = prepareRecoveryResponse(evidence, brokerOwns);
-  if (recovery.kind !== 'ready') return recovery;
-  return { kind: 'recover', request: recovery.request, resultEvidence: recovery.resultEvidence, terminalResult, payload } as const;
+  if (!brokerOwns()) return { kind: 'ownership-lost' } as const;
+  if (!resultEvidence || !request || payloadInvalid) return { kind: 'retain' } as const;
+  return { kind: 'recover', request, resultEvidence, terminalResult, payload } as const;
 }
 
 async function recoverProcessing(manifest: SandboxControlManifest, brokerOwns: () => boolean): Promise<boolean> {
@@ -769,7 +756,7 @@ async function recoverProcessing(manifest: SandboxControlManifest, brokerOwns: (
       case 'ownership-lost': return false;
       case 'retain': continue;
       case 'cleanup':
-        payloadReferenced = prepared.payloadReferenced;
+        payloadReferenced = false;
         break;
       case 'reconcile': {
         const reconciliation = await terminalMatchesEvidence(
