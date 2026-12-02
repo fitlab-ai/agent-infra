@@ -1414,34 +1414,6 @@ function repairRunningSandbox(params: EnsureSandboxReadyParams, container: strin
   return 'recovered';
 }
 
-function snapshotRecoveryWorktree(params: EnsureSandboxReadyParams, deps: RecoveryCommandDeps | undefined): { before: WorktreeSnapshot; worktreeProbe: typeof runProbe } {
-  const existingWorktrees = worktreeDirCandidates(params.config, params.branch).filter((candidate) => fs.existsSync(candidate));
-  const [worktree] = existingWorktrees;
-  if (existingWorktrees.length !== 1 || worktree === undefined) {
-    const remediation = existingWorktrees.length === 0
-      ? `Restore the worktree for '${params.branch}' before recovering the container.`
-      : `Found ${existingWorktrees.map((candidate) => JSON.stringify(candidate)).join(', ')}; `
-        + 'keep the worktree in use, remove the stale directory, then retry.';
-    throw new Error(
-      `SANDBOX_RECOVERY_WORKTREE_SNAPSHOT_INVALID: expected exactly one existing worktree for '${params.branch}', found ${existingWorktrees.length}. ${remediation}`
-    );
-  }
-  const worktreeProbe = worktreeProbeForEngine(params.engine, deps?.probe);
-  const beforeInspection = inspectWorktree(worktree, { probe: worktreeProbe });
-  if (beforeInspection.status === 'failed') {
-    throw new Error(`SANDBOX_RECOVERY_WORKTREE_SNAPSHOT_INVALID: ${beforeInspection.message}`);
-  }
-  const before: WorktreeSnapshot = beforeInspection.snapshot;
-  if (before.branch !== params.branch) {
-    throw new Error(
-      `SANDBOX_RECOVERY_WORKTREE_SNAPSHOT_INVALID: expected branch '${params.branch}', found '${before.branch}'. `
-      + `Run 'git -C ${JSON.stringify(before.worktree)} checkout ${params.branch}' to restore the expected branch, then retry.`
-    );
-  }
-
-  return { before, worktreeProbe };
-}
-
 function inspectReplacementSandbox(params: EnsureSandboxReadyParams, deps: RecoveryCommandDeps | undefined): string {
   const rows = (deps?.fetchRows ?? fetchSandboxRows)(
     params.engine,
@@ -1479,10 +1451,16 @@ function verifyRecoveryWorktree(before: WorktreeSnapshot, worktreeProbe: typeof 
   }
 }
 
+function isCompletedTaskReentry(params: EnsureSandboxReadyParams): params is EnsureSandboxReadyParams & {
+  reentry: 'completed'; workspace: Extract<SandboxWorkspaceReference, { mode: 'task-bound' }>;
+} {
+  return params.reentry === 'completed' && params.workspace?.mode === 'task-bound';
+}
+
 function readCompletedReentryManifest(
-  params: EnsureSandboxReadyParams, container: string
-): SandboxControlManifest | null {
-  if (params.reentry !== 'completed' || params.workspace?.mode !== 'task-bound') return null;
+  params: EnsureSandboxReadyParams & { workspace: Extract<SandboxWorkspaceReference, { mode: 'task-bound' }> },
+  container: string
+): SandboxControlManifest {
   const control = sandboxControlPaths({
     base: params.config.controlBase, project: params.config.project,
     container: container, identity: params.workspace
@@ -1541,30 +1519,56 @@ function throwCompletedReentryFailure(params: EnsureSandboxReadyParams, containe
   ].join('\n'));
 }
 
-function prepareSandboxReplacement(params: EnsureSandboxReadyParams, container: string, failure: Error, warnings: string[], deps: RecoveryCommandDeps | undefined): {
-  before: WorktreeSnapshot; worktreeProbe: typeof runProbe
-} {
+const REPLACEMENT_DATA_BOUNDARY =
+  'The existing container writable layer, ordinary /tmp data, processes, tmux sessions, and RAM state may be lost by replacement; worktree and host-managed sandbox data are preserved.';
+
+function assertSandboxReplacementAllowed(
+  params: EnsureSandboxReadyParams, container: string, failure: Error
+): asserts params is EnsureSandboxReadyParams & { recreate: NonNullable<EnsureSandboxReadyParams['recreate']> } {
   if (params.reentry === 'completed') {
     throwCompletedReentryFailure(params, container, failure);
   }
-  const dataBoundary =
-    'The existing container writable layer, ordinary /tmp data, processes, tmux sessions, and RAM state may be lost by replacement; worktree and host-managed sandbox data are preserved.';
   const recoveryTarget = params.workspace?.mode === 'task-bound'
     ? params.workspace.taskId
     : params.branch;
   if (!params.allowRecreate || !params.recreate) {
     throw new Error([
       `Sandbox recovery failed. Run 'ai sandbox start --recreate ${recoveryTarget}' on the host to authorize container-only replacement.`,
-      dataBoundary,
+      REPLACEMENT_DATA_BOUNDARY,
       `Details: ${failure.message}`
     ].join('\n'));
   }
+}
 
-  const { before, worktreeProbe } = snapshotRecoveryWorktree(params, deps);
+function prepareSandboxReplacement(params: EnsureSandboxReadyParams, warnings: string[], deps: RecoveryCommandDeps | undefined): {
+  before: WorktreeSnapshot; worktreeProbe: typeof runProbe
+} {
+  const existingWorktrees = worktreeDirCandidates(params.config, params.branch).filter((candidate) => fs.existsSync(candidate));
+  if (existingWorktrees.length !== 1) {
+    const remediation = existingWorktrees.length === 0
+      ? `Restore the worktree for '${params.branch}' before recovering the container.`
+      : `Found ${existingWorktrees.map((candidate) => JSON.stringify(candidate)).join(', ')}; `
+        + 'keep the worktree in use, remove the stale directory, then retry.';
+    throw new Error(
+      `SANDBOX_RECOVERY_WORKTREE_SNAPSHOT_INVALID: expected exactly one existing worktree for '${params.branch}', found ${existingWorktrees.length}. ${remediation}`
+    );
+  }
+  const worktreeProbe = worktreeProbeForEngine(params.engine, deps?.probe);
+  const beforeInspection = inspectWorktree(existingWorktrees[0]!, { probe: worktreeProbe });
+  if (beforeInspection.status === 'failed') {
+    throw new Error(`SANDBOX_RECOVERY_WORKTREE_SNAPSHOT_INVALID: ${beforeInspection.message}`);
+  }
+  const before: WorktreeSnapshot = beforeInspection.snapshot;
+  if (before.branch !== params.branch) {
+    throw new Error(
+      `SANDBOX_RECOVERY_WORKTREE_SNAPSHOT_INVALID: expected branch '${params.branch}', found '${before.branch}'. `
+      + `Run 'git -C ${JSON.stringify(before.worktree)} checkout ${params.branch}' to restore the expected branch, then retry.`
+    );
+  }
 
   const warning = params.forceRecreate
-    ? `Explicit sandbox recreation requested. Replacing only the container. ${dataBoundary}`
-    : `Sandbox recovery failed in place. Replacing only the container. ${dataBoundary}`;
+    ? `Explicit sandbox recreation requested. Replacing only the container. ${REPLACEMENT_DATA_BOUNDARY}`
+    : `Sandbox recovery failed in place. Replacing only the container. ${REPLACEMENT_DATA_BOUNDARY}`;
   warnings.push(warning);
   (params.writeWarning ?? ((message) => process.stderr.write(`${message}\n`)))(warning);
   return { before, worktreeProbe };
@@ -1589,14 +1593,14 @@ export async function ensureSandboxReady(params: EnsureSandboxReadyParams): Prom
     const row = existingSandboxForRecovery(params);
     if (!row.running) {
       let completedReentry: { manifest: SandboxControlManifest; evidence: Awaited<ReturnType<typeof prepareCompletedReentry>> } | null = null;
-      const manifest = readCompletedReentryManifest(params, container);
-      if (manifest) {
+      if (isCompletedTaskReentry(params)) {
+        const manifest = readCompletedReentryManifest(params, container);
         completedReentry = { manifest, evidence: await prepareCompletedReentry(manifest) };
         startCompletedSandboxContainer({
           config: params.config,
           engine: params.engine,
           container: container,
-          taskId: (params.workspace as Extract<SandboxWorkspaceReference, { mode: 'task-bound' }>).taskId,
+          taskId: params.workspace.taskId,
           start: startFn
         });
       } else {
@@ -1618,11 +1622,12 @@ export async function ensureSandboxReady(params: EnsureSandboxReadyParams): Prom
     failure = error instanceof Error ? error : new Error(String(error));
   }
 
-  const { before, worktreeProbe } = prepareSandboxReplacement(params, container, failure, warnings, deps);
+  assertSandboxReplacementAllowed(params, container, failure);
+  const { before, worktreeProbe } = prepareSandboxReplacement(params, warnings, deps);
   let replacementResult: SandboxReadyResult | null = null;
   let replacementFailure: unknown = null;
   try {
-    await params.recreate!(params.branch);
+    await params.recreate(params.branch);
 
     const replacement = inspectReplacementSandbox(params, deps);
     replacementResult = { container: replacement, path: 'recreated', warnings };
