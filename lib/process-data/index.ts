@@ -14,7 +14,8 @@ import { canonicalJsonBytes, createObjectStore, findSnapshot, publishSnapshotV2,
 import { createGitHubClient } from '../platform/github-client.ts';
 import { PUBLIC_CLI_ROUTE_SELECTORS } from '../internal/cli-route-inventory.ts';
 
-import type { NormalizedRecord } from './types.ts';
+import type { GitHubBoundaryCapture } from './sources.ts';
+import type { CapturedObject, GitHubCheckpoint, NormalizedRecord } from './types.ts';
 
 const USAGE = `Usage: ai data <command> [options]
 
@@ -89,12 +90,92 @@ function optionString(parsed: ParsedArgs, name: string): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
-function capture(args: string[]): number {
+function saveCapturedObjects(root: string, objects: CapturedObject[]): void {
+  const store = createObjectStore(root);
+  for (const object of objects) {
+    if (object.content !== undefined && object.disposition?.state === 'included') {
+      const stored = store.put(Buffer.from(object.content, 'utf8'));
+      if (stored.sha256 !== object.sha256) throw new Error(`source hash mismatch: ${object.sourceIdentity}`);
+    }
+  }
+}
+
+function reconcileCapture(root: string, checkpoint: GitHubCheckpoint | null, github: GitHubBoundaryCapture, full: boolean) {
+  let parent: NormalizedRecord[] = [];
+  if (checkpoint) {
+    const parentPath = findSnapshot(root, checkpoint.snapshotId);
+    if (!parentPath) throw new Error(`checkpoint head snapshot is missing: ${checkpoint.snapshotId}`);
+    const materialized = materializeSnapshot(root, checkpoint.snapshotId);
+    if (!materialized.manifest || materialized.manifest.manifestSha256 !== checkpoint.manifestSha256 || materialized.manifest.watermark !== checkpoint.watermark) {
+      throw new Error('checkpoint does not match its verified snapshot head');
+    }
+    parent = materialized.records;
+  }
+  const current = normalizeResources(github.objects);
+  const reconciliation = reconcileResourceRecords(current, {
+    parent,
+    full,
+    deferred: github.deferred,
+    unavailable: github.unavailable
+  });
+  const quality = reconcileRecords(reconciliation.records, 'github');
+  return { reconciliation, quality };
+}
+
+function publishVerifiedCapture(
+  root: string, repository: string, observedFrom: string, checkpoint: GitHubCheckpoint | null,
+  github: GitHubBoundaryCapture, full: boolean, reconciliation: ReturnType<typeof reconcileResourceRecords>,
+  quality: ReturnType<typeof reconcileRecords>
+) {
+  const fromInclusive = checkpoint?.watermark ?? null;
+  const hasStrictSinceEndpoint = github.endpoints.some((endpoint) => endpoint.queryMode === 'strict-since');
+  const queryAfter = !full && fromInclusive && hasStrictSinceEndpoint
+    ? new Date(new Date(fromInclusive).getTime() - 1000).toISOString()
+    : null;
+  const responseDates = github.responseDates;
+  const published = publishSnapshotV2(root, {
+    scope: 'github',
+    repository,
+    observedFrom,
+    observedTo: github.watermark,
+    objects: github.objects.map(({ content: _content, ...object }) => object),
+    endpoints: github.endpoints,
+    excerptsEnabled: false,
+    records: reconciliation.records,
+    quality: quality.findings,
+    repairs: quality.repairs,
+    snapshotKind: checkpoint ? 'delta' : 'base',
+    parentSnapshotId: checkpoint?.snapshotId ?? null,
+    checkpointBefore: checkpoint?.snapshotId ?? null,
+    watermark: github.watermark,
+    window: { fromInclusive, queryAfter, toExclusive: github.watermark, precision: 'second' },
+    observation: {
+      cutoffSource: 'github-response-date',
+      preflightDate: github.preflightDate,
+      responseDates
+    },
+    coverage: { mode: 'boundary-reread-with-full-reconcile', absoluteCompleteness: false },
+    reconciliation: full ? 'full' : 'incremental',
+    operations: reconciliation.operations
+  });
+  const verified = verifySnapshot(root, published.snapshotId);
+  if (!verified.ok || !verified.manifest || verified.manifest.schema !== 'raw-manifest/v2') {
+    throw new Error(`published snapshot failed verification: ${verified.errors.join('; ')}`);
+  }
+  return { published, manifest: verified.manifest };
+}
+
+function parseCaptureArgs(args: string[]) {
   const parsed = parseArgs(args, new Set(['--source', '--root']), new Set(['--full-reconcile', '--include-excerpts']));
   if (parsed.positionals.length > 0) throw new Error('capture does not accept positional arguments');
   const scope = optionString(parsed, '--source') ?? 'github';
   if (scope !== 'github') throw new Error('new process-data capture only supports --source github; local data is already normalized and --source all is retired');
   if (parsed.options.has('--include-excerpts')) throw new Error('--include-excerpts is not supported for GitHub-only capture');
+  return { parsed, scope };
+}
+
+function capture(args: string[]): number {
+  const { parsed, scope } = parseCaptureArgs(args);
   const repoRoot = detectRepoRoot();
   const root = dataRoot(repoRoot, optionString(parsed, '--root'));
   const client = createGitHubClient();
@@ -116,72 +197,15 @@ function capture(args: string[]): number {
       reconciliation: full ? 'full' : 'incremental'
     });
     if (!github.ok) { writeJson({ ok: false, error: github.error }); return 2; }
-    const store = createObjectStore(root);
-    for (const object of github.value.objects) {
-      if (object.content !== undefined && object.disposition?.state === 'included') {
-        const stored = store.put(Buffer.from(object.content, 'utf8'));
-        if (stored.sha256 !== object.sha256) throw new Error(`source hash mismatch: ${object.sourceIdentity}`);
-      }
-    }
-    let parent: NormalizedRecord[] = [];
-    if (checkpoint) {
-      const parentPath = findSnapshot(root, checkpoint.snapshotId);
-      if (!parentPath) throw new Error(`checkpoint head snapshot is missing: ${checkpoint.snapshotId}`);
-      const materialized = materializeSnapshot(root, checkpoint.snapshotId);
-      if (!materialized.manifest || materialized.manifest.manifestSha256 !== checkpoint.manifestSha256 || materialized.manifest.watermark !== checkpoint.watermark) {
-        throw new Error('checkpoint does not match its verified snapshot head');
-      }
-      parent = materialized.records;
-    }
-    const current = normalizeResources(github.value.objects);
-    const reconciliation = reconcileResourceRecords(current, {
-      parent,
-      full,
-      deferred: github.value.deferred,
-      unavailable: github.value.unavailable
-    });
-    const quality = reconcileRecords(reconciliation.records, 'github');
-    const fromInclusive = checkpoint?.watermark ?? null;
-    const hasStrictSinceEndpoint = github.value.endpoints.some((endpoint) => endpoint.queryMode === 'strict-since');
-    const queryAfter = !full && fromInclusive && hasStrictSinceEndpoint
-      ? new Date(new Date(fromInclusive).getTime() - 1000).toISOString()
-      : null;
-    const responseDates = github.value.responseDates;
-    const published = publishSnapshotV2(root, {
-      scope: 'github',
-      repository,
-      observedFrom,
-      observedTo: github.value.watermark,
-      objects: github.value.objects.map(({ content: _content, ...object }) => object),
-      endpoints: github.value.endpoints,
-      excerptsEnabled: false,
-      records: reconciliation.records,
-      quality: quality.findings,
-      repairs: quality.repairs,
-      snapshotKind: checkpoint ? 'delta' : 'base',
-      parentSnapshotId: checkpoint?.snapshotId ?? null,
-      checkpointBefore: checkpoint?.snapshotId ?? null,
-      watermark: github.value.watermark,
-      window: { fromInclusive, queryAfter, toExclusive: github.value.watermark, precision: 'second' },
-      observation: {
-        cutoffSource: 'github-response-date',
-        preflightDate: github.value.preflightDate,
-        responseDates
-      },
-      coverage: { mode: 'boundary-reread-with-full-reconcile', absoluteCompleteness: false },
-      reconciliation: full ? 'full' : 'incremental',
-      operations: reconciliation.operations
-    });
-    const verified = verifySnapshot(root, published.snapshotId);
-    if (!verified.ok || !verified.manifest || verified.manifest.schema !== 'raw-manifest/v2') {
-      throw new Error(`published snapshot failed verification: ${verified.errors.join('; ')}`);
-    }
+    saveCapturedObjects(root, github.value.objects);
+    const { reconciliation, quality } = reconcileCapture(root, checkpoint, github.value, full);
+    const { published, manifest } = publishVerifiedCapture(root, repository, observedFrom, checkpoint, github.value, full, reconciliation, quality);
     const committed = commitGitHubCheckpoint(lease, {
       schema: 'github-checkpoint/v1',
       repository,
       snapshotId: published.snapshotId,
       watermark: github.value.watermark,
-      manifestSha256: verified.manifest.manifestSha256,
+      manifestSha256: manifest.manifestSha256,
       committedAt: new Date().toISOString()
     });
     if (!committed.ok) { writeJson({ ok: false, error: committed.error }); return 2; }
