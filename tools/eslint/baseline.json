@@ -18,24 +18,6 @@
       "count": 1
     },
     {
-      "file": "lib/process-data/sources.ts",
-      "ruleId": "complexity",
-      "stableId": "07926a05acba21a8cf55ff06a681a12c53938f2104e5457275a837b710972149",
-      "displayName": "collectBoundaryCollection",
-      "metric": 47,
-      "normalizedMessage": "complexity=47",
-      "count": 1
-    },
-    {
-      "file": "lib/process-data/sources.ts",
-      "ruleId": "complexity",
-      "stableId": "54ad9a197a637338b206d30eefc0aa5d96cd5b769f451df1095dfd782a4b5c36",
-      "displayName": "collectGitHubBoundary",
-      "metric": 47,
-      "normalizedMessage": "complexity=47",
-      "count": 1
-    },
-    {
       "file": "lib/sandbox/recovery.ts",
       "ruleId": "complexity",
       "stableId": "e3cece6031bc179ce78bf221637bb4afadd9cb33b56d6e6eec2317a4de229ab9",
