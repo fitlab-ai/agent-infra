@@ -238,28 +238,15 @@ function isCurrentStartupOwner(owner: BrokerOwner, manifest: SandboxControlManif
   return ownerState === 'alive' && owner.token === manifest.token && owner.generation === manifest.generation;
 }
 
-function recoveryBrokerOwnerState(broker: ExistingBrokerRecord): ReturnType<typeof getProcessIdentityState> {
-  const validIdentity = typeof broker.pid === 'number'
-    && Number.isSafeInteger(broker.pid)
-    && typeof broker.startTime === 'number'
-    && Number.isSafeInteger(broker.startTime);
-  const ownerState = validIdentity
-    ? getProcessIdentityState({ pid: broker.pid as number, startTime: broker.startTime as number })
-    : 'dead';
-  if (ownerState === 'unknown') throw new Error('SANDBOX_CONTROL_BROKER_OWNER_UNAVAILABLE');
-  return ownerState;
-}
-
 function isReusableBroker(
   broker: ExistingBrokerRecord,
-  manifest: SandboxControlManifest,
-  ownerState: ReturnType<typeof getProcessIdentityState>
+  manifest: SandboxControlManifest
 ): broker is ExistingBrokerRecord & { pid: number; startTime: number } {
+  if (typeof broker.pid !== 'number' || !Number.isSafeInteger(broker.pid)
+    || typeof broker.startTime !== 'number' || !Number.isSafeInteger(broker.startTime)) return false;
+  const ownerState = getProcessIdentityState({ pid: broker.pid, startTime: broker.startTime });
+  if (ownerState === 'unknown') throw new Error('SANDBOX_CONTROL_BROKER_OWNER_UNAVAILABLE');
   return broker.version === 3
-    && typeof broker.pid === 'number'
-    && Number.isSafeInteger(broker.pid)
-    && typeof broker.startTime === 'number'
-    && Number.isSafeInteger(broker.startTime)
     && typeof broker.brokerId === 'string'
     && broker.brokerId.length > 0
     && broker.token === manifest.token
@@ -405,8 +392,7 @@ async function ensureSandboxControlBroker(params: {
   const brokerPath = path.join(control.root, 'broker.json');
   try {
     const broker = JSON.parse(fs.readFileSync(brokerPath, 'utf8')) as ExistingBrokerRecord;
-    const ownerState = recoveryBrokerOwnerState(broker);
-    if (isReusableBroker(broker, validatedManifest, ownerState)) {
+    if (isReusableBroker(broker, validatedManifest)) {
       try {
         const status = readSandboxControlStatus(control.statusDir);
         if (status.generation === validatedManifest.generation && status.broker.pid === broker.pid
