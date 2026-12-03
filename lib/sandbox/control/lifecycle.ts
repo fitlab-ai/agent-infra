@@ -519,15 +519,14 @@ function writeRemovalJournal(
   return writeRemovalJournalAt(removalJournalPath(manifest), base, phase, expectedOldJournalRevision);
 }
 
-function startRemovalJournal(
+function resolveRemovalJournalTarget(
   manifest: SandboxControlManifest,
+  existing: SandboxRemovalJournal | null,
   options: Readonly<{
     target?: SandboxRemovalTargetCommit;
     identityProbe: ProcessIdentityProbe;
   }>
-): RemovalJournalCursor {
-  const target = removalJournalPath(manifest);
-  const existing = readRemovalJournalAt(target);
+): SandboxRemovalTargetCommit {
   if (existing && (existing.engine !== manifest.engine || existing.containerId !== manifest.containerIdentity.id
     || existing.generation !== manifest.generation)) {
     throw new Error('SANDBOX_CONTROL_REMOVAL_JOURNAL_IDENTITY_MISMATCH');
@@ -541,6 +540,19 @@ function startRemovalJournal(
     if (state === 'alive') throw new Error('SANDBOX_CONTROL_REMOVE_RETRY_IN_PROGRESS');
     if (state === 'unknown') throw new Error('SANDBOX_CONTROL_REMOVE_OWNER_UNKNOWN');
   }
+  return targetCommit;
+}
+
+function startRemovalJournal(
+  manifest: SandboxControlManifest,
+  options: Readonly<{
+    target?: SandboxRemovalTargetCommit;
+    identityProbe: ProcessIdentityProbe;
+  }>
+): RemovalJournalCursor {
+  const target = removalJournalPath(manifest);
+  const existing = readRemovalJournalAt(target);
+  const targetCommit = resolveRemovalJournalTarget(manifest, existing, options);
   const startTime = getProcessStartTime(process.pid);
   if (startTime === null) throw new Error('SANDBOX_CONTROL_REMOVE_OWNER_UNAVAILABLE');
   const base = {
