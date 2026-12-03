@@ -194,6 +194,79 @@ type ExpectedMount = {
   expectedRW: boolean;
 };
 
+type ExistingBrokerRecord = {
+  version?: unknown;
+  pid?: unknown;
+  startTime?: unknown;
+  brokerId?: unknown;
+  token?: unknown;
+  generation?: unknown;
+};
+
+function parseStartupBrokerOwner(snapshot: string): BrokerOwner {
+  let broker: ExistingBrokerRecord | null = null;
+  try {
+    broker = JSON.parse(snapshot) as ExistingBrokerRecord;
+  } catch {
+    // Invalid owner records are rejected below.
+  }
+  const owner = broker !== null && broker.version === 3 && typeof broker.pid === 'number'
+    && Number.isSafeInteger(broker.pid) && broker.pid > 0 && typeof broker.startTime === 'number'
+    && Number.isSafeInteger(broker.startTime) && typeof broker.brokerId === 'string'
+    && broker.brokerId.length > 0 && typeof broker.token === 'string'
+    && typeof broker.generation === 'string'
+    ? broker as BrokerOwner
+    : null;
+  if (owner === null) {
+    throw new Error('SANDBOX_CONTROL_BROKER_VERSION_INVALID: rebuild the sandbox container before starting a new broker');
+  }
+  return owner;
+}
+
+function readBrokerSnapshot(brokerPath: string): string | null {
+  try {
+    return fs.readFileSync(brokerPath, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return null;
+  }
+}
+
+function isCurrentStartupOwner(owner: BrokerOwner, manifest: SandboxControlManifest): boolean {
+  const ownerState = getProcessIdentityState({ pid: owner.pid, startTime: owner.startTime });
+  if (ownerState === 'unknown') throw new Error('SANDBOX_CONTROL_BROKER_OWNER_UNAVAILABLE');
+  return ownerState === 'alive' && owner.token === manifest.token && owner.generation === manifest.generation;
+}
+
+function recoveryBrokerOwnerState(broker: ExistingBrokerRecord): ReturnType<typeof getProcessIdentityState> {
+  const validIdentity = typeof broker.pid === 'number'
+    && Number.isSafeInteger(broker.pid)
+    && typeof broker.startTime === 'number'
+    && Number.isSafeInteger(broker.startTime);
+  const ownerState = validIdentity
+    ? getProcessIdentityState({ pid: broker.pid as number, startTime: broker.startTime as number })
+    : 'dead';
+  if (ownerState === 'unknown') throw new Error('SANDBOX_CONTROL_BROKER_OWNER_UNAVAILABLE');
+  return ownerState;
+}
+
+function isReusableBroker(
+  broker: ExistingBrokerRecord,
+  manifest: SandboxControlManifest,
+  ownerState: ReturnType<typeof getProcessIdentityState>
+): broker is ExistingBrokerRecord & { pid: number; startTime: number } {
+  return broker.version === 3
+    && typeof broker.pid === 'number'
+    && Number.isSafeInteger(broker.pid)
+    && typeof broker.startTime === 'number'
+    && Number.isSafeInteger(broker.startTime)
+    && typeof broker.brokerId === 'string'
+    && broker.brokerId.length > 0
+    && broker.token === manifest.token
+    && broker.generation === manifest.generation
+    && ownerState === 'alive';
+}
+
 async function waitForSandboxControlBrokerStatus(params: {
   root: string;
   statusDir: string;
@@ -237,49 +310,11 @@ export async function startSandboxControlBroker(repoRoot: string, manifestPath: 
   }
   if (isSandboxControlRootQuiescing(root)) throw new Error('SANDBOX_CONTROL_QUIESCING');
   const brokerPath = path.join(root, 'broker.json');
-  let brokerSnapshot: string | null = null;
+  const brokerSnapshot = readBrokerSnapshot(brokerPath);
   let replacedBrokerRecord = false;
-  try {
-    brokerSnapshot = fs.readFileSync(brokerPath, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-  }
   if (brokerSnapshot !== null) {
-    type ExistingBrokerRecord = {
-      version?: unknown;
-      pid?: unknown;
-      startTime?: unknown;
-      brokerId?: unknown;
-      token?: unknown;
-      generation?: unknown;
-    };
-    let broker: ExistingBrokerRecord | null = null;
-    try {
-      broker = JSON.parse(brokerSnapshot) as ExistingBrokerRecord;
-    } catch {
-      // Malformed owner records are stale and replaced below.
-    }
-    const owner = broker !== null && broker.version === 3 && typeof broker.pid === 'number'
-      && Number.isSafeInteger(broker.pid) && broker.pid > 0 && typeof broker.startTime === 'number'
-      && Number.isSafeInteger(broker.startTime) && typeof broker.brokerId === 'string'
-      && broker.brokerId.length > 0 && typeof broker.token === 'string'
-      && typeof broker.generation === 'string'
-      ? broker as BrokerOwner
-      : null;
-    if (broker === null || broker.version !== 3 || owner === null) {
-      throw new Error('SANDBOX_CONTROL_BROKER_VERSION_INVALID: rebuild the sandbox container before starting a new broker');
-    }
-    const ownerState = getProcessIdentityState({ pid: owner.pid, startTime: owner.startTime });
-    if (ownerState === 'unknown') throw new Error('SANDBOX_CONTROL_BROKER_OWNER_UNAVAILABLE');
-    const live = ownerState === 'alive';
-    if (
-      live
-      && owner !== null
-      && broker !== null
-      && broker.version === 3
-      && broker.token === manifest.token
-      && broker.generation === manifest.generation
-    ) {
+    const owner = parseStartupBrokerOwner(brokerSnapshot);
+    if (isCurrentStartupOwner(owner, manifest)) {
       await waitForSandboxControlBrokerStatus({
         root,
         statusDir: manifest.publicStatusDir,
@@ -369,34 +404,9 @@ async function ensureSandboxControlBroker(params: {
   }
   const brokerPath = path.join(control.root, 'broker.json');
   try {
-    const broker = JSON.parse(fs.readFileSync(brokerPath, 'utf8')) as {
-      version?: unknown;
-      pid?: unknown;
-      startTime?: unknown;
-      brokerId?: unknown;
-      token?: unknown;
-      generation?: unknown;
-    };
-    const validIdentity = typeof broker.pid === 'number'
-      && Number.isSafeInteger(broker.pid)
-      && typeof broker.startTime === 'number'
-      && Number.isSafeInteger(broker.startTime);
-    const ownerState = validIdentity
-      ? getProcessIdentityState({ pid: broker.pid as number, startTime: broker.startTime as number })
-      : 'dead';
-    if (ownerState === 'unknown') throw new Error('SANDBOX_CONTROL_BROKER_OWNER_UNAVAILABLE');
-    if (
-      broker.version === 3
-      && typeof broker.pid === 'number'
-      && Number.isSafeInteger(broker.pid)
-      && typeof broker.startTime === 'number'
-      && Number.isSafeInteger(broker.startTime)
-      && typeof broker.brokerId === 'string'
-      && broker.brokerId.length > 0
-      && broker.token === validatedManifest.token
-      && broker.generation === validatedManifest.generation
-      && ownerState === 'alive'
-    ) {
+    const broker = JSON.parse(fs.readFileSync(brokerPath, 'utf8')) as ExistingBrokerRecord;
+    const ownerState = recoveryBrokerOwnerState(broker);
+    if (isReusableBroker(broker, validatedManifest, ownerState)) {
       try {
         const status = readSandboxControlStatus(control.statusDir);
         if (status.generation === validatedManifest.generation && status.broker.pid === broker.pid
