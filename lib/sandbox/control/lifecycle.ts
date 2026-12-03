@@ -168,26 +168,37 @@ function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): 
   return actual.length === keys.length && actual.every((key, index) => key === keys[index]);
 }
 
-function isRemovalPermitCommit(value: unknown): boolean {
-  if (!isRecord(value) || typeof value.path !== 'string' || !path.isAbsolute(value.path)
-    || (value.mode !== 'clean' && value.mode !== 'discard') || !isRecord(value.snapshot)
-    || typeof value.snapshot.worktree !== 'string' || !path.isAbsolute(value.snapshot.worktree)
-    || typeof value.snapshot.branch !== 'string' || typeof value.snapshot.head !== 'string'
-    || typeof value.snapshot.identity !== 'string' || !Array.isArray(value.snapshot.changes)
-    || value.snapshot.changes.some((change) => !isRecord(change)
-      || typeof change.indexStatus !== 'string' || typeof change.worktreeStatus !== 'string'
-      || typeof change.path !== 'string'
-      || (change.originalPath !== undefined && typeof change.originalPath !== 'string'))
-    || (value.snapshot.source !== undefined
-      && value.snapshot.source !== 'registered' && value.snapshot.source !== 'recovered')) return false;
-  if (value.snapshot.recovery === undefined) return true;
-  const recovery = value.snapshot.recovery;
+function isInvalidRemovalChange(change: unknown): boolean {
+  return !isRecord(change)
+    || typeof change.indexStatus !== 'string' || typeof change.worktreeStatus !== 'string'
+    || typeof change.path !== 'string'
+    || (change.originalPath !== undefined && typeof change.originalPath !== 'string');
+}
+
+function isRemovalPermitRecovery(recovery: unknown): boolean {
   return isRecord(recovery)
     && typeof recovery.repoRoot === 'string' && path.isAbsolute(recovery.repoRoot)
     && typeof recovery.worktreeBase === 'string' && path.isAbsolute(recovery.worktreeBase)
     && typeof recovery.branch === 'string'
     && (recovery.identitySource === 'branch-only' || recovery.identitySource === 'task-bound')
     && (recovery.taskId === null || typeof recovery.taskId === 'string');
+}
+
+function isRemovalPermitSnapshot(value: Record<string, unknown>): boolean {
+  if (!isRecord(value.snapshot)
+    || typeof value.snapshot.worktree !== 'string' || !path.isAbsolute(value.snapshot.worktree)
+    || typeof value.snapshot.branch !== 'string' || typeof value.snapshot.head !== 'string'
+    || typeof value.snapshot.identity !== 'string' || !Array.isArray(value.snapshot.changes)
+    || value.snapshot.changes.some(isInvalidRemovalChange)
+    || (value.snapshot.source !== undefined
+      && value.snapshot.source !== 'registered' && value.snapshot.source !== 'recovered')) return false;
+  if (value.snapshot.recovery === undefined) return true;
+  return isRemovalPermitRecovery(value.snapshot.recovery);
+}
+
+function isRemovalPermitCommit(value: unknown): boolean {
+  return isRecord(value) && typeof value.path === 'string' && path.isAbsolute(value.path)
+    && (value.mode === 'clean' || value.mode === 'discard') && isRemovalPermitSnapshot(value);
 }
 
 type RemovalJournalObject = Record<string, unknown> & { owner: Record<string, unknown>; target: Record<string, unknown> };
