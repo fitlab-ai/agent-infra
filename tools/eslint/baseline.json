@@ -45,15 +45,6 @@
       "count": 1
     },
     {
-      "file": "lib/sandbox/recovery.ts",
-      "ruleId": "complexity",
-      "stableId": "466a1a58a6b1d1a6182c1ef81603949f0767dd1b2369f612f03a8b1a9eed8726",
-      "displayName": "startSandboxControlBroker",
-      "metric": 38,
-      "normalizedMessage": "complexity=38",
-      "count": 1
-    },
-    {
       "file": "lib/sandbox/control/state.ts",
       "ruleId": "complexity",
       "stableId": "32dcb3f13d880747da19d5be9dedecb2cde29f62789f205080cfbee357ff3b51",
