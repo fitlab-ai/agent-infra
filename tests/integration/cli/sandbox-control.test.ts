@@ -1796,6 +1796,71 @@ test('broker recovery cleans up a normally published large-output terminal', asy
   }
 });
 
+test('busy rejection preserves the active request until its result is published', async () => {
+  const root = createTempDir('agent-infra-control-busy-active-');
+  const taskId = 'TASK-20260809-010203';
+  const firstId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const secondId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const controller = new AbortController();
+  let server: Promise<void> | undefined;
+  let finish!: (result: { exitCode: number; stdout: string; stderr: string }) => void;
+  const completion = new Promise<{ exitCode: number; stdout: string; stderr: string }>((resolve) => { finish = resolve; });
+  try {
+    const branch = initializeRepository(root);
+    writeFinalizationTaskFixture(root, taskId);
+    const manifestPath = writeControlManifest(root, branch);
+    const manifest = readSandboxControlManifest(manifestPath);
+    const startTime = getProcessStartTime(process.pid);
+    assert.ok(startTime);
+    server = serveSandboxControl(manifestPath, controller.signal, {
+      timing: { ...DEFAULT_SANDBOX_CONTROL_TIMING, controlTickMs: 10 },
+      inspectContainer: async () => ({ state: 'found', id: 'container-id', running: true, labels: {} }),
+      bindingCheck: () => null,
+      prepareExecution: async ({ manifest: current, request }) => ({
+        execution: {
+          version: 2, generation: current.generation, requestId: request.id,
+          nonce: 'busy-active-test', phase: 'prepared', updatedAt: Date.now(),
+          child: { pid: process.pid, startTime, processGroupId: null }
+        },
+        start: () => undefined, completion, terminate: () => true
+      })
+    });
+    await waitForStatusStateAsync(manifest.publicStatusDir, 'healthy', SANDBOX_CONTROL_TEST_TIMEOUT_MS);
+    const request = (id: string) => atomicWriteJson(path.join(manifest.channelDir, 'requests', `${id}.json`), {
+      version: 5, id, family: 'task-lifecycle',
+      args: [taskId, 'cancel', '--agent', 'codex', '--reason', 'busy active test']
+    });
+    const waitForPath = async (filePath: string) => {
+      const deadline = Date.now() + SANDBOX_CONTROL_TEST_TIMEOUT_MS;
+      while (!fs.existsSync(filePath) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.equal(fs.existsSync(filePath), true, `missing ${filePath}`);
+    };
+    const responses = path.join(manifest.channelDir, 'responses');
+    request(firstId);
+    await waitForPath(path.join(responses, `${firstId}.accepted.json`));
+    request(secondId);
+    const rejectedPath = path.join(responses, `${secondId}.json`);
+    await waitForPath(rejectedPath);
+    const rejected = JSON.parse(fs.readFileSync(rejectedPath, 'utf8'));
+    assert.equal(rejected.phase, 'rejected');
+    assert.equal(rejected.error.code, 'SANDBOX_CONTROL_BUSY');
+    finish({ exitCode: 0, stdout: 'first completed\n', stderr: '' });
+    const terminalPath = path.join(responses, `${firstId}.json`);
+    await waitForPath(terminalPath);
+    assert.equal(JSON.parse(fs.readFileSync(terminalPath, 'utf8')).exitCode, 0);
+    const deadline = Date.now() + SANDBOX_CONTROL_TEST_TIMEOUT_MS;
+    while (fs.existsSync(path.join(manifest.processingDir, firstId)) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal(fs.existsSync(path.join(manifest.processingDir, firstId)), false);
+    assert.equal(fs.existsSync(path.join(responses, `${firstId}.accepted.json`)), false);
+  } finally {
+    controller.abort();
+    await server?.catch(() => undefined);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('host recovery consumes the production publication audit after broker cleanup', async () => {
   const root = createTempDir('agent-infra-host-recovery-writer-');
   const managedParent = createTempDir('agent-infra-managed-control-');
