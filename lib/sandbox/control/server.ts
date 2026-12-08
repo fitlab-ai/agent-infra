@@ -832,6 +832,43 @@ function reserveRequestExecution(
   });
 }
 
+function retryResultEvidence(
+  manifest: SandboxControlManifest, execution: ActiveExecution, result: SandboxControlExecutionResult
+): void {
+  try {
+    execution.result = sanitizeSandboxControlResult(manifest, result);
+    writeSandboxControlResultEvidence(manifest, execution.request.id, execution.result);
+    execution.resultEvidenceWritten = true;
+    execution.failure = null;
+    execution.settled = true;
+  } catch (error) {
+    execution.failure = error;
+  }
+}
+
+function publishSettledExecution(
+  manifest: SandboxControlManifest, execution: ActiveExecution, brokerOwns: () => boolean
+): boolean {
+  if (execution.result && execution.resultEvidenceWritten) {
+    return publishExecutionResult(manifest, execution.request, execution.result, brokerOwns);
+  }
+  return writeSandboxControlResponse(manifest, unknown(execution.request.id));
+}
+
+function cleanupPublishedExitExecution(
+  manifest: SandboxControlManifest, execution: ActiveExecution,
+  result: SandboxControlExecutionResult, brokerOwns: () => boolean
+): boolean {
+  if (publishExecutionResult(manifest, execution.request, result, brokerOwns)) {
+    if (brokerOwns()) {
+      removeAcceptedResponse(manifest, execution.request.id);
+      fs.rmSync(path.join(manifest.processingDir, execution.request.id), { recursive: true, force: true });
+      return true;
+    }
+  }
+  return false;
+}
+
 function registerExecutionCompletion(
   manifest: SandboxControlManifest, request: SandboxControlRequest,
   preparedExecution: PreparedSandboxControlExecution, execution: ActiveExecution
@@ -1076,15 +1113,7 @@ export async function serveSandboxControl(
       }
       if (current.token !== manifest.token || current.generation !== manifest.generation) break;
       if (active?.result && !active.resultEvidenceWritten) {
-        try {
-          active.result = sanitizeSandboxControlResult(manifest, active.result);
-          writeSandboxControlResultEvidence(manifest, active.request.id, active.result);
-          active.resultEvidenceWritten = true;
-          active.failure = null;
-          active.settled = true;
-        } catch (error) {
-          active.failure = error;
-        }
+        retryResultEvidence(manifest, active, active.result);
       }
       const heartbeatNow = Date.now();
       if (heartbeatNow >= nextContainerHeartbeatAt) {
@@ -1119,13 +1148,7 @@ export async function serveSandboxControl(
       publishBrokerStatus(reasonCode, now);
       if (settledExecution) {
         if (!brokerOwns()) break;
-        let terminalCommitted = false;
-        if (settledExecution.result && settledExecution.resultEvidenceWritten) {
-          terminalCommitted = publishExecutionResult(manifest, settledExecution.request, settledExecution.result, brokerOwns);
-        } else {
-          terminalCommitted = writeSandboxControlResponse(manifest, unknown(settledExecution.request.id));
-        }
-        if (!terminalCommitted) return;
+        if (!publishSettledExecution(manifest, settledExecution, brokerOwns)) return;
         appendBrokerAudit(manifest, 'executor-result-published', {
           ...requestAuditFields(manifest, settledExecution.request),
           resultAvailable: settledExecution.result !== null,
@@ -1287,23 +1310,11 @@ export async function serveSandboxControl(
     if (active) {
       const owned = brokerOwns();
       if (owned && active.result && !active.resultEvidenceWritten) {
-        try {
-          active.result = sanitizeSandboxControlResult(manifest, active.result);
-          writeSandboxControlResultEvidence(manifest, active.request.id, active.result);
-          active.resultEvidenceWritten = true;
-          active.failure = null;
-          active.settled = true;
-        } catch (error) {
-          active.failure = error;
-        }
+        retryResultEvidence(manifest, active, active.result);
       }
       if (owned && active.result && active.resultEvidenceWritten) {
-        if (publishExecutionResult(manifest, active.request, active.result, brokerOwns)) {
-          if (brokerOwns()) {
-            removeAcceptedResponse(manifest, active.request.id);
-            fs.rmSync(path.join(manifest.processingDir, active.request.id), { recursive: true, force: true });
-            active = null;
-          }
+        if (cleanupPublishedExitExecution(manifest, active, active.result, brokerOwns)) {
+          active = null;
         }
       }
       if (active) {
