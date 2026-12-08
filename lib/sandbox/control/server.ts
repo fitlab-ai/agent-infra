@@ -969,7 +969,7 @@ export async function serveSandboxControl(
       return false;
     }
   };
-  try {
+  function initializeBrokerFiles(): boolean {
     for (const directory of [manifest.channelDir, requestsDir, responsesDir, consumedDir, manifest.publicStatusDir, manifest.processingDir]) {
       fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
     }
@@ -982,26 +982,44 @@ export async function serveSandboxControl(
     fs.writeFileSync(brokerPath, brokerRecord, { mode: 0o600, flag: 'wx' });
     if (isSandboxControlRootQuiescing(root)) {
       if (fs.readFileSync(brokerPath, 'utf8') === brokerRecord) fs.unlinkSync(brokerPath);
-      return;
+      return false;
     }
+    return true;
+  }
+  try {
+    if (!initializeBrokerFiles()) return;
   } finally {
     releaseStartup();
   }
   let active: ActiveExecution | null = null;
-  let startupReceipt: unknown = null;
-  if (manifest.taskId) {
-    try {
-      startupReceipt = readTaskFinalizationReceipt(manifest.repoRoot, manifest.taskId);
-    } catch {
-      startupReceipt = {};
+  function readInitialTaskView() {
+    let startupReceipt: unknown = null;
+    if (manifest.taskId) {
+      try {
+        startupReceipt = readTaskFinalizationReceipt(manifest.repoRoot, manifest.taskId);
+      } catch {
+        startupReceipt = {};
+      }
     }
+    let initialTaskView = taskViewForManifest({ ...manifest, receipt: startupReceipt });
+    try {
+      const previous = readSandboxControlStatus(manifest.publicStatusDir);
+      if (previous.generation === manifest.generation) initialTaskView = mergeSandboxTaskView(initialTaskView, previous.taskView);
+    } catch {
+      // A fresh control root has no previous task-view projection.
+    }
+    return initialTaskView;
   }
-  let taskView = taskViewForManifest({ ...manifest, receipt: startupReceipt });
-  try {
-    const previous = readSandboxControlStatus(manifest.publicStatusDir);
-    if (previous.generation === manifest.generation) taskView = mergeSandboxTaskView(taskView, previous.taskView);
-  } catch {
-    // A fresh control root has no previous task-view projection.
+  let taskView = readInitialTaskView();
+  function isCurrentManifest(): boolean {
+    let current: SandboxControlManifest;
+    try {
+      current = readSandboxControlManifest(manifestPath);
+      assertCurrentSandboxControlIdentity(current, manifestPath);
+    } catch {
+      return false;
+    }
+    return current.token === manifest.token && current.generation === manifest.generation;
   }
   let lastState = '';
   let lastTaskView = '';
@@ -1104,14 +1122,7 @@ export async function serveSandboxControl(
     while (!signal.aborted) {
       let settledExecution: ActiveExecution | null = null;
       if (!brokerOwns()) break;
-      let current: SandboxControlManifest;
-      try {
-        current = readSandboxControlManifest(manifestPath);
-        assertCurrentSandboxControlIdentity(current, manifestPath);
-      } catch {
-        break;
-      }
-      if (current.token !== manifest.token || current.generation !== manifest.generation) break;
+      if (!isCurrentManifest()) break;
       if (active?.result && !active.resultEvidenceWritten) {
         retryResultEvidence(manifest, active, active.result);
       }
