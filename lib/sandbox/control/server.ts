@@ -794,6 +794,102 @@ export function sandboxControlSafeEnv(env: NodeJS.ProcessEnv = process.env): Nod
   }));
 }
 
+function gateValidatedRequest(
+  manifest: SandboxControlManifest, request: SandboxControlRequest, claimed: string,
+  bindingCheck: (manifest: SandboxControlManifest) => string | null
+): void {
+  criticalRequestPhase(manifest, request, 'validated', 'in-progress');
+  appendBrokerAudit(manifest, 'request-validated', {
+    ...requestAuditFields(manifest, request),
+    requestPath: claimed
+  });
+  if (bindingCheck(manifest)) throw new Error('SANDBOX_WORKTREE_BINDING_LOST');
+  if (readActiveLease(manifest)) throw new Error('SANDBOX_CONTROL_HANDOFF_ACTIVE');
+  criticalRequestPhase(manifest, request, 'gated', 'in-progress');
+  appendBrokerAudit(manifest, 'request-gates-passed', {
+    ...requestAuditFields(manifest, request),
+    requestPath: claimed,
+    bindingChecked: true,
+    handoffLeaseChecked: true
+  });
+}
+
+function reserveRequestExecution(
+  manifest: SandboxControlManifest, request: SandboxControlRequest, claimed: string, options: { internalCliPath?: string }
+): void {
+  criticalRequestPhase(manifest, request, 'reserved', 'in-progress');
+  writeSandboxControlReservation(manifest, request.id, sandboxControlGenerationUsage(manifest));
+  appendBrokerAudit(manifest, 'executor-reservation-written', {
+    ...requestAuditFields(manifest, request),
+    requestPath: claimed,
+    executionPath: executionPath(manifest, request.id)
+  });
+  appendBrokerAudit(manifest, 'executor-prepare-start', {
+    ...requestAuditFields(manifest, request),
+    requestPath: claimed,
+    executorCwd: manifest.repoRoot,
+    executorEntry: options.internalCliPath ?? process.argv[1] ?? null
+  });
+}
+
+function registerExecutionCompletion(
+  manifest: SandboxControlManifest, request: SandboxControlRequest,
+  preparedExecution: PreparedSandboxControlExecution, execution: ActiveExecution
+): void {
+  preparedExecution.completion.then(
+    (result) => {
+      execution.result = sanitizeSandboxControlResult(manifest, result);
+      appendBrokerAudit(manifest, 'executor-completed', {
+        ...requestAuditFields(manifest, request),
+        ...resultAuditFields(execution.result),
+        childPid: preparedExecution.execution.child.pid,
+        childStartTime: preparedExecution.execution.child.startTime
+      });
+      try {
+        writeSandboxControlResultEvidence(manifest, request.id, execution.result);
+        execution.resultEvidenceWritten = true;
+        execution.settled = true;
+        appendBrokerAudit(manifest, 'executor-result-evidence-written', {
+          ...requestAuditFields(manifest, request),
+          resultPath: path.join(manifest.processingDir, request.id, 'result.json'),
+          ...resultAuditFields(execution.result)
+        });
+      } catch (error) {
+        execution.failure = error;
+        appendBrokerAudit(manifest, 'executor-result-evidence-failed', {
+          ...requestAuditFields(manifest, request),
+          errorType: error instanceof Error ? error.name : typeof error,
+        });
+      }
+    },
+    (error) => {
+      execution.failure = error;
+      execution.settled = true;
+      appendBrokerAudit(manifest, 'executor-failed', {
+        ...requestAuditFields(manifest, request),
+        childPid: preparedExecution.execution.child.pid,
+        childStartTime: preparedExecution.execution.child.startTime,
+        errorType: error instanceof Error ? error.name : typeof error,
+      });
+    }
+  );
+}
+
+function recordAcceptedRequest(
+  manifest: SandboxControlManifest, request: SandboxControlRequest, id: string
+): void {
+  criticalRequestPhase(manifest, request, 'accepted-authorized', 'in-progress');
+  writeAcceptedResponse(manifest, {
+    version: 2, id, phase: 'accepted', exitCode: null, stdout: '', stderr: '', error: null
+  });
+  writeSandboxControlTransition(manifest, { requestId: request.id, phase: 'accepted-committed' });
+  appendBrokerAudit(manifest, 'request-accepted', {
+    ...requestAuditFields(manifest, request),
+    acceptedPath: acceptedResponsePath(manifest, id),
+    executionPhase: 'prepared'
+  });
+}
+
 export async function serveSandboxControl(
   manifestPath: string,
   signal: AbortSignal = new AbortController().signal,
@@ -1080,33 +1176,8 @@ export async function serveSandboxControl(
           if (active) throw new Error('SANDBOX_CONTROL_BUSY');
           const request = validateSandboxControlRequest(JSON.parse(fs.readFileSync(claimed, 'utf8')), manifest);
           validatedRequest = request;
-          criticalRequestPhase(manifest, request, 'validated', 'in-progress');
-          appendBrokerAudit(manifest, 'request-validated', {
-            ...requestAuditFields(manifest, request),
-            requestPath: claimed
-          });
-          if (bindingCheck(manifest)) throw new Error('SANDBOX_WORKTREE_BINDING_LOST');
-          if (readActiveLease(manifest)) throw new Error('SANDBOX_CONTROL_HANDOFF_ACTIVE');
-          criticalRequestPhase(manifest, request, 'gated', 'in-progress');
-          appendBrokerAudit(manifest, 'request-gates-passed', {
-            ...requestAuditFields(manifest, request),
-            requestPath: claimed,
-            bindingChecked: true,
-            handoffLeaseChecked: true
-          });
-          criticalRequestPhase(manifest, request, 'reserved', 'in-progress');
-          writeSandboxControlReservation(manifest, request.id, sandboxControlGenerationUsage(manifest));
-          appendBrokerAudit(manifest, 'executor-reservation-written', {
-            ...requestAuditFields(manifest, request),
-            requestPath: claimed,
-            executionPath: executionPath(manifest, request.id)
-          });
-          appendBrokerAudit(manifest, 'executor-prepare-start', {
-            ...requestAuditFields(manifest, request),
-            requestPath: claimed,
-            executorCwd: manifest.repoRoot,
-            executorEntry: options.internalCliPath ?? process.argv[1] ?? null
-          });
+          gateValidatedRequest(manifest, request, claimed, bindingCheck);
+          reserveRequestExecution(manifest, request, claimed, options);
           prepared = await prepareExecution({
             manifest, manifestPath, request, requestPath: claimed,
             internalCliPath: options.internalCliPath ?? process.argv[1]!
@@ -1128,59 +1199,14 @@ export async function serveSandboxControl(
             resultEvidenceWritten: false, failure: null, settled: false
           };
           active = execution;
-          preparedExecution.completion.then(
-            (result) => {
-              execution.result = sanitizeSandboxControlResult(manifest, result);
-              appendBrokerAudit(manifest, 'executor-completed', {
-                ...requestAuditFields(manifest, request),
-                ...resultAuditFields(execution.result),
-                childPid: preparedExecution.execution.child.pid,
-                childStartTime: preparedExecution.execution.child.startTime
-              });
-              try {
-                writeSandboxControlResultEvidence(manifest, request.id, execution.result);
-                execution.resultEvidenceWritten = true;
-                execution.settled = true;
-                appendBrokerAudit(manifest, 'executor-result-evidence-written', {
-                  ...requestAuditFields(manifest, request),
-                  resultPath: path.join(manifest.processingDir, request.id, 'result.json'),
-                  ...resultAuditFields(execution.result)
-                });
-              } catch (error) {
-                execution.failure = error;
-                appendBrokerAudit(manifest, 'executor-result-evidence-failed', {
-                  ...requestAuditFields(manifest, request),
-                  errorType: error instanceof Error ? error.name : typeof error,
-                });
-              }
-            },
-            (error) => {
-              execution.failure = error;
-              execution.settled = true;
-              appendBrokerAudit(manifest, 'executor-failed', {
-                ...requestAuditFields(manifest, request),
-                childPid: preparedExecution.execution.child.pid,
-                childStartTime: preparedExecution.execution.child.startTime,
-                errorType: error instanceof Error ? error.name : typeof error,
-              });
-            }
-          );
+          registerExecutionCompletion(manifest, request, preparedExecution, execution);
           if (!brokerOwns()) {
             prepared.terminate(false);
             active = null;
             retiring = true;
             continue;
           }
-          criticalRequestPhase(manifest, request, 'accepted-authorized', 'in-progress');
-          writeAcceptedResponse(manifest, {
-            version: 2, id, phase: 'accepted', exitCode: null, stdout: '', stderr: '', error: null
-          });
-          writeSandboxControlTransition(manifest, { requestId: request.id, phase: 'accepted-committed' });
-          appendBrokerAudit(manifest, 'request-accepted', {
-            ...requestAuditFields(manifest, request),
-            acceptedPath: acceptedResponsePath(manifest, id),
-            executionPhase: 'prepared'
-          });
+          recordAcceptedRequest(manifest, request, id);
           if (!brokerOwns()) {
             prepared.terminate(false);
             active = null;
