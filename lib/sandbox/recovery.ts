@@ -254,6 +254,23 @@ function isReusableBroker(
     && ownerState === 'alive';
 }
 
+function hasFreshBrokerStatus(
+  control: ReturnType<typeof sandboxControlPaths>,
+  manifest: SandboxControlManifest,
+  broker: { pid: number; startTime: number }
+): boolean {
+  try {
+    const status = readSandboxControlStatus(control.statusDir);
+    return status.generation === manifest.generation && status.broker.pid === broker.pid
+      && status.broker.startTime === broker.startTime
+      && Date.now() - status.updatedAt <= SANDBOX_CONTROL_STATUS_STALE_MS
+      && status.updatedAt <= Date.now() + SANDBOX_CONTROL_FUTURE_SKEW_MS;
+  } catch {
+    // A verified live owner may still be publishing its initial status.
+    return false;
+  }
+}
+
 async function waitForSandboxControlBrokerStatus(params: {
   root: string;
   statusDir: string;
@@ -393,15 +410,7 @@ async function ensureSandboxControlBroker(params: {
   try {
     const broker = JSON.parse(fs.readFileSync(brokerPath, 'utf8')) as ExistingBrokerRecord;
     if (isReusableBroker(broker, validatedManifest)) {
-      try {
-        const status = readSandboxControlStatus(control.statusDir);
-        if (status.generation === validatedManifest.generation && status.broker.pid === broker.pid
-          && status.broker.startTime === broker.startTime
-          && Date.now() - status.updatedAt <= SANDBOX_CONTROL_STATUS_STALE_MS
-          && status.updatedAt <= Date.now() + SANDBOX_CONTROL_FUTURE_SKEW_MS) return;
-      } catch {
-        // A verified live owner may still be publishing its initial status.
-      }
+      if (hasFreshBrokerStatus(control, validatedManifest, broker)) return;
       await waitForSandboxControlBrokerStatus({
         root: control.root,
         statusDir: control.statusDir,
