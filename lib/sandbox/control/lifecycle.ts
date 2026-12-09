@@ -744,6 +744,14 @@ function recordSandboxRemovalPending(
   journal.write(phase === 'container-verification' ? 'container-absent' : 'container-removal');
 }
 
+function removeMatchingStartupMarker(filePath: string, expectedRaw: string): void {
+  try {
+    if (fs.readFileSync(filePath, 'utf8') === expectedRaw) fs.unlinkSync(filePath);
+  } catch {
+    // A concurrent transition or deletion may have changed the path.
+  }
+}
+
 function readStartupOwner(filePath: string): { raw: string; owner: OwnerIdentity } | null {
   if (!fs.existsSync(filePath)) return null;
   if (!regularFile(filePath)) throw new Error('SANDBOX_CONTROL_BROKER_START_TRANSITION');
@@ -769,11 +777,7 @@ async function waitForStartupTransition(
     const transition = readStartupOwner(transitionPath);
     if (!fs.existsSync(transitionPath)) return;
     if (transition && !ownerLive(transition.owner, identityProbe)) {
-      try {
-        if (fs.readFileSync(transitionPath, 'utf8') === transition.raw) fs.unlinkSync(transitionPath);
-      } catch {
-        // A concurrent startup transition changed or removed the record.
-      }
+      removeMatchingStartupMarker(transitionPath, transition.raw);
       continue;
     }
     if (Date.now() >= deadline) break;
@@ -797,29 +801,17 @@ export async function acquireSandboxControlBrokerStartup(
     try {
       fs.writeFileSync(transitionPath, record, { mode: 0o600, flag: 'wx' });
       if (isSandboxControlRootQuiescing(resolvedRoot)) {
-        try {
-          if (fs.readFileSync(transitionPath, 'utf8') === record) fs.unlinkSync(transitionPath);
-        } catch {
-          // The deletion side owns the transition now.
-        }
+        removeMatchingStartupMarker(transitionPath, record);
         throw new Error('SANDBOX_CONTROL_QUIESCING');
       }
       return () => {
-        try {
-          if (fs.readFileSync(transitionPath, 'utf8') === record) fs.unlinkSync(transitionPath);
-        } catch {
-          // A newer transition or deletion owns the path.
-        }
+        removeMatchingStartupMarker(transitionPath, record);
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       const transition = readStartupOwner(transitionPath);
       if (transition && !ownerLive(transition.owner, options.identityProbe)) {
-        try {
-          if (fs.readFileSync(transitionPath, 'utf8') === transition.raw) fs.unlinkSync(transitionPath);
-        } catch {
-          // A concurrent transition changed the record.
-        }
+        removeMatchingStartupMarker(transitionPath, transition.raw);
         continue;
       }
       await new Promise((resolve) => setTimeout(resolve, 25));

@@ -36,15 +36,6 @@
       "count": 1
     },
     {
-      "file": "lib/sandbox/control/lifecycle.ts",
-      "ruleId": "max-depth",
-      "stableId": "207d28a7daf1ce697ce08e361e1129dc992473b8b234345db2ed19401ec9f170",
-      "displayName": "acquireSandboxControlBrokerStartup",
-      "metric": 5,
-      "normalizedMessage": "depth=5",
-      "count": 2
-    },
-    {
       "file": "lib/sandbox/control/server.ts",
       "ruleId": "max-depth",
       "stableId": "4db70cefc7f1fcd3c885d55612f9dff6eebd9da6b000c980a70f6ad2f1073d14",
