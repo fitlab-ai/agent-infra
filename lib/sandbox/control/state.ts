@@ -571,6 +571,13 @@ export function terminateSandboxControlExecution(
     if (state === 'unknown') throw new Error('SANDBOX_CONTROL_EXECUTION_OWNER_UNAVAILABLE');
     return state === 'alive';
   };
+  const waitForExit = (until: number): boolean => {
+    while (Date.now() < until) {
+      if (!treeAlive()) return true;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    }
+    return false;
+  };
   if (!treeAlive()) return true;
   const command = buildProcessTreeStopCommand(processGroupId ?? execution.child.pid, platform);
   try {
@@ -583,12 +590,9 @@ export function terminateSandboxControlExecution(
   const forceAt = options.forceAt ?? (options.deadlineAt === undefined
     ? deadline
     : Math.min(deadline, Date.now() + Math.floor(Math.max(0, deadline - Date.now()) / 2)));
-  while (Date.now() < forceAt) {
-    if (!treeAlive()) return true;
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
-  }
-  if (platform !== 'win32' && options.allowForce !== false
-    && (options.deadlineAt === undefined || Date.now() < deadline)) {
+  const forceStop = (): boolean => {
+    if (!(platform !== 'win32' && options.allowForce !== false
+      && (options.deadlineAt === undefined || Date.now() < deadline))) return false;
     try {
       process.kill(processGroupId ? -processGroupId : execution.child.pid, 'SIGKILL');
     } catch {
@@ -596,10 +600,9 @@ export function terminateSandboxControlExecution(
     }
     const killDeadline = options.deadlineAt
       ?? (Date.now() + (options.timeoutMs ?? SANDBOX_CONTROL_EXECUTION_STOP_MS));
-    while (Date.now() < killDeadline) {
-      if (!treeAlive()) return true;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
-    }
-  }
+    return waitForExit(killDeadline);
+  };
+  if (waitForExit(forceAt)) return true;
+  if (forceStop()) return true;
   return !treeAlive();
 }
