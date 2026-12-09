@@ -1437,14 +1437,17 @@ export async function quiesceSandboxControlRoot(
 ): Promise<'missing' | 'stale' | 'stopped'> {
   const resolvedRoot = path.resolve(root);
   if (!fs.existsSync(resolvedRoot)) return 'missing';
-  const rootStat = fs.lstatSync(resolvedRoot);
-  if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error('SANDBOX_CONTROL_CHANNEL_INVALID');
+  function validateControlDirectories(): void {
+    const rootStat = fs.lstatSync(resolvedRoot);
+    if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error('SANDBOX_CONTROL_CHANNEL_INVALID');
 
-  for (const directory of [path.join(resolvedRoot, 'public'), path.join(resolvedRoot, 'processing')]) {
-    if (!fs.existsSync(directory)) continue;
-    const stat = fs.lstatSync(directory);
-    if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('SANDBOX_CONTROL_CHANNEL_INVALID');
+    for (const directory of [path.join(resolvedRoot, 'public'), path.join(resolvedRoot, 'processing')]) {
+      if (!fs.existsSync(directory)) continue;
+      const stat = fs.lstatSync(directory);
+      if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('SANDBOX_CONTROL_CHANNEL_INVALID');
+    }
   }
+  validateControlDirectories();
 
   const timeoutMs = options.timeoutMs ?? options.timing?.quiesceDeadlineMs ?? DEFAULT_QUIESCE_TIMEOUT_MS;
   const identityProbe = options.identityProbe ?? getProcessIdentityState;
@@ -1461,16 +1464,19 @@ export async function quiesceSandboxControlRoot(
   const brokerLive = broker ? ownerLive(broker, identityProbe) : false;
   const statusLive = statusOwner ? ownerLive(statusOwner, identityProbe) : false;
 
-  if (manifest && broker && (broker.token !== manifest.token || broker.generation !== manifest.generation)) {
-    throw new Error('SANDBOX_CONTROL_OWNER_MISMATCH');
+  function validateOwnerEvidence(): void {
+    if (manifest && broker && (broker.token !== manifest.token || broker.generation !== manifest.generation)) {
+      throw new Error('SANDBOX_CONTROL_OWNER_MISMATCH');
+    }
+    if (manifest && status && status.generation !== manifest.generation) {
+      throw new Error('SANDBOX_CONTROL_OWNER_MISMATCH');
+    }
+    if (broker && statusOwner && !sameOwner(broker, statusOwner) && (brokerLive || statusLive)) {
+      throw new Error('SANDBOX_CONTROL_OWNER_MISMATCH');
+    }
+    if (!manifest && brokerLive) throw new Error('SANDBOX_CONTROL_OWNER_MISMATCH');
   }
-  if (manifest && status && status.generation !== manifest.generation) {
-    throw new Error('SANDBOX_CONTROL_OWNER_MISMATCH');
-  }
-  if (broker && statusOwner && !sameOwner(broker, statusOwner) && (brokerLive || statusLive)) {
-    throw new Error('SANDBOX_CONTROL_OWNER_MISMATCH');
-  }
-  if (!manifest && brokerLive) throw new Error('SANDBOX_CONTROL_OWNER_MISMATCH');
+  validateOwnerEvidence();
 
   const platform = options.platform ?? process.platform;
   const processControl = options.executionProcessControl ?? {
@@ -1482,8 +1488,12 @@ export async function quiesceSandboxControlRoot(
       })
   };
   let executions = manifest ? readExecutions(manifest) : [];
-  const owner: OwnerIdentity | null = brokerLive ? broker : statusLive ? statusOwner : null;
-  if (!owner) {
+  function selectLiveOwner(): OwnerIdentity | null {
+    return brokerLive ? broker : statusLive ? statusOwner : null;
+  }
+  const owner = selectLiveOwner();
+
+  async function stopExecutionsWithoutOwner(): Promise<'stale' | 'missing'> {
     if (manifest && !broker && !status) throw new Error('SANDBOX_CONTROL_OWNER_EVIDENCE_MISSING');
     for (const execution of executions) {
       processControl.terminate(execution, 'graceful');
@@ -1506,31 +1516,40 @@ export async function quiesceSandboxControlRoot(
     return broker || status ? 'stale' : 'missing';
   }
 
-  signalOwner(owner, platform, false);
-  for (const execution of executions) {
-    processControl.terminate(execution, 'graceful');
-  }
-  const softDeadlineAt = Math.min(forceAt, Date.now() + Math.floor(Math.max(0, forceAt - Date.now()) / 2));
-  while (Date.now() < softDeadlineAt) {
-    if (!ownerLive(owner, identityProbe) && !executions.some((execution) => processControl.isAlive(execution))) break;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  if (!ownerLive(owner, identityProbe) && !executions.some((execution) => processControl.isAlive(execution))) {
+  async function forceStopOwner(owner: OwnerIdentity): Promise<'stopped'> {
+    if (manifest) executions = mergeExecutions(executions, readExecutions(manifest));
+    if (Date.now() >= deadlineAt) throw new Error('SANDBOX_CONTROL_QUIESCE_DEADLINE_EXCEEDED');
+    for (const execution of executions) {
+      processControl.terminate(execution, 'force');
+    }
+    signalOwner(owner, platform, true);
+    while (Date.now() < deadlineAt) {
+      if (!ownerLive(owner, identityProbe) && !executions.some((execution) => processControl.isAlive(execution))) return 'stopped';
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    if (ownerLive(owner, identityProbe)) throw new Error('SANDBOX_CONTROL_BROKER_STILL_RUNNING');
+    if (executions.some((execution) => processControl.isAlive(execution))) throw new Error('SANDBOX_CONTROL_EXECUTION_STILL_RUNNING');
     return 'stopped';
   }
-  if (manifest) executions = mergeExecutions(executions, readExecutions(manifest));
-  if (Date.now() >= deadlineAt) throw new Error('SANDBOX_CONTROL_QUIESCE_DEADLINE_EXCEEDED');
-  for (const execution of executions) {
-    processControl.terminate(execution, 'force');
+
+  async function stopLiveOwner(owner: OwnerIdentity): Promise<'stopped'> {
+    signalOwner(owner, platform, false);
+    for (const execution of executions) {
+      processControl.terminate(execution, 'graceful');
+    }
+    const softDeadlineAt = Math.min(forceAt, Date.now() + Math.floor(Math.max(0, forceAt - Date.now()) / 2));
+    while (Date.now() < softDeadlineAt) {
+      if (!ownerLive(owner, identityProbe) && !executions.some((execution) => processControl.isAlive(execution))) break;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    if (!ownerLive(owner, identityProbe) && !executions.some((execution) => processControl.isAlive(execution))) {
+      return 'stopped';
+    }
+    return forceStopOwner(owner);
   }
-  signalOwner(owner, platform, true);
-  while (Date.now() < deadlineAt) {
-    if (!ownerLive(owner, identityProbe) && !executions.some((execution) => processControl.isAlive(execution))) return 'stopped';
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  if (ownerLive(owner, identityProbe)) throw new Error('SANDBOX_CONTROL_BROKER_STILL_RUNNING');
-  if (executions.some((execution) => processControl.isAlive(execution))) throw new Error('SANDBOX_CONTROL_EXECUTION_STILL_RUNNING');
-  return 'stopped';
+
+  if (!owner) return stopExecutionsWithoutOwner();
+  return stopLiveOwner(owner);
 }
 
 export type RemoveSandboxControlOptions = Readonly<{

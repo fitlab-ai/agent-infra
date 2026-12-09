@@ -11,15 +11,6 @@
     {
       "file": "lib/sandbox/control/lifecycle.ts",
       "ruleId": "complexity",
-      "stableId": "1378c3a1ec4a449a6acb712cf00df97a7492033b057da58e8272a9b71eccd01d",
-      "displayName": "quiesceSandboxControlRoot",
-      "metric": 64,
-      "normalizedMessage": "complexity=64",
-      "count": 1
-    },
-    {
-      "file": "lib/sandbox/control/lifecycle.ts",
-      "ruleId": "complexity",
       "stableId": "c65ec5ddf8daf531020317eae23c9a1d2a52dcc1216a9fee684011018fc6dec6",
       "displayName": "removeSandboxControlRootAttempt",
       "metric": 112,
