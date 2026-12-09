@@ -9,15 +9,6 @@
   "scopeDigest": "040bd30c2a679e8fbf8bdc8aa1f1788129f6bc6c0b05e0a9d6a0ef7842774c03",
   "entries": [
     {
-      "file": "lib/sandbox/control/lifecycle.ts",
-      "ruleId": "complexity",
-      "stableId": "c65ec5ddf8daf531020317eae23c9a1d2a52dcc1216a9fee684011018fc6dec6",
-      "displayName": "removeSandboxControlRootAttempt",
-      "metric": 112,
-      "normalizedMessage": "complexity=112",
-      "count": 1
-    },
-    {
       "file": "lib/sandbox/control/server.ts",
       "ruleId": "complexity",
       "stableId": "4db70cefc7f1fcd3c885d55612f9dff6eebd9da6b000c980a70f6ad2f1073d14",
