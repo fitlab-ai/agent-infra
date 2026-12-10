@@ -1025,16 +1025,21 @@ export async function serveSandboxControl(
         startupReceipt = {};
       }
     }
-    let initialTaskView = taskViewForManifest({ ...manifest, receipt: startupReceipt });
+    const initialTaskView = taskViewForManifest({ ...manifest, receipt: startupReceipt });
+    return readPublishedTaskView(initialTaskView, 'merge');
+  }
+  function readPublishedTaskView(fallback: SandboxTaskView, mode: 'merge' | 'replace'): SandboxTaskView {
     try {
       const previous = readSandboxControlStatus(manifest.publicStatusDir);
-      if (previous.generation === manifest.generation) initialTaskView = mergeSandboxTaskView(initialTaskView, previous.taskView);
+      if (previous.generation === manifest.generation) {
+        return mode === 'merge' ? mergeSandboxTaskView(fallback, previous.taskView) : previous.taskView;
+      }
     } catch {
-      // A fresh control root has no previous task-view projection.
+      // Keep the phase's existing view when the projection cannot be used.
     }
-    return initialTaskView;
+    return fallback;
   }
-  let taskView = readInitialTaskView();
+  const initialTaskView = readInitialTaskView();
   function isCurrentManifest(): boolean {
     let current: SandboxControlManifest;
     try {
@@ -1100,7 +1105,7 @@ export async function serveSandboxControl(
     return { reasonCode, now };
   }
 
-  function publishBrokerStatus(reasonCode: string | null, now: number): void {
+  function publishBrokerStatus(reasonCode: string | null, now: number, taskView: SandboxTaskView): void {
     const state = reasonCode ? 'parked' : active ? 'busy' : 'healthy';
     const requestId = active?.request.id ?? null;
     const stateKey = `${state}:${reasonCode ?? ''}:${requestId ?? ''}`;
@@ -1116,10 +1121,11 @@ export async function serveSandboxControl(
     }
   }
 
-  function adoptCompletedReentry(reentered: SandboxTaskView | null): void {
+  function adoptCompletedReentry(reentered: SandboxTaskView | null, taskView: SandboxTaskView): SandboxTaskView {
     if (reentered && brokerOwns() && !readActiveLease(manifest) && !bindingCheck(manifest)) {
-      taskView = reentered;
+      return reentered;
     }
+    return taskView;
   }
 
   function publishAndCleanupSettled(settledExecution: ActiveExecution): 'break' | 'return' | 'next' {
@@ -1140,30 +1146,26 @@ export async function serveSandboxControl(
   try {
     if (!brokerOwns()) return;
     if (isSandboxControlRootQuiescing(root)) return;
-    if (taskView.state === 'current' && taskView.observedSource === 'completed') {
+    let startupTaskView = initialTaskView;
+    if (startupTaskView.state === 'current' && startupTaskView.observedSource === 'completed') {
       // Recheck durable re-entry evidence before publishing a trusted startup view.
-      const unverified = { ...taskView, state: 'unknown' as const,
+      const unverified = { ...startupTaskView, state: 'unknown' as const,
         reasonCode: 'SANDBOX_COMPLETED_REENTRY_EVIDENCE_INVALID' };
       try {
-        taskView = await completedReentryView(manifest, inspectContainer) ?? unverified;
+        startupTaskView = await completedReentryView(manifest, inspectContainer) ?? unverified;
       } catch {
-        taskView = unverified;
+        startupTaskView = unverified;
       }
       if (!brokerOwns()) return;
     }
-    writeSandboxControlStatus(manifest, broker, 'starting', null, null, Date.now(), taskView);
+    writeSandboxControlStatus(manifest, broker, 'starting', null, null, Date.now(), startupTaskView);
     if (!brokerOwns()) return;
     appendBrokerAudit(manifest, 'broker-start', {
       pid: broker.pid,
       brokerId: broker.brokerId
     });
     if (!await recoverProcessing(manifest, brokerOwns)) return;
-    try {
-      const published = readSandboxControlStatus(manifest.publicStatusDir);
-      if (published.generation === manifest.generation) taskView = published.taskView;
-    } catch {
-      // The regular heartbeat will publish an invalid or missing projection as unknown.
-    }
+    let taskView = readPublishedTaskView(startupTaskView, 'replace');
     while (!signal.aborted) {
       let settledExecution: ActiveExecution | null = null;
       if (!brokerOwns()) break;
@@ -1194,12 +1196,12 @@ export async function serveSandboxControl(
       if (!reasonCode && !active && taskView.state !== 'current') {
         try {
           const reentered = await completedReentryView(manifest, inspectContainer);
-          adoptCompletedReentry(reentered);
+          taskView = adoptCompletedReentry(reentered, taskView);
         } catch {
           // Invalid or changed re-entry evidence never clears the existing task view.
         }
       }
-      publishBrokerStatus(reasonCode, now);
+      publishBrokerStatus(reasonCode, now, taskView);
       if (settledExecution) {
         const outcome = publishAndCleanupSettled(settledExecution);
         if (outcome === 'break') break;
