@@ -878,6 +878,21 @@ function cleanupPublishedExitExecution(
   return false;
 }
 
+function finishActiveExecutionOnExit(
+  manifest: SandboxControlManifest, execution: ActiveExecution, brokerOwns: () => boolean
+): void {
+  const owned = brokerOwns();
+  if (owned && execution.result && !execution.resultEvidenceWritten) {
+    retryResultEvidence(manifest, execution, execution.result);
+  }
+  if (owned && execution.result && execution.resultEvidenceWritten
+    && cleanupPublishedExitExecution(manifest, execution, execution.result, brokerOwns)) return;
+  execution.prepared.terminate(owned);
+  if (owned && brokerOwns() && !execution.resultEvidenceWritten) {
+    writeSandboxControlResponse(manifest, unknown(execution.request.id));
+  }
+}
+
 function registerExecutionCompletion(
   manifest: SandboxControlManifest, request: SandboxControlRequest,
   preparedExecution: PreparedSandboxControlExecution, execution: ActiveExecution
@@ -1357,21 +1372,7 @@ export async function serveSandboxControl(
     }
   } finally {
     if (active) {
-      const owned = brokerOwns();
-      if (owned && active.result && !active.resultEvidenceWritten) {
-        retryResultEvidence(manifest, active, active.result);
-      }
-      if (owned && active.result && active.resultEvidenceWritten) {
-        if (cleanupPublishedExitExecution(manifest, active, active.result, brokerOwns)) {
-          active = null;
-        }
-      }
-      if (active) {
-        active.prepared.terminate(owned);
-        if (owned && brokerOwns() && active && !active.resultEvidenceWritten) {
-          writeSandboxControlResponse(manifest, unknown(active.request.id));
-        }
-      }
+      finishActiveExecutionOnExit(manifest, active, brokerOwns);
     }
     if (brokerOwns()) {
       appendDiagnosticAudit(manifest, 'broker-stop', { pid: broker.pid, brokerId: broker.brokerId });

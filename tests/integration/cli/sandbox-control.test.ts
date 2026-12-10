@@ -1489,6 +1489,84 @@ test('broker recovery cleans up a normally published large-output terminal', asy
   }
 });
 
+for (const scenario of ['owned', 'lost', 'throws', 'completed'] as const) {
+  test(`broker exit handles an active execution: ${scenario}`, async () => {
+    const root = createTempDir('agent-infra-active-exit-');
+    const requestId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const controller = new AbortController();
+    const terminationCalls: boolean[] = [];
+    const failure = new Error('termination failed');
+    let server: Promise<void> | undefined;
+    try {
+      const manifestPath = writeControlManifest(root, initializeRepository(root));
+      const manifest = readSandboxControlManifest(manifestPath);
+      const startTime = getProcessStartTime(process.pid);
+      assert.ok(startTime);
+      server = serveSandboxControl(manifestPath, controller.signal, {
+        timing: { ...DEFAULT_SANDBOX_CONTROL_TIMING, controlTickMs: 10 },
+        inspectContainer: async () => ({ state: 'found', id: 'container-id', running: true, labels: {} }),
+        bindingCheck: () => null,
+        prepareExecution: async ({ manifest: current, request }) => ({
+          execution: {
+            version: 2, generation: current.generation, requestId: request.id,
+            nonce: 'active-exit-test', phase: 'prepared', updatedAt: Date.now(),
+            child: { pid: process.pid, startTime, processGroupId: null }
+          },
+          completion: scenario === 'completed'
+            ? Promise.resolve({ exitCode: 7, stdout: 'exit result\n', stderr: '' })
+            : new Promise(() => {}),
+          start: () => {
+            if (scenario === 'lost') fs.writeFileSync(path.join(root, 'broker.json'), 'replacement\n');
+            if (scenario === 'completed') queueMicrotask(() => controller.abort());
+            else controller.abort();
+          },
+          terminate: (owned = true) => {
+            terminationCalls.push(owned);
+            if (scenario === 'throws') throw failure;
+            return true;
+          }
+        })
+      });
+      await waitForStatusStateAsync(manifest.publicStatusDir, 'healthy', SANDBOX_CONTROL_TEST_TIMEOUT_MS);
+      atomicWriteJson(path.join(manifest.channelDir, 'requests', `${requestId}.json`), {
+        version: 5, id: requestId, family: 'task-lifecycle',
+        args: ['TASK-20260809-010203', 'cancel', '--agent', 'codex', '--reason', 'active exit']
+      });
+      if (scenario === 'throws') await assert.rejects(server, (error) => error === failure);
+      else await server;
+
+      assert.deepEqual(terminationCalls, scenario === 'completed' ? [] : [scenario !== 'lost']);
+      const responsePath = path.join(manifest.channelDir, 'responses', `${requestId}.json`);
+      const acceptedPath = path.join(manifest.channelDir, 'responses', `${requestId}.accepted.json`);
+      const processingPath = path.join(manifest.processingDir, requestId);
+      const brokerPath = path.join(root, 'broker.json');
+      assert.equal(fs.existsSync(responsePath), scenario === 'owned' || scenario === 'completed');
+      if (scenario === 'owned') assert.equal(JSON.parse(fs.readFileSync(responsePath, 'utf8')).error.code, 'SANDBOX_CONTROL_RESULT_UNKNOWN');
+      if (scenario === 'completed') {
+        const response = JSON.parse(fs.readFileSync(responsePath, 'utf8'));
+        assert.equal(response.exitCode, 7);
+        assert.equal(response.stdout, 'exit result\n');
+      }
+      assert.equal(fs.existsSync(acceptedPath), scenario !== 'completed');
+      assert.equal(fs.existsSync(processingPath), scenario !== 'completed');
+      assert.equal(fs.existsSync(brokerPath), scenario === 'lost' || scenario === 'throws');
+      if (scenario === 'lost') assert.equal(fs.readFileSync(brokerPath, 'utf8'), 'replacement\n');
+      const events = fs.readFileSync(path.join(root, 'audit.ndjson'), 'utf8').trim().split('\n')
+        .map((line) => JSON.parse(line).event);
+      assert.equal(events.includes('broker-stop'), scenario === 'owned' || scenario === 'completed');
+      if (scenario === 'completed') {
+        assert.ok(events.includes('executor-result-evidence-written'));
+        assert.equal(events.includes('executor-result-published'), false);
+        assert.equal(events.at(-1), 'broker-stop');
+      }
+    } finally {
+      controller.abort();
+      await server?.catch(() => undefined);
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
 test('host recovery consumes the production publication audit after broker cleanup', async () => {
   const root = createTempDir('agent-infra-host-recovery-writer-');
   const managedParent = createTempDir('agent-infra-managed-control-');
