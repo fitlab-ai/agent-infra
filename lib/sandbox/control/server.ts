@@ -74,6 +74,7 @@ import { validateSandboxControlIdentity } from './identity-sentinel.ts';
 import {
   mergeSandboxTaskView,
   taskViewForManifest,
+  type SandboxTaskView,
 } from './task-view.ts';
 import { taskCreateOutputUnavailableResult } from '../../task/create-service.ts';
 
@@ -1100,6 +1101,12 @@ export async function serveSandboxControl(
     }
   }
 
+  function adoptCompletedReentry(reentered: SandboxTaskView | null): void {
+    if (reentered && brokerOwns() && !readActiveLease(manifest) && !bindingCheck(manifest)) {
+      taskView = reentered;
+    }
+  }
+
   function publishAndCleanupSettled(settledExecution: ActiveExecution): 'break' | 'return' | 'next' {
     if (!brokerOwns()) return 'break';
     if (!publishSettledExecution(manifest, settledExecution, brokerOwns)) return 'return';
@@ -1172,9 +1179,7 @@ export async function serveSandboxControl(
       if (!reasonCode && !active && taskView.state !== 'current') {
         try {
           const reentered = await completedReentryView(manifest, inspectContainer);
-          if (reentered && brokerOwns() && !readActiveLease(manifest) && !bindingCheck(manifest)) {
-            taskView = reentered;
-          }
+          adoptCompletedReentry(reentered);
         } catch {
           // Invalid or changed re-entry evidence never clears the existing task view.
         }
