@@ -1497,6 +1497,8 @@ for (const scenario of ['owned', 'lost', 'throws', 'completed'] as const) {
     const terminationCalls: boolean[] = [];
     const failure = new Error('termination failed');
     let server: Promise<void> | undefined;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let started = false;
     try {
       const manifestPath = writeControlManifest(root, initializeRepository(root));
       const manifest = readSandboxControlManifest(manifestPath);
@@ -1516,6 +1518,7 @@ for (const scenario of ['owned', 'lost', 'throws', 'completed'] as const) {
             ? Promise.resolve({ exitCode: 7, stdout: 'exit result\n', stderr: '' })
             : new Promise(() => {}),
           start: () => {
+            started = true;
             if (scenario === 'lost') fs.writeFileSync(path.join(root, 'broker.json'), 'replacement\n');
             if (scenario === 'completed') queueMicrotask(() => controller.abort());
             else controller.abort();
@@ -1532,15 +1535,25 @@ for (const scenario of ['owned', 'lost', 'throws', 'completed'] as const) {
         version: 5, id: requestId, family: 'task-lifecycle',
         args: ['TASK-20260809-010203', 'cancel', '--agent', 'codex', '--reason', 'active exit']
       });
-      if (scenario === 'throws') await assert.rejects(server, (error) => error === failure);
-      else await server;
+      const outcome = await Promise.race([
+        server.then(() => null, (error: unknown) => error),
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => {
+            controller.abort();
+            reject(new Error(started ? 'broker did not exit before timeout' : 'request did not reach executor start before timeout'));
+          }, SANDBOX_CONTROL_TEST_TIMEOUT_MS);
+        })
+      ]);
+      assert.ok(started, 'request did not reach executor start before broker exit');
+      if (scenario === 'throws') assert.equal(outcome, failure);
+      else if (outcome !== null) throw outcome;
 
       assert.deepEqual(terminationCalls, scenario === 'completed' ? [] : [scenario !== 'lost']);
       const responsePath = path.join(manifest.channelDir, 'responses', `${requestId}.json`);
       const acceptedPath = path.join(manifest.channelDir, 'responses', `${requestId}.accepted.json`);
       const processingPath = path.join(manifest.processingDir, requestId);
       const brokerPath = path.join(root, 'broker.json');
-      assert.equal(fs.existsSync(responsePath), scenario === 'owned' || scenario === 'completed');
+      if (scenario === 'lost' || scenario === 'throws') assert.equal(fs.existsSync(responsePath), false);
       if (scenario === 'owned') assert.equal(JSON.parse(fs.readFileSync(responsePath, 'utf8')).error.code, 'SANDBOX_CONTROL_RESULT_UNKNOWN');
       if (scenario === 'completed') {
         const response = JSON.parse(fs.readFileSync(responsePath, 'utf8'));
@@ -1553,13 +1566,14 @@ for (const scenario of ['owned', 'lost', 'throws', 'completed'] as const) {
       if (scenario === 'lost') assert.equal(fs.readFileSync(brokerPath, 'utf8'), 'replacement\n');
       const events = fs.readFileSync(path.join(root, 'audit.ndjson'), 'utf8').trim().split('\n')
         .map((line) => JSON.parse(line).event);
-      assert.equal(events.includes('broker-stop'), scenario === 'owned' || scenario === 'completed');
+      if (scenario !== 'completed') assert.equal(events.includes('broker-stop'), scenario === 'owned');
       if (scenario === 'completed') {
         assert.ok(events.includes('executor-result-evidence-written'));
         assert.equal(events.includes('executor-result-published'), false);
         assert.equal(events.at(-1), 'broker-stop');
       }
     } finally {
+      clearTimeout(timeout);
       controller.abort();
       await server?.catch(() => undefined);
       fs.rmSync(root, { recursive: true, force: true });
