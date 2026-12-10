@@ -999,7 +999,7 @@ export async function serveSandboxControl(
   } finally {
     releaseStartup();
   }
-  let active: ActiveExecution | null = null;
+  let active = null as ActiveExecution | null;
   function readInitialTaskView() {
     let startupReceipt: unknown = null;
     if (manifest.taskId) {
@@ -1100,6 +1100,21 @@ export async function serveSandboxControl(
     }
   }
 
+  function publishAndCleanupSettled(settledExecution: ActiveExecution): 'break' | 'return' | 'next' {
+    if (!brokerOwns()) return 'break';
+    if (!publishSettledExecution(manifest, settledExecution, brokerOwns)) return 'return';
+    appendBrokerAudit(manifest, 'executor-result-published', {
+      ...requestAuditFields(manifest, settledExecution.request),
+      resultAvailable: settledExecution.result !== null,
+      resultEvidenceWritten: settledExecution.resultEvidenceWritten,
+      ...(settledExecution.result ? resultAuditFields(settledExecution.result) : {})
+    });
+    if (!brokerOwns()) return 'break';
+    removeAcceptedResponse(manifest, settledExecution.request.id);
+    fs.rmSync(path.join(manifest.processingDir, settledExecution.request.id), { recursive: true, force: true });
+    return 'next';
+  }
+
   try {
     if (!brokerOwns()) return;
     if (isSandboxControlRootQuiescing(root)) return;
@@ -1166,17 +1181,9 @@ export async function serveSandboxControl(
       }
       publishBrokerStatus(reasonCode, now);
       if (settledExecution) {
-        if (!brokerOwns()) break;
-        if (!publishSettledExecution(manifest, settledExecution, brokerOwns)) return;
-        appendBrokerAudit(manifest, 'executor-result-published', {
-          ...requestAuditFields(manifest, settledExecution.request),
-          resultAvailable: settledExecution.result !== null,
-          resultEvidenceWritten: settledExecution.resultEvidenceWritten,
-          ...(settledExecution.result ? resultAuditFields(settledExecution.result) : {})
-        });
-        if (!brokerOwns()) break;
-        removeAcceptedResponse(manifest, settledExecution.request.id);
-        fs.rmSync(path.join(manifest.processingDir, settledExecution.request.id), { recursive: true, force: true });
+        const outcome = publishAndCleanupSettled(settledExecution);
+        if (outcome === 'break') break;
+        if (outcome === 'return') return;
       }
 
       let retiring = false;
@@ -1247,40 +1254,39 @@ export async function serveSandboxControl(
           if (claimed) fs.rmSync(path.dirname(claimed), { recursive: true, force: true });
           return true;
         }
-        try {
+        function claimAndReserve(): { request: SandboxControlRequest; claimPath: string } | null {
           if (isSandboxControlRootQuiescing(root)) {
             retiring = true;
-            break;
+            return null;
           }
           if (!brokerOwns()) {
             retiring = true;
-            break;
+            return null;
           }
-          claimed = claimRequest(manifest, source, id);
+          const claimPath = claimRequest(manifest, source, id);
+          claimed = claimPath;
           appendBrokerAudit(manifest, 'request-claimed', {
             requestId: id,
             requestSourcePath: source,
-            requestClaimedPath: claimed,
-            requestProcessingDir: path.dirname(claimed)
+            requestClaimedPath: claimPath,
+            requestProcessingDir: path.dirname(claimPath)
           });
           if (!brokerOwns()) {
             retiring = true;
-            break;
+            return null;
           }
           consumeRequest(consumedDir, id);
           if (!brokerOwns()) {
             retiring = true;
-            break;
+            return null;
           }
-          const request = validateClaimedRequest(manifest, claimed, reasonCode, active);
+          const request = validateClaimedRequest(manifest, claimPath, reasonCode, active);
           validatedRequest = request;
-          gateValidatedRequest(manifest, request, claimed, bindingCheck);
-          reserveRequestExecution(manifest, request, claimed, options);
-          prepared = await prepareExecution({
-            manifest, manifestPath, request, requestPath: claimed,
-            internalCliPath: options.internalCliPath ?? process.argv[1]!
-          });
-          const preparedExecution = prepared;
+          gateValidatedRequest(manifest, request, claimPath, bindingCheck);
+          reserveRequestExecution(manifest, request, claimPath, options);
+          return { request, claimPath };
+        }
+        function startPrepared(request: SandboxControlRequest, preparedExecution: PreparedSandboxControlExecution | null): 'continue' | 'break' | 'next' {
           if (!preparedExecution) throw new Error('SANDBOX_CONTROL_EXECUTION_PREPARE_INVALID');
           criticalRequestPhase(manifest, request, 'prepared', 'in-progress', `${preparedExecution.execution.child.pid}`);
           appendBrokerAudit(manifest, 'executor-prepared', {
@@ -1299,31 +1305,44 @@ export async function serveSandboxControl(
           active = execution;
           registerExecutionCompletion(manifest, request, preparedExecution, execution);
           if (!brokerOwns()) {
-            prepared.terminate(false);
+            preparedExecution.terminate(false);
             active = null;
             retiring = true;
-            continue;
+            return 'continue';
           }
           recordAcceptedRequest(manifest, request, id);
           if (!brokerOwns()) {
-            prepared.terminate(false);
+            preparedExecution.terminate(false);
             active = null;
             retiring = true;
-            break;
+            return 'break';
           }
           try {
-            criticalRequestPhase(manifest, request, 'start-authorized', 'in-progress', `${prepared.execution.child.pid}`);
+            criticalRequestPhase(manifest, request, 'start-authorized', 'in-progress', `${preparedExecution.execution.child.pid}`);
             appendBrokerAudit(manifest, 'executor-start', {
               ...requestAuditFields(manifest, request),
-              childPid: prepared.execution.child.pid,
-              childStartTime: prepared.execution.child.startTime,
+              childPid: preparedExecution.execution.child.pid,
+              childStartTime: preparedExecution.execution.child.startTime,
               executionPath: executionPath(manifest, request.id)
             });
-            prepared.start(brokerOwns);
+            preparedExecution.start(brokerOwns);
           } catch (error) {
-            if (!compensateStartFailure(error, request, prepared)) break;
-            continue;
+            if (!compensateStartFailure(error, request, preparedExecution)) return 'break';
+            return 'continue';
           }
+          return 'next';
+        }
+        try {
+          const admission = claimAndReserve();
+          if (!admission) break;
+          const { request, claimPath } = admission;
+          prepared = await prepareExecution({
+            manifest, manifestPath, request, requestPath: claimPath,
+            internalCliPath: options.internalCliPath ?? process.argv[1]!
+          });
+          const outcome = startPrepared(request, prepared);
+          if (outcome === 'continue') continue;
+          if (outcome === 'break') break;
         } catch (error) {
           if (!rejectRequest(error)) break;
         }
