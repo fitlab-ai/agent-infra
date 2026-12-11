@@ -1015,7 +1015,6 @@ export async function serveSandboxControl(
   } finally {
     releaseStartup();
   }
-  let active = null as ActiveExecution | null;
   function readInitialTaskView() {
     let startupReceipt: unknown = null;
     if (manifest.taskId) {
@@ -1105,22 +1104,6 @@ export async function serveSandboxControl(
     return { reasonCode, now };
   }
 
-  function publishBrokerStatus(reasonCode: string | null, now: number, taskView: SandboxTaskView): void {
-    const state = reasonCode ? 'parked' : active ? 'busy' : 'healthy';
-    const requestId = active?.request.id ?? null;
-    const stateKey = `${state}:${reasonCode ?? ''}:${requestId ?? ''}`;
-    const taskViewKey = JSON.stringify(taskView);
-    if (brokerOwns() && (stateKey !== lastState || taskViewKey !== lastTaskView || now - lastStatusAt >= timing.controlTickMs)) {
-      writeSandboxControlStatus(manifest, broker, state, reasonCode, requestId, now, taskView);
-      lastStatusAt = now;
-      lastTaskView = taskViewKey;
-    }
-    if (brokerOwns() && stateKey !== lastState) {
-      appendBrokerAudit(manifest, 'broker-state', { state, reasonCode, requestId });
-      lastState = stateKey;
-    }
-  }
-
   function adoptCompletedReentry(reentered: SandboxTaskView | null, taskView: SandboxTaskView): SandboxTaskView {
     if (reentered && brokerOwns() && !readActiveLease(manifest) && !bindingCheck(manifest)) {
       return reentered;
@@ -1143,6 +1126,18 @@ export async function serveSandboxControl(
     return 'next';
   }
 
+  function releaseBrokerRecord(): void {
+    if (brokerOwns()) {
+      appendDiagnosticAudit(manifest, 'broker-stop', { pid: broker.pid, brokerId: broker.brokerId });
+      try {
+        if (fs.readFileSync(brokerPath, 'utf8') === brokerRecord) fs.unlinkSync(brokerPath);
+      } catch {
+        // A newer owner or recovery path owns the record.
+      }
+    }
+  }
+
+  let firstRoundTaskView: SandboxTaskView | null = null;
   try {
     if (!brokerOwns()) return;
     if (isSandboxControlRootQuiescing(root)) return;
@@ -1165,7 +1160,30 @@ export async function serveSandboxControl(
       brokerId: broker.brokerId
     });
     if (!await recoverProcessing(manifest, brokerOwns)) return;
-    let taskView = readPublishedTaskView(startupTaskView, 'replace');
+    firstRoundTaskView = readPublishedTaskView(startupTaskView, 'replace');
+  } finally {
+    if (firstRoundTaskView === null) releaseBrokerRecord();
+  }
+
+  let active = null as ActiveExecution | null;
+  let taskView = firstRoundTaskView;
+  function publishBrokerStatus(reasonCode: string | null, now: number, taskView: SandboxTaskView): void {
+    const state = reasonCode ? 'parked' : active ? 'busy' : 'healthy';
+    const requestId = active?.request.id ?? null;
+    const stateKey = `${state}:${reasonCode ?? ''}:${requestId ?? ''}`;
+    const taskViewKey = JSON.stringify(taskView);
+    if (brokerOwns() && (stateKey !== lastState || taskViewKey !== lastTaskView || now - lastStatusAt >= timing.controlTickMs)) {
+      writeSandboxControlStatus(manifest, broker, state, reasonCode, requestId, now, taskView);
+      lastStatusAt = now;
+      lastTaskView = taskViewKey;
+    }
+    if (brokerOwns() && stateKey !== lastState) {
+      appendBrokerAudit(manifest, 'broker-state', { state, reasonCode, requestId });
+      lastState = stateKey;
+    }
+  }
+
+  try {
     while (!signal.aborted) {
       let settledExecution: ActiveExecution | null = null;
       if (!brokerOwns()) break;
@@ -1377,13 +1395,6 @@ export async function serveSandboxControl(
     if (active) {
       finishActiveExecutionOnExit(manifest, active, brokerOwns);
     }
-    if (brokerOwns()) {
-      appendDiagnosticAudit(manifest, 'broker-stop', { pid: broker.pid, brokerId: broker.brokerId });
-      try {
-        if (fs.readFileSync(brokerPath, 'utf8') === brokerRecord) fs.unlinkSync(brokerPath);
-      } catch {
-        // A newer owner or recovery path owns the record.
-      }
-    }
+    releaseBrokerRecord();
   }
 }
