@@ -1354,20 +1354,21 @@ export async function serveSandboxControl(
           }
           return 'next';
         }
+        let shouldStopScanning = true;
         try {
           const admission = claimAndReserve();
-          if (!admission) break;
-          const { request, claimPath } = admission;
-          prepared = await prepareExecution({
-            manifest, manifestPath, request, requestPath: claimPath,
-            internalCliPath: options.internalCliPath ?? process.argv[1]!
-          });
-          const outcome = startPrepared(request, prepared);
-          if (outcome === 'continue') continue;
-          if (outcome === 'break') break;
+          if (admission) {
+            const { request, claimPath } = admission;
+            prepared = await prepareExecution({
+              manifest, manifestPath, request, requestPath: claimPath,
+              internalCliPath: options.internalCliPath ?? process.argv[1]!
+            });
+            shouldStopScanning = startPrepared(request, prepared) === 'break';
+          }
         } catch (error) {
-          if (!rejectRequest(error)) break;
+          shouldStopScanning = !rejectRequest(error);
         }
+        if (shouldStopScanning) break;
       }
       if (retiring || !brokerOwns()) break;
       await delay(timing.controlTickMs);
