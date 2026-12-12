@@ -951,6 +951,41 @@ function recordAcceptedRequest(
   });
 }
 
+type PreparedStartResult = 'continue' | 'break' | 'next' | { startError: unknown };
+
+function requestFileNames(requestsDir: string, quiescing: boolean): string[] {
+  return quiescing ? [] : fs.readdirSync(requestsDir).sort().filter((name) => /^[a-f0-9-]{16,64}\.json$/.test(name));
+}
+
+function acceptAndStartPrepared(
+  manifest: SandboxControlManifest, request: SandboxControlRequest, id: string,
+  prepared: PreparedSandboxControlExecution, execution: ActiveExecution, brokerOwns: () => boolean
+): PreparedStartResult {
+  registerExecutionCompletion(manifest, request, prepared, execution);
+  if (!brokerOwns()) {
+    prepared.terminate(false);
+    return 'continue';
+  }
+  recordAcceptedRequest(manifest, request, id);
+  if (!brokerOwns()) {
+    prepared.terminate(false);
+    return 'break';
+  }
+  try {
+    criticalRequestPhase(manifest, request, 'start-authorized', 'in-progress', `${prepared.execution.child.pid}`);
+    appendBrokerAudit(manifest, 'executor-start', {
+      ...requestAuditFields(manifest, request),
+      childPid: prepared.execution.child.pid,
+      childStartTime: prepared.execution.child.startTime,
+      executionPath: executionPath(manifest, request.id)
+    });
+    prepared.start(brokerOwns);
+  } catch (error) {
+    return { startError: error };
+  }
+  return 'next';
+}
+
 export async function serveSandboxControl(
   manifestPath: string,
   signal: AbortSignal = new AbortController().signal,
@@ -1225,8 +1260,7 @@ export async function serveSandboxControl(
       let retiring = false;
       const quiescing = isSandboxControlRootQuiescing(root);
       if (quiescing && !active) break;
-      for (const name of quiescing ? [] : fs.readdirSync(requestsDir).sort()) {
-        if (!/^[a-f0-9-]{16,64}\.json$/.test(name)) continue;
+      for (const name of requestFileNames(requestsDir, quiescing)) {
         const id = name.slice(0, -5);
         const source = path.join(requestsDir, name);
         let claimed: string | null = null;
@@ -1339,34 +1373,16 @@ export async function serveSandboxControl(
             resultEvidenceWritten: false, failure: null, settled: false
           };
           active = execution;
-          registerExecutionCompletion(manifest, request, preparedExecution, execution);
-          if (!brokerOwns()) {
-            preparedExecution.terminate(false);
-            active = null;
-            retiring = true;
+          const start = acceptAndStartPrepared(manifest, request, id, preparedExecution, execution, brokerOwns);
+          if (typeof start === 'object') {
+            if (!compensateStartFailure(start.startError, request, preparedExecution)) return 'break';
             return 'continue';
           }
-          recordAcceptedRequest(manifest, request, id);
-          if (!brokerOwns()) {
-            preparedExecution.terminate(false);
+          if (start !== 'next') {
             active = null;
             retiring = true;
-            return 'break';
           }
-          try {
-            criticalRequestPhase(manifest, request, 'start-authorized', 'in-progress', `${preparedExecution.execution.child.pid}`);
-            appendBrokerAudit(manifest, 'executor-start', {
-              ...requestAuditFields(manifest, request),
-              childPid: preparedExecution.execution.child.pid,
-              childStartTime: preparedExecution.execution.child.startTime,
-              executionPath: executionPath(manifest, request.id)
-            });
-            preparedExecution.start(brokerOwns);
-          } catch (error) {
-            if (!compensateStartFailure(error, request, preparedExecution)) return 'break';
-            return 'continue';
-          }
-          return 'next';
+          return start;
         }
         let shouldStopScanning = true;
         try {
