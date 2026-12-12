@@ -1111,19 +1111,20 @@ export async function serveSandboxControl(
     return taskView;
   }
 
-  function publishAndCleanupSettled(settledExecution: ActiveExecution): 'break' | 'return' | 'next' {
-    if (!brokerOwns()) return 'break';
-    if (!publishSettledExecution(manifest, settledExecution, brokerOwns)) return 'return';
+  function publishAndCleanupSettled(settledExecution: ActiveExecution | null): boolean {
+    if (!settledExecution) return true;
+    if (!brokerOwns()) return false;
+    if (!publishSettledExecution(manifest, settledExecution, brokerOwns)) return false;
     appendBrokerAudit(manifest, 'executor-result-published', {
       ...requestAuditFields(manifest, settledExecution.request),
       resultAvailable: settledExecution.result !== null,
       resultEvidenceWritten: settledExecution.resultEvidenceWritten,
       ...(settledExecution.result ? resultAuditFields(settledExecution.result) : {})
     });
-    if (!brokerOwns()) return 'break';
+    if (!brokerOwns()) return false;
     removeAcceptedResponse(manifest, settledExecution.request.id);
     fs.rmSync(path.join(manifest.processingDir, settledExecution.request.id), { recursive: true, force: true });
-    return 'next';
+    return true;
   }
 
   function releaseBrokerRecord(): void {
@@ -1167,9 +1168,8 @@ export async function serveSandboxControl(
 
   let active = null as ActiveExecution | null;
   let taskView = firstRoundTaskView;
-  function publishBrokerStatus(reasonCode: string | null, now: number, taskView: SandboxTaskView): void {
-    const state = reasonCode ? 'parked' : active ? 'busy' : 'healthy';
-    const requestId = active?.request.id ?? null;
+  function publishBrokerStatus(reasonCode: string | null, now: number, taskView: SandboxTaskView, requestId: string | null): void {
+    const state = reasonCode ? 'parked' : requestId !== null ? 'busy' : 'healthy';
     const stateKey = `${state}:${reasonCode ?? ''}:${requestId ?? ''}`;
     const taskViewKey = JSON.stringify(taskView);
     if (brokerOwns() && (stateKey !== lastState || taskViewKey !== lastTaskView || now - lastStatusAt >= timing.controlTickMs)) {
@@ -1219,12 +1219,8 @@ export async function serveSandboxControl(
           // Invalid or changed re-entry evidence never clears the existing task view.
         }
       }
-      publishBrokerStatus(reasonCode, now, taskView);
-      if (settledExecution) {
-        const outcome = publishAndCleanupSettled(settledExecution);
-        if (outcome === 'break') break;
-        if (outcome === 'return') return;
-      }
+      publishBrokerStatus(reasonCode, now, taskView, active?.request.id ?? null);
+      if (!publishAndCleanupSettled(settledExecution)) break;
 
       let retiring = false;
       const quiescing = isSandboxControlRootQuiescing(root);
