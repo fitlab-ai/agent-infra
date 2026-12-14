@@ -986,17 +986,15 @@ function acceptAndStartPrepared(
   return 'next';
 }
 
-export async function serveSandboxControl(
-  manifestPath: string,
-  signal: AbortSignal = new AbortController().signal,
-  options: {
-    timing?: SandboxControlTimingPolicy;
-    inspectContainer?: (manifest: SandboxControlManifest) => Promise<ContainerObservation>;
-    bindingCheck?: (manifest: SandboxControlManifest) => string | null;
-    prepareExecution?: typeof prepareSandboxControlExecution;
-    internalCliPath?: string;
-  } = {}
-): Promise<void> {
+type SandboxControlServeOptions = {
+  timing?: SandboxControlTimingPolicy;
+  inspectContainer?: (manifest: SandboxControlManifest) => Promise<ContainerObservation>;
+  bindingCheck?: (manifest: SandboxControlManifest) => string | null;
+  prepareExecution?: typeof prepareSandboxControlExecution;
+  internalCliPath?: string;
+};
+
+function readBrokerStartupInputs(manifestPath: string, options: SandboxControlServeOptions) {
   const timing = options.timing ?? DEFAULT_SANDBOX_CONTROL_TIMING;
   const inspectContainer = options.inspectContainer ?? ((value: SandboxControlManifest) => inspectSandboxControlContainer(value));
   const bindingCheck = options.bindingCheck ?? bindingReason;
@@ -1006,6 +1004,16 @@ export async function serveSandboxControl(
   assertCurrentSandboxControlIdentity(manifest, manifestPath);
   const startTime = getProcessStartTime(process.pid);
   if (!startTime) throw new Error('SANDBOX_CONTROL_BROKER_IDENTITY_UNAVAILABLE');
+  return { timing, inspectContainer, bindingCheck, prepareExecution, manifest, root, startTime };
+}
+
+export async function serveSandboxControl(
+  manifestPath: string,
+  signal: AbortSignal = new AbortController().signal,
+  options: SandboxControlServeOptions = {}
+): Promise<void> {
+  const { timing, inspectContainer, bindingCheck, prepareExecution, manifest, root, startTime } =
+    readBrokerStartupInputs(manifestPath, options);
   const brokerId = randomUUID();
   const releaseStartup = await acquireSandboxControlBrokerStartup(root, { pid: process.pid, startTime, brokerId });
   const requestsDir = path.join(manifest.channelDir, 'requests');
@@ -1087,65 +1095,57 @@ export async function serveSandboxControl(
   let lastState = '';
   let lastTaskView = '';
   let lastStatusAt = 0;
-  const availability = (() => {
-    let nextBindingCheckAt = 0;
-    let nextContainerHeartbeatAt = Date.now() + timing.containerHeartbeatMs;
-    let containerReasonCode: string | null = null;
-    let containerBackoffMs = timing.parkedBindingInitialMs;
-    let bindingReasonCode: string | null = null;
-    let bindingBackoffMs: number = timing.parkedBindingInitialMs;
-    function applyContainerHeartbeat(observation: ContainerObservation): void {
-      if (observation.state === 'found') {
-        containerReasonCode = null;
-        containerBackoffMs = timing.parkedBindingInitialMs;
-        nextContainerHeartbeatAt = Date.now() + timing.containerHeartbeatMs;
-      } else {
-        const missing = observation.state === 'absent';
-        containerReasonCode = missing ? 'SANDBOX_CONTROL_CONTAINER_ABSENT' : 'SANDBOX_CONTROL_CONTAINER_UNKNOWN';
-        appendDiagnosticAudit(manifest, missing ? 'container-heartbeat-absent' : 'container-heartbeat-unknown', {
-          reason: observation.state === 'unknown' ? observation.reason : 'recorded container was not found'
-        });
-        const backoff = nextSandboxControlBackoff(containerBackoffMs, timing.slowCheckMs);
-        nextContainerHeartbeatAt = Date.now() + backoff.delayMs;
-        containerBackoffMs = backoff.nextDelayMs;
-      }
+  let nextBindingCheckAt = 0;
+  let nextContainerHeartbeatAt = Date.now() + timing.containerHeartbeatMs;
+  let containerReasonCode: string | null = null;
+  let containerBackoffMs = timing.parkedBindingInitialMs;
+  let bindingReasonCode: string | null = null;
+  let bindingBackoffMs: number = timing.parkedBindingInitialMs;
+  function applyContainerHeartbeat(observation: ContainerObservation): void {
+    if (observation.state === 'found') {
+      containerReasonCode = null;
+      containerBackoffMs = timing.parkedBindingInitialMs;
+      nextContainerHeartbeatAt = Date.now() + timing.containerHeartbeatMs;
+    } else {
+      const missing = observation.state === 'absent';
+      containerReasonCode = missing ? 'SANDBOX_CONTROL_CONTAINER_ABSENT' : 'SANDBOX_CONTROL_CONTAINER_UNKNOWN';
+      appendDiagnosticAudit(manifest, missing ? 'container-heartbeat-absent' : 'container-heartbeat-unknown', {
+        reason: observation.state === 'unknown' ? observation.reason : 'recorded container was not found'
+      });
+      const backoff = nextSandboxControlBackoff(containerBackoffMs, timing.slowCheckMs);
+      nextContainerHeartbeatAt = Date.now() + backoff.delayMs;
+      containerBackoffMs = backoff.nextDelayMs;
     }
+  }
 
-    function refreshAvailability(): { reasonCode: string | null; now: number } | null {
-      let reasonCode: string | null = null;
-      try {
+  function refreshAvailability(): { reasonCode: string | null; now: number } | null {
+    let reasonCode: string | null = null;
+    try {
+      if (!brokerOwns()) return null;
+      if (cleanupStaleSandboxControlLease(manifest)) {
         if (!brokerOwns()) return null;
-        if (cleanupStaleSandboxControlLease(manifest)) {
-          if (!brokerOwns()) return null;
-          appendBrokerAudit(manifest, 'lease-stale-cleanup');
-        }
-        if (readActiveLease(manifest)) reasonCode = 'SANDBOX_CONTROL_HANDOFF_ACTIVE';
-      } catch {
-        reasonCode = 'SANDBOX_CONTROL_HANDOFF_ACTIVE';
+        appendBrokerAudit(manifest, 'lease-stale-cleanup');
       }
-      const now = Date.now();
-      if (now >= nextBindingCheckAt) {
-        bindingReasonCode = bindingCheck(manifest);
-        if (bindingReasonCode) {
-          const backoff = nextSandboxControlBackoff(bindingBackoffMs, timing.slowCheckMs);
-          nextBindingCheckAt = now + backoff.delayMs;
-          bindingBackoffMs = backoff.nextDelayMs;
-        } else {
-          nextBindingCheckAt = now + timing.slowCheckMs;
-          bindingBackoffMs = timing.parkedBindingInitialMs;
-        }
-      }
-      reasonCode ??= containerReasonCode;
-      reasonCode ??= bindingReasonCode;
-      return { reasonCode, now };
+      if (readActiveLease(manifest)) reasonCode = 'SANDBOX_CONTROL_HANDOFF_ACTIVE';
+    } catch {
+      reasonCode = 'SANDBOX_CONTROL_HANDOFF_ACTIVE';
     }
-
-    return {
-      heartbeatDue: (now: number) => now >= nextContainerHeartbeatAt,
-      applyContainerHeartbeat,
-      refreshAvailability
-    };
-  })();
+    const now = Date.now();
+    if (now >= nextBindingCheckAt) {
+      bindingReasonCode = bindingCheck(manifest);
+      if (bindingReasonCode) {
+        const backoff = nextSandboxControlBackoff(bindingBackoffMs, timing.slowCheckMs);
+        nextBindingCheckAt = now + backoff.delayMs;
+        bindingBackoffMs = backoff.nextDelayMs;
+      } else {
+        nextBindingCheckAt = now + timing.slowCheckMs;
+        bindingBackoffMs = timing.parkedBindingInitialMs;
+      }
+    }
+    reasonCode ??= containerReasonCode;
+    reasonCode ??= bindingReasonCode;
+    return { reasonCode, now };
+  }
 
   function adoptCompletedReentry(reentered: SandboxTaskView | null, taskView: SandboxTaskView): SandboxTaskView {
     if (reentered && brokerOwns() && !readActiveLease(manifest) && !bindingCheck(manifest)) {
@@ -1235,7 +1235,7 @@ export async function serveSandboxControl(
         retryResultEvidence(manifest, active, active.result);
       }
       const heartbeatNow = Date.now();
-      if (availability.heartbeatDue(heartbeatNow)) {
+      if (heartbeatNow >= nextContainerHeartbeatAt) {
         let observation: ContainerObservation;
         try {
           observation = await inspectContainer(manifest);
@@ -1243,7 +1243,7 @@ export async function serveSandboxControl(
           observation = { state: 'unknown', reason: controlError(error).code };
         }
         if (!brokerOwns()) break;
-        availability.applyContainerHeartbeat(observation);
+        applyContainerHeartbeat(observation);
       }
 
       if (active?.settled) {
@@ -1251,9 +1251,9 @@ export async function serveSandboxControl(
         settledExecution = active;
         active = null;
       }
-      const snapshot = availability.refreshAvailability();
-      if (!snapshot) break;
-      const { reasonCode, now } = snapshot;
+      const availability = refreshAvailability();
+      if (!availability) break;
+      const { reasonCode, now } = availability;
       if (!reasonCode && !active && taskView.state !== 'current') {
         try {
           const reentered = await completedReentryView(manifest, inspectContainer);
