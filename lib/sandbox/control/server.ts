@@ -986,17 +986,15 @@ function acceptAndStartPrepared(
   return 'next';
 }
 
-export async function serveSandboxControl(
-  manifestPath: string,
-  signal: AbortSignal = new AbortController().signal,
-  options: {
-    timing?: SandboxControlTimingPolicy;
-    inspectContainer?: (manifest: SandboxControlManifest) => Promise<ContainerObservation>;
-    bindingCheck?: (manifest: SandboxControlManifest) => string | null;
-    prepareExecution?: typeof prepareSandboxControlExecution;
-    internalCliPath?: string;
-  } = {}
-): Promise<void> {
+type SandboxControlServeOptions = {
+  timing?: SandboxControlTimingPolicy;
+  inspectContainer?: (manifest: SandboxControlManifest) => Promise<ContainerObservation>;
+  bindingCheck?: (manifest: SandboxControlManifest) => string | null;
+  prepareExecution?: typeof prepareSandboxControlExecution;
+  internalCliPath?: string;
+};
+
+function readBrokerStartupInputs(manifestPath: string, options: SandboxControlServeOptions) {
   const timing = options.timing ?? DEFAULT_SANDBOX_CONTROL_TIMING;
   const inspectContainer = options.inspectContainer ?? ((value: SandboxControlManifest) => inspectSandboxControlContainer(value));
   const bindingCheck = options.bindingCheck ?? bindingReason;
@@ -1006,6 +1004,16 @@ export async function serveSandboxControl(
   assertCurrentSandboxControlIdentity(manifest, manifestPath);
   const startTime = getProcessStartTime(process.pid);
   if (!startTime) throw new Error('SANDBOX_CONTROL_BROKER_IDENTITY_UNAVAILABLE');
+  return { timing, inspectContainer, bindingCheck, prepareExecution, manifest, root, startTime };
+}
+
+export async function serveSandboxControl(
+  manifestPath: string,
+  signal: AbortSignal = new AbortController().signal,
+  options: SandboxControlServeOptions = {}
+): Promise<void> {
+  const { timing, inspectContainer, bindingCheck, prepareExecution, manifest, root, startTime } =
+    readBrokerStartupInputs(manifestPath, options);
   const brokerId = randomUUID();
   const releaseStartup = await acquireSandboxControlBrokerStartup(root, { pid: process.pid, startTime, brokerId });
   const requestsDir = path.join(manifest.channelDir, 'requests');
