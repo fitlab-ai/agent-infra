@@ -2,7 +2,7 @@
 
 [← Back to README](../../README.md) · [中文](../zh-CN/platform-support.md)
 
-agent-infra runs on macOS, Linux, and Windows. The CLI itself only needs Node.js (>=22.13.0); container-related features (`ai sandbox *`) additionally need Docker with Docker Buildx and a working BuildKit builder. Verify the build prerequisite with `docker buildx inspect --bootstrap`.
+agent-infra runs on macOS, Linux, and Windows. The CLI itself only needs Node.js 22.14.0+ on 22.x, or 23.6.0+; container-related features (`ai sandbox *`) additionally need Docker with Docker Buildx and a working BuildKit builder. Verify the build prerequisite with `docker buildx inspect --bootstrap`.
 
 Opt-in sandbox build proxy inheritance (`-B`) has a narrower support baseline: Docker Engine >=20.10.0 and BuildKit >=0.9.0 on every visible builder node. Proxy values are passed only to build steps; daemon/builder proxy configuration remains engine-specific on native Docker, Docker Desktop, OrbStack, Colima, and WSL2.
 
@@ -130,7 +130,7 @@ These configurations are not actively tested in this release:
 
 ## Windows
 
-- `ai init`, `ai sync`, etc.: should work after `npm install -g @fitlab-ai/agent-infra` (Node.js >= 22.13.0). Not actively tested in this release.
+- `ai init`, `ai sync`, etc.: should work after `npm install -g @fitlab-ai/agent-infra` (Node.js 22.14.0+ on 22.x, or 23.6.0+). Not actively tested in this release.
 - `ai sandbox *`: supported on Windows via WSL2 + Docker Desktop.
 
 Before running `ai sandbox create`, install Windows 11 with WSL2, configure a default Linux distribution, install Docker Desktop, and enable Docker Desktop's WSL integration for that distribution.

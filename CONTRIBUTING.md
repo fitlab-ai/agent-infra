@@ -21,7 +21,7 @@ We use [Git](https://git-scm.com/) for version control, and the project follows 
 ### Prerequisites
 
 - Git
-- Node.js >= 22.13.0 (for the built-in test runner `node:test`)
+- Node.js 22.14.0+ on 22.x, or 23.6.0+ (project runtime and tests)
 - A shell (sh/bash/zsh)
 
 ### Quick Start
@@ -167,7 +167,7 @@ We follow the [Conventional Commits](https://www.conventionalcommits.org/) speci
 
 ## Testing
 
-- Test framework: Node.js built-in test runner (`node:test`, requires Node.js >= 22.13.0)
+- Test framework: Node.js built-in test runner (`node:test`)
 - Build command: `npm run build` (required after modifying `src/`, `lib/defaults.json`, or version information)
 - Run command: `npm test`
 - Equivalent to: `node scripts/build-inline.js --check && node --test tests/*.test.js`
