@@ -16,15 +16,6 @@
       "metric": 137,
       "normalizedMessage": "complexity=137",
       "count": 1
-    },
-    {
-      "file": "lib/sandbox/control/server.ts",
-      "ruleId": "max-depth",
-      "stableId": "4db70cefc7f1fcd3c885d55612f9dff6eebd9da6b000c980a70f6ad2f1073d14",
-      "displayName": "serveSandboxControl",
-      "metric": 6,
-      "normalizedMessage": "depth=6",
-      "count": 25
     }
   ]
 }
