@@ -2,7 +2,7 @@
 
 [← 返回 README](../../README.zh-CN.md) · [English](../en/platform-support.md)
 
-agent-infra 支持 macOS、Linux 和 Windows。CLI 本身只需要 Node.js (>=22.9.0)；容器相关功能（`ai sandbox *`）额外需要带 Docker Buildx 且 BuildKit builder 可用的 Docker。可用 `docker buildx inspect --bootstrap` 验证此前置条件。
+agent-infra 支持 macOS、Linux 和 Windows。CLI 本身只需要 Node.js (>=22.13.0)；容器相关功能（`ai sandbox *`）额外需要带 Docker Buildx 且 BuildKit builder 可用的 Docker。可用 `docker buildx inspect --bootstrap` 验证此前置条件。
 
 选择性启用的沙箱构建代理继承（`-B`）有更严格的支持基线：Docker Engine >=20.10.0，且所有可见 builder 节点的 BuildKit >=0.9.0。代理值只传给 build step；native Docker、Docker Desktop、OrbStack、Colima 与 WSL2 的 daemon/builder 代理仍需分别配置。
 
@@ -130,7 +130,7 @@ Rootless 模式的已知差异：
 
 ## Windows
 
-- `ai init`、`ai sync` 等：执行 `npm install -g @fitlab-ai/agent-infra` 后理论上可用（需 Node.js >= 22.9.0）。本期未做主动验证。
+- `ai init`、`ai sync` 等：执行 `npm install -g @fitlab-ai/agent-infra` 后理论上可用（需 Node.js >= 22.13.0）。本期未做主动验证。
 - `ai sandbox *`：Windows 通过 WSL2 + Docker Desktop 支持。
 
 运行 `ai sandbox create` 前，请先准备 Windows 11、WSL2、默认 Linux distribution、Docker Desktop，并在 Docker Desktop 中为该 distribution 启用 WSL integration。

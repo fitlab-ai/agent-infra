@@ -9,9 +9,9 @@ import { PUBLIC_CLI_COMMAND_ALIASES } from '../lib/internal/cli-route-inventory.
 
 // Node.js version check
 const [major = 0, minor = 0] = process.versions.node.split('.').map((part) => parseInt(part, 10));
-if (major < 22 || (major === 22 && minor < 9)) {
+if (major < 22 || (major === 22 && minor < 13)) {
   process.stderr.write(
-    `agent-infra requires Node.js >= 22.9.0 (current: ${process.version})\n`
+    `agent-infra requires Node.js >= 22.13.0 (current: ${process.version})\n`
   );
   process.exit(1);
 }

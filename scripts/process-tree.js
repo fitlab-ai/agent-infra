@@ -1,4 +1,4 @@
-import spawn from 'cross-spawn';
+import { spawn } from 'cross-spawn';
 
 function terminateDirectChild(child, signal) {
   try {

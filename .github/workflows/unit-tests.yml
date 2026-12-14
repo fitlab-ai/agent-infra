@@ -171,7 +171,7 @@ jobs:
         run: node scripts/run-tests.js --skip-build "tests/e2e/**/*.test.ts"
 
   minimum-node-baseline:
-    name: ubuntu-latest / Node 22.9.0 minimum baseline
+    name: ubuntu-latest / Node 22.13.0 minimum baseline
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -187,7 +187,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 22.9.0
+          node-version: 22.13.0
           cache: npm
 
       - name: Install dependencies

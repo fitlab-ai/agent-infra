@@ -23,7 +23,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 22.9.0
+          node-version: 22.13.0
 
       - name: Sync in-labels
         env:

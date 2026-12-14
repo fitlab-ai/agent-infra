@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import spawn from 'cross-spawn';
+import { spawn } from 'cross-spawn';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
