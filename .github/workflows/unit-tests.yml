@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   lint-complexity:
-    name: lint complexity / Node 22.13.0
+    name: lint complexity / Node 22.14.0
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -24,7 +24,7 @@ jobs:
       - name: Setup supported lint runtime
         uses: actions/setup-node@v7
         with:
-          node-version: 22.13.0
+          node-version: 22.14.0
           cache: npm
           cache-dependency-path: tools/eslint/package-lock.json
 
@@ -171,7 +171,7 @@ jobs:
         run: node scripts/run-tests.js --skip-build "tests/e2e/**/*.test.ts"
 
   minimum-node-baseline:
-    name: ubuntu-latest / Node 22.13.0 minimum baseline
+    name: ubuntu-latest / Node 22.14.0 minimum baseline
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -187,7 +187,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 22.13.0
+          node-version: 22.14.0
           cache: npm
 
       - name: Install dependencies

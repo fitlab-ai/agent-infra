@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
+import { NODE_RUNTIME_REQUIREMENT, supportsRequiredNodeApi } from '../node-runtime.ts';
 
 type NativeFsExtensions = Readonly<{
   tryLock: (fd: number) => boolean;
@@ -17,6 +18,9 @@ export const NATIVE_LOCK_PRIMITIVE = process.platform === 'win32' ? 'LockFileEx'
   : process.platform === 'linux' ? 'F_OFD_SETLK' : 'flock';
 
 function loadNative(): NativeFsExtensions {
+  if (!supportsRequiredNodeApi()) {
+    throw new Error(`FILE_LOCK_UNSUPPORTED: native locking requires Node.js ${NODE_RUNTIME_REQUIREMENT} (current: ${process.version})`);
+  }
   try {
     return require('fs-native-extensions') as NativeFsExtensions;
   } catch (error) {

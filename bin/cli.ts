@@ -6,12 +6,12 @@ import {
   TaskViewOperationError
 } from '../lib/internal/task-operation-registry.ts';
 import { PUBLIC_CLI_COMMAND_ALIASES } from '../lib/internal/cli-route-inventory.ts';
+import { NODE_RUNTIME_REQUIREMENT, supportsRequiredNodeApi } from '../lib/node-runtime.ts';
 
 // Node.js version check
-const [major = 0, minor = 0] = process.versions.node.split('.').map((part) => parseInt(part, 10));
-if (major < 22 || (major === 22 && minor < 13)) {
+if (!supportsRequiredNodeApi()) {
   process.stderr.write(
-    `agent-infra requires Node.js >= 22.13.0 (current: ${process.version})\n`
+    `agent-infra requires Node.js ${NODE_RUNTIME_REQUIREMENT} (current: ${process.version})\n`
   );
   process.exit(1);
 }

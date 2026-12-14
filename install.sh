@@ -4,6 +4,7 @@
 set -e
 
 NPM_PACKAGE="@fitlab-ai/agent-infra"
+NODE_REQUIREMENT="22.14.0+ on 22.x or 23.6.0+ (Node-API 10)"
 
 # ---------- helpers ----------
 info()  { printf '  \033[1;34m>\033[0m %s\n' "$*"; }
@@ -13,21 +14,21 @@ err()   { printf '  \033[1;31m✗\033[0m %s\n' "$*" >&2; }
 
 # ---------- pre-checks ----------
 if ! command -v node >/dev/null 2>&1; then
-  err "Node.js >= 22.13.0 is required but not found."
+  err "Node.js $NODE_REQUIREMENT is required but not found."
   err "Install Node.js: https://nodejs.org/"
   exit 1
 fi
 
-NODE_MIN_OK=$(node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 13) ? 0 : 1)' 2>/dev/null && echo 1 || echo 0)
+NODE_MIN_OK=$(node -e 'process.exit(Number(process.versions.napi || 0) >= 10 ? 0 : 1)' 2>/dev/null && echo 1 || echo 0)
 if [ "$NODE_MIN_OK" != 1 ]; then
-  err "Node.js >= 22.13.0 is required (current: $(node --version))."
+  err "Node.js $NODE_REQUIREMENT is required (current: $(node --version))."
   err "Please upgrade: https://nodejs.org/"
   exit 1
 fi
 
 if ! command -v npm >/dev/null 2>&1; then
   err "npm is required but not found."
-  err "npm is bundled with Node.js >= 22.13.0. Please reinstall Node.js: https://nodejs.org/"
+  err "npm is bundled with Node.js $NODE_REQUIREMENT. Please reinstall Node.js: https://nodejs.org/"
   exit 1
 fi
 
