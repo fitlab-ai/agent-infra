@@ -38,7 +38,7 @@
     "templates/"
   ],
   "engines": {
-    "node": ">=22.9.0"
+    "node": ">=22.13.0"
   },
   "keywords": [
     "ai",
@@ -54,7 +54,7 @@
   "dependencies": {
     "@clack/prompts": "1.9.0",
     "@larksuiteoapi/node-sdk": "^1.68.0",
-    "cross-spawn": "^7.1.2",
+    "cross-spawn": "^8.0.0",
     "fs-native-extensions": "1.5.5",
     "picocolors": "1.1.1",
     "semver": "^7.8.1",
@@ -78,7 +78,6 @@
     "prepublishOnly": "node scripts/run-tests.js \"tests/**/*.test.ts\""
   },
   "devDependencies": {
-    "@types/cross-spawn": "^6.0.6",
     "@types/node": "^22.20.0",
     "@types/semver": "^7.7.1",
     "typescript": "~7.0"

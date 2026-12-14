@@ -290,7 +290,7 @@ if (args[0] === "api" && args.some((arg) => /\/issues\/\d+\/comments\?per_page=1
   }
 
   const remoteComments = comments?.map((comment, index) => ({ id: index + 1, ...comment })) || [];
-  process.stdout.write(JSON.stringify([remoteComments]));
+  fs.writeFileSync(1, JSON.stringify([remoteComments]));
   process.exit(0);
 }
 

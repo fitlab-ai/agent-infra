@@ -1,5 +1,5 @@
 import process from 'node:process';
-import spawn from 'cross-spawn';
+import { spawnSync } from 'cross-spawn';
 
 import semver from 'semver';
 
@@ -88,7 +88,7 @@ function defaultRunner(args: string[], options: RunOptions): RunResult {
   }
   const stockVersion = !process.env.AGENT_INFRA_GH_BIN && !process.env.AGENT_INFRA_GH_ARGS_JSON
     && args.length === 1 && args[0] === '--version' && options.input === undefined;
-  const result = spawn.sync(command, [...prefix, ...args], {
+  const result = spawnSync(command, [...prefix, ...args], {
     cwd: options.cwd,
     encoding: 'utf8',
     env: process.env,
