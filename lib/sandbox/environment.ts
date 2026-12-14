@@ -29,6 +29,14 @@ const TASK_CONTROL_CONFIG_KEYS = [
 ] as const;
 
 type NativeDirectoryProbe = 'present' | 'absent' | 'unknown';
+type NativeFsBinding = {
+  internalModuleStat(filePath: string): number;
+  internalModuleStat(receiver: NativeFsBinding, filePath: string): number;
+};
+
+// Node 22.18 and 24.0 removed the explicit receiver from this native call.
+const [nodeMajor = 0, nodeMinor = 0] = process.versions.node.split('.').map(Number);
+const statNeedsReceiver = (nodeMajor === 22 && nodeMinor < 18) || nodeMajor === 23;
 
 function nativeDirectoryProbe(candidate: string): NativeDirectoryProbe {
   if (process.platform === 'linux') {
@@ -36,10 +44,12 @@ function nativeDirectoryProbe(candidate: string): NativeDirectoryProbe {
       // Linux sandboxes use this fixed mount as a host/sandbox trust anchor.
       // Do not let a preload replace the ordinary node:fs probe and select host routing.
       const binding = (process as unknown as {
-        binding(name: string): { internalModuleStat(filePath: string): number }
+        binding(name: string): NativeFsBinding
       }).binding('fs');
       if (!Function.prototype.toString.call(binding.internalModuleStat).includes('[native code]')) return 'unknown';
-      const result = binding.internalModuleStat(candidate);
+      const result = statNeedsReceiver
+        ? binding.internalModuleStat(binding, candidate)
+        : binding.internalModuleStat(candidate);
       if (result === 1) return 'present';
       if (result === -2) return 'absent';
       return 'unknown';

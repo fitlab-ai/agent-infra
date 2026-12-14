@@ -55,9 +55,9 @@ fs.statSync = function statSync(file, ...args) {
 // its child CLI processes as direct-host callers while leaving production's
 // native mount probe intact. Security tests that need the real mount clear
 // NODE_OPTIONS for their isolated child process.
-const nativeLikeInternalModuleStat = function internalModuleStat(file) {
-  if (file === fixedStatusMount) return -2;
-  return originalBinding('fs').internalModuleStat(file);
+const nativeLikeInternalModuleStat = function internalModuleStat(...args) {
+  if (args.at(-1) === fixedStatusMount) return -2;
+  return originalBinding('fs').internalModuleStat(...args);
 };
 Function.prototype.toString = function toString() {
   if (this === nativeLikeInternalModuleStat) return 'function internalModuleStat() { [native code] }';
