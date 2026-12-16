@@ -30,20 +30,13 @@ const TASK_CONTROL_CONFIG_KEYS = [
 
 type NativeDirectoryProbe = 'present' | 'absent' | 'unknown';
 function nativeDirectoryProbe(candidate: string): NativeDirectoryProbe {
-  if (process.platform === 'linux') {
-    try {
-      return fs.statSync(candidate).isDirectory() ? 'present' : 'unknown';
-    } catch (error) {
-      if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') return 'absent';
-      return 'unknown';
-    }
-  }
+  const linux = process.platform === 'linux';
   try {
-    const stat = fs.lstatSync(candidate);
-    return stat.isDirectory() && !stat.isSymbolicLink() ? 'present' : 'unknown';
+    const stat = linux ? fs.statSync(candidate) : fs.lstatSync(candidate);
+    return stat.isDirectory() && (linux || !stat.isSymbolicLink()) ? 'present' : 'unknown';
   } catch (error) {
     if (error && typeof error === 'object' && 'code' in error
-      && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return 'absent';
+      && (error.code === 'ENOENT' || (!linux && error.code === 'ENOTDIR'))) return 'absent';
     return 'unknown';
   }
 }
