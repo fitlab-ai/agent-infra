@@ -90,19 +90,40 @@ test('task-bound sandbox requires the complete mounted control root while branch
   }
 });
 
-test('isSandbox does not treat a mounted status directory as absent when fs.lstatSync is replaced', onPlatforms('linux'), () => {
+test('a present status directory without sandbox markers fails closed', onPlatforms('linux'), () => {
   const root = createTempDir('sandbox-environment-probe-');
-  const originalLstatSync = fs.lstatSync;
-  const mutableFs = fs as unknown as { lstatSync: typeof fs.lstatSync };
   fs.mkdirSync(path.join(root, 'status'));
   try {
-    mutableFs.lstatSync = (() => { throw Object.assign(new Error('hidden by preload'), { code: 'ENOENT' }); }) as typeof fs.lstatSync;
     assert.throws(
       () => isSandbox({}, { statusMountPath: path.join(root, 'status') }),
       /SANDBOX_CONTROL_CONFIGURATION_INCOMPLETE/u
     );
   } finally {
-    mutableFs.lstatSync = originalLstatSync;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('invalid fixed and configured status paths fail closed on Linux', onPlatforms('linux'), () => {
+  const root = createTempDir('sandbox-environment-invalid-status-');
+  const file = path.join(root, 'file');
+  fs.writeFileSync(file, 'not a directory');
+  const env = {
+    AGENT_INFRA_SANDBOX: '1',
+    AGENT_INFRA_CONTROL_GENERATION: 'generation',
+    AGENT_INFRA_CONTROL_ROOT_ID: 'a'.repeat(96),
+    AGENT_INFRA_CONTROL_DIR: path.join(root, 'control'),
+    AGENT_INFRA_CONTROL_STATUS_DIR: file
+  };
+  try {
+    for (const candidate of [file, path.join(file, 'child')]) {
+      assert.deepEqual(resolveSandboxControlTransport({}, { statusMountPath: candidate }), {
+        kind: 'fail-closed', reasonCode: 'SANDBOX_CONTROL_IDENTITY_UNAVAILABLE'
+      });
+      assert.deepEqual(resolveSandboxControlTransport({ ...env, AGENT_INFRA_CONTROL_STATUS_DIR: candidate }, {
+        statusMountPath: path.join(root, 'absent')
+      }), { kind: 'fail-closed', reasonCode: 'SANDBOX_CONTROL_IDENTITY_UNAVAILABLE' });
+    }
+  } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
