@@ -1226,14 +1226,33 @@ export async function serveSandboxControl(
     }
   }
 
+  function beginBrokerRound(): boolean {
+    if (!brokerOwns() || !isCurrentManifest()) return false;
+    if (active?.result && !active.resultEvidenceWritten) {
+      retryResultEvidence(manifest, active, active.result);
+    }
+    return true;
+  }
+
+  function prepareRoundPublication() {
+    let settledExecution: ActiveExecution | null = null;
+    if (active?.settled) {
+      if (!brokerOwns()) return null;
+      settledExecution = active;
+      active = null;
+    }
+    const availability = refreshAvailability();
+    if (!availability) return null;
+    return {
+      ...availability,
+      settledExecution,
+      shouldCheckReentry: !availability.reasonCode && !active && taskView.state !== 'current'
+    };
+  }
+
   try {
     while (!signal.aborted) {
-      let settledExecution: ActiveExecution | null = null;
-      if (!brokerOwns()) break;
-      if (!isCurrentManifest()) break;
-      if (active?.result && !active.resultEvidenceWritten) {
-        retryResultEvidence(manifest, active, active.result);
-      }
+      if (!beginBrokerRound()) break;
       const heartbeatNow = Date.now();
       if (heartbeatNow >= nextContainerHeartbeatAt) {
         let observation: ContainerObservation;
@@ -1246,15 +1265,10 @@ export async function serveSandboxControl(
         applyContainerHeartbeat(observation);
       }
 
-      if (active?.settled) {
-        if (!brokerOwns()) break;
-        settledExecution = active;
-        active = null;
-      }
-      const availability = refreshAvailability();
-      if (!availability) break;
-      const { reasonCode, now } = availability;
-      if (!reasonCode && !active && taskView.state !== 'current') {
+      const publication = prepareRoundPublication();
+      if (!publication) break;
+      const { reasonCode, now, settledExecution } = publication;
+      if (publication.shouldCheckReentry) {
         try {
           const reentered = await completedReentryView(manifest, inspectContainer);
           taskView = adoptCompletedReentry(reentered, taskView);
