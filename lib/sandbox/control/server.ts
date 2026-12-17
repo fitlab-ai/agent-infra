@@ -1,4 +1,3 @@
-import { completedReentryView } from './completed-reentry.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -1147,13 +1146,6 @@ export async function serveSandboxControl(
     return { reasonCode, now };
   }
 
-  function adoptCompletedReentry(reentered: SandboxTaskView | null, taskView: SandboxTaskView): SandboxTaskView {
-    if (reentered && brokerOwns() && !readActiveLease(manifest) && !bindingCheck(manifest)) {
-      return reentered;
-    }
-    return taskView;
-  }
-
   function publishAndCleanupSettled(settledExecution: ActiveExecution | null): boolean {
     if (!settledExecution) return true;
     if (!brokerOwns()) return false;
@@ -1181,17 +1173,7 @@ export async function serveSandboxControl(
     }
   }
 
-  function prepareBrokerStartup(): { verificationFallback: SandboxTaskView | null } | null {
-    if (!brokerOwns() || isSandboxControlRootQuiescing(root)) return null;
-    const verificationFallback = initialTaskView.state === 'current' && initialTaskView.observedSource === 'completed'
-      ? { ...initialTaskView, state: 'unknown' as const, reasonCode: 'SANDBOX_COMPLETED_REENTRY_EVIDENCE_INVALID' }
-      : null;
-    return { verificationFallback };
-  }
-
-  function publishBrokerStarting(taskView: SandboxTaskView, recheckedCompletedView: boolean): boolean {
-    // The evidence probe can suspend; verify ownership before publishing its result.
-    if (recheckedCompletedView && !brokerOwns()) return false;
+  function publishBrokerStarting(taskView: SandboxTaskView): boolean {
     writeSandboxControlStatus(manifest, broker, 'starting', null, null, Date.now(), taskView);
     if (!brokerOwns()) return false;
     appendBrokerAudit(manifest, 'broker-start', {
@@ -1203,21 +1185,10 @@ export async function serveSandboxControl(
 
   let firstRoundTaskView: SandboxTaskView | null = null;
   try {
-    const startup = prepareBrokerStartup();
-    if (!startup) return;
-    const { verificationFallback: unverified } = startup;
-    let startupTaskView = initialTaskView;
-    if (unverified) {
-      // Recheck durable re-entry evidence before publishing a trusted startup view.
-      try {
-        startupTaskView = await completedReentryView(manifest, inspectContainer) ?? unverified;
-      } catch {
-        startupTaskView = unverified;
-      }
-    }
-    if (!publishBrokerStarting(startupTaskView, unverified !== null)) return;
+    if (!brokerOwns() || isSandboxControlRootQuiescing(root)) return;
+    if (!publishBrokerStarting(initialTaskView)) return;
     if (!await recoverProcessing(manifest, brokerOwns)) return;
-    firstRoundTaskView = readPublishedTaskView(startupTaskView, 'replace');
+    firstRoundTaskView = readPublishedTaskView(initialTaskView, 'replace');
   } finally {
     if (firstRoundTaskView === null) releaseBrokerRecord();
   }
@@ -1258,8 +1229,7 @@ export async function serveSandboxControl(
     if (!availability) return null;
     return {
       ...availability,
-      settledExecution,
-      shouldCheckReentry: !availability.reasonCode && !active && taskView.state !== 'current'
+      settledExecution
     };
   }
 
@@ -1281,14 +1251,6 @@ export async function serveSandboxControl(
       const publication = prepareRoundPublication();
       if (!publication) break;
       const { reasonCode, now, settledExecution } = publication;
-      if (publication.shouldCheckReentry) {
-        try {
-          const reentered = await completedReentryView(manifest, inspectContainer);
-          taskView = adoptCompletedReentry(reentered, taskView);
-        } catch {
-          // Invalid or changed re-entry evidence never clears the existing task view.
-        }
-      }
       publishBrokerStatus(reasonCode, now, taskView, active?.request.id ?? null);
       if (!publishAndCleanupSettled(settledExecution)) break;
 

@@ -35,6 +35,7 @@ import {
 } from '../../../lib/sandbox/control/audit.ts';
 import { recoverSandboxControlFromHost } from '../../../lib/sandbox/control/host-recovery.ts';
 import { serveSandboxControl } from '../../../lib/sandbox/control/server.ts';
+import { accessSandboxTaskView } from '../../../lib/sandbox/control/task-view.ts';
 import { startSandboxControlBroker } from '../../../lib/sandbox/recovery.ts';
 import { getProcessStartTime, isProcessAlive } from '../../../lib/server/process-state.ts';
 import { createLocalTask } from '../../../lib/task/create.ts';
@@ -393,6 +394,41 @@ function writeFinalizationTaskFixture(root: string, taskId: string): void {
     '|----|-------|-------|----------|--------|----------|', '', '## Activity Log', ''
   ].join('\n'));
 }
+
+test('broker treats a completed task receipt as unverified on startup', async () => {
+  const root = createTempDir('agent-infra-completed-view-');
+  const controller = new AbortController();
+  let server: Promise<void> | undefined;
+  try {
+    const branch = initializeRepository(root);
+    const manifestPath = writeControlManifest(root, branch);
+    const manifest = readSandboxControlManifest(manifestPath);
+    const taskId = manifest.taskId!;
+    const completed = path.join(taskWorkspaceRoot(root), 'completed', taskId);
+    fs.mkdirSync(completed, { recursive: true });
+    fs.writeFileSync(path.join(completed, 'task.md'), `---\nid: ${taskId}\nbranch: ${branch}\nstatus: completed\n---\n`);
+    fs.writeFileSync(path.join(completed, '.task-finalization.json'), JSON.stringify({
+      version: 4, taskId, intent: 'complete', receiptId: 'receipt-for-completed-view', revision: 3,
+      lifecycle: 'done', taskComment: 'skipped', verification: 'done', summary: 'skipped',
+      warningProjection: 'done', warnings: [],
+      controlBinding: { generation: manifest.generation, requestId: 'a'.repeat(32) },
+      updatedAt: new Date().toISOString(), lastError: null
+    }));
+    server = serveSandboxControl(manifestPath, controller.signal, { bindingCheck: () => null });
+    await waitForStatusStateAsync(manifest.publicStatusDir, 'healthy', SANDBOX_CONTROL_TEST_TIMEOUT_MS);
+    const status = JSON.parse(fs.readFileSync(path.join(manifest.publicStatusDir, 'status.json'), 'utf8'));
+    assert.deepEqual(status.taskView, {
+      state: 'unknown', taskId, observedSource: 'completed', receipt: null,
+      reasonCode: 'SANDBOX_TASK_VIEW_EVIDENCE_UNAVAILABLE'
+    });
+    assert.equal(accessSandboxTaskView(status.taskView, 'progress').allowed, false);
+    assert.equal(accessSandboxTaskView(status.taskView, 'diagnostic').allowed, true);
+  } finally {
+    controller.abort();
+    await server?.catch(() => undefined);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('sandbox control lifecycle fails closed when a manifest has no owner evidence', async () => {
   const root = createTempDir('agent-infra-control-owner-evidence-');

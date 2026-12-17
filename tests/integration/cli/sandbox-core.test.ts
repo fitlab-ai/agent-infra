@@ -1321,7 +1321,7 @@ test("sandbox list-running parseSandboxRows tags running rows by 'Up ' prefix", 
   assert.equal(rows[3]!.running, true);
 });
 
-test("sandbox list-running preserves task-bound labels for completed re-entry", async () => {
+test("sandbox list-running preserves task-bound labels for completed tasks", async () => {
   const { parseSandboxRows } = await loadFreshEsm<typeof import("../../../lib/sandbox/commands/list-running.ts")>("lib/sandbox/commands/list-running.js");
   const rows = parseSandboxRows(
     "demo-completed\tUp 5 minutes\tdemo.sandbox.branch=feature/completed,demo.sandbox.workspace-mode=task-bound,demo.sandbox.task-id=TASK-20260301-000001",
