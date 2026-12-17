@@ -1181,28 +1181,41 @@ export async function serveSandboxControl(
     }
   }
 
+  function prepareBrokerStartup(): { verificationFallback: SandboxTaskView | null } | null {
+    if (!brokerOwns() || isSandboxControlRootQuiescing(root)) return null;
+    const verificationFallback = initialTaskView.state === 'current' && initialTaskView.observedSource === 'completed'
+      ? { ...initialTaskView, state: 'unknown' as const, reasonCode: 'SANDBOX_COMPLETED_REENTRY_EVIDENCE_INVALID' }
+      : null;
+    return { verificationFallback };
+  }
+
+  function publishBrokerStarting(taskView: SandboxTaskView, recheckedCompletedView: boolean): boolean {
+    // The evidence probe can suspend; verify ownership before publishing its result.
+    if (recheckedCompletedView && !brokerOwns()) return false;
+    writeSandboxControlStatus(manifest, broker, 'starting', null, null, Date.now(), taskView);
+    if (!brokerOwns()) return false;
+    appendBrokerAudit(manifest, 'broker-start', {
+      pid: broker.pid,
+      brokerId: broker.brokerId
+    });
+    return true;
+  }
+
   let firstRoundTaskView: SandboxTaskView | null = null;
   try {
-    if (!brokerOwns()) return;
-    if (isSandboxControlRootQuiescing(root)) return;
+    const startup = prepareBrokerStartup();
+    if (!startup) return;
+    const { verificationFallback: unverified } = startup;
     let startupTaskView = initialTaskView;
-    if (startupTaskView.state === 'current' && startupTaskView.observedSource === 'completed') {
+    if (unverified) {
       // Recheck durable re-entry evidence before publishing a trusted startup view.
-      const unverified = { ...startupTaskView, state: 'unknown' as const,
-        reasonCode: 'SANDBOX_COMPLETED_REENTRY_EVIDENCE_INVALID' };
       try {
         startupTaskView = await completedReentryView(manifest, inspectContainer) ?? unverified;
       } catch {
         startupTaskView = unverified;
       }
-      if (!brokerOwns()) return;
     }
-    writeSandboxControlStatus(manifest, broker, 'starting', null, null, Date.now(), startupTaskView);
-    if (!brokerOwns()) return;
-    appendBrokerAudit(manifest, 'broker-start', {
-      pid: broker.pid,
-      brokerId: broker.brokerId
-    });
+    if (!publishBrokerStarting(startupTaskView, unverified !== null)) return;
     if (!await recoverProcessing(manifest, brokerOwns)) return;
     firstRoundTaskView = readPublishedTaskView(startupTaskView, 'replace');
   } finally {
