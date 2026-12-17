@@ -158,8 +158,11 @@ export function taskViewForManifest(params: Readonly<{
   const source = completedExists ? 'completed' : 'active';
   const receipt = receiptIdentity(params.receipt, params.generation);
   const receiptProvided = params.receipt !== undefined && params.receipt !== null;
-  if (source === 'completed' && receipt) {
-    return { state: 'current', taskId: params.taskId, observedSource: source, receipt, reasonCode: null };
+  if (source === 'completed') {
+    return {
+      state: 'unknown', taskId: params.taskId, observedSource: source, receipt: null,
+      reasonCode: 'SANDBOX_TASK_VIEW_EVIDENCE_UNAVAILABLE'
+    };
   }
   if (source === 'active' && receipt) {
     return {
@@ -173,13 +176,7 @@ export function taskViewForManifest(params: Readonly<{
       reasonCode: 'SANDBOX_TASK_VIEW_RECEIPT_INVALID'
     };
   }
-  if (source === 'active') {
-    return { state: 'current', taskId: params.taskId, observedSource: source, receipt: null, reasonCode: null };
-  }
-  return {
-    state: 'unknown', taskId: params.taskId, observedSource: source, receipt: null,
-    reasonCode: 'SANDBOX_TASK_VIEW_EVIDENCE_UNAVAILABLE'
-  };
+  return { state: 'current', taskId: params.taskId, observedSource: source, receipt: null, reasonCode: null };
 }
 
 export function projectSandboxTaskView(input: TaskViewProjectionInput): SandboxTaskView {
@@ -230,7 +227,7 @@ export function accessSandboxTaskView(view: SandboxTaskView, effect: TaskViewAcc
     message: view.state === 'unknown'
       ? 'task view cannot be confirmed; inspect status, recover the original request, or explicitly clean up the sandbox'
       : view.state === 'finalized-stale'
-        ? 'task view is finalized/stale; exit or clean up the sandbox, or use a validated re-entry'
+        ? 'task view is finalized/stale; exit or clean up the sandbox'
         : 'completed task views are read-only'
   };
 }

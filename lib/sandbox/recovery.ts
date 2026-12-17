@@ -1,4 +1,3 @@
-import { prepareCompletedReentry, publishCompletedReentry, waitForCompletedReentry } from './control/completed-reentry.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -177,7 +176,6 @@ type EnsureSandboxReadyParams = {
   engine: string;
   branch: string;
   workspace?: SandboxWorkspaceReference;
-  reentry?: 'standard' | 'completed';
   row: SandboxRow | null;
   allowRecreate?: boolean;
   forceRecreate?: boolean;
@@ -676,58 +674,6 @@ function recoveryTaskSources(repoRoot: string, taskId: string): {
     }
   }
   return { mountPaths, accessiblePaths: [completedSource] };
-}
-
-export function startCompletedSandboxContainer(params: {
-  config: SandboxConfig;
-  engine: string;
-  container: string;
-  taskId: string;
-  start: typeof startSandboxContainer;
-}): void {
-  const taskSources = recoveryTaskSources(params.config.repoRoot, params.taskId);
-  const completedSource = taskSources.accessiblePaths[0]!;
-  const activeRoot = path.join(resolveProjectTaskWorkspaceRoot(params.config.repoRoot), 'active');
-  const historicalSource = path.join(activeRoot, params.taskId);
-  fs.mkdirSync(activeRoot, { recursive: true });
-  let replacedEmptyRoot = false;
-  let emptyRootMode = 0o700;
-  try {
-    const existing = fs.lstatSync(historicalSource);
-    if (existing.isSymbolicLink() || !existing.isDirectory() || fs.readdirSync(historicalSource).length > 0) {
-      throw new Error(
-        `SANDBOX_COMPLETED_SOURCE_CONFLICT: historical task source already exists at ${historicalSource}`
-      );
-    }
-    emptyRootMode = existing.mode & 0o777;
-    fs.rmdirSync(historicalSource);
-    replacedEmptyRoot = true;
-  } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
-  }
-
-  let temporaryLink = false;
-  try {
-    fs.symlinkSync(
-      completedSource,
-      historicalSource,
-      process.platform === 'win32' ? 'junction' : 'dir'
-    );
-    temporaryLink = true;
-    params.start(params.engine, params.container);
-  } finally {
-    if (temporaryLink) {
-      const temporarySource = fs.lstatSync(historicalSource);
-      const resolvedSource = fs.realpathSync.native(historicalSource);
-      if (!temporarySource.isSymbolicLink() || resolvedSource !== completedSource) {
-        throw new Error(
-          `SANDBOX_COMPLETED_SOURCE_CHANGED: refusing to remove unexpected path at ${historicalSource}`
-        );
-      }
-      fs.unlinkSync(historicalSource);
-    }
-    if (replacedEmptyRoot) fs.mkdirSync(historicalSource, { mode: emptyRootMode });
-  }
 }
 
 function sameHostSource(left: string, right: string): boolean {
@@ -1456,83 +1402,19 @@ function verifyRecoveryWorktree(before: WorktreeSnapshot, worktreeProbe: typeof 
   }
 }
 
-function isCompletedTaskReentry(params: EnsureSandboxReadyParams): params is EnsureSandboxReadyParams & {
-  reentry: 'completed'; workspace: Extract<SandboxWorkspaceReference, { mode: 'task-bound' }>;
-} {
-  return params.reentry === 'completed' && params.workspace?.mode === 'task-bound';
-}
-
-function readCompletedReentryManifest(
-  params: EnsureSandboxReadyParams & { workspace: Extract<SandboxWorkspaceReference, { mode: 'task-bound' }> },
-  container: string
-): SandboxControlManifest {
-  const control = sandboxControlPaths({
-    base: params.config.controlBase, project: params.config.project,
-    container: container, identity: params.workspace
-  });
-  const manifest = readSandboxControlManifest(control.manifestPath);
-  if (manifest.taskId !== params.workspace.taskId || manifest.branch !== params.branch) {
-    throw new Error('SANDBOX_COMPLETED_REENTRY_EVIDENCE_INVALID');
-  }
-  return manifest;
-}
-
 function existingSandboxForRecovery(params: EnsureSandboxReadyParams): SandboxRow {
-  if (!params.row || params.forceRecreate || (params.reentry === 'completed' && params.allowRecreate)) {
+  if (!params.row || params.forceRecreate) {
     throw new Error('Explicit container recreation requested.');
   }
   return params.row;
-}
-
-function publishVerifiedCompletedReentry(
-  manifest: SandboxControlManifest,
-  evidence: Awaited<ReturnType<typeof prepareCompletedReentry>>,
-  current: Awaited<ReturnType<typeof prepareCompletedReentry>>
-): void {
-  if (JSON.stringify(current) !== JSON.stringify(evidence)) {
-    throw new Error('SANDBOX_COMPLETED_REENTRY_EVIDENCE_INVALID');
-  }
-  publishCompletedReentry(manifest, evidence);
-}
-
-function throwCompletedReentryFailure(params: EnsureSandboxReadyParams, container: string, failure: Error): never {
-  if (params.workspace?.mode !== 'task-bound') {
-    throw new Error('SANDBOX_COMPLETED_REENTRY_INVALID: completed re-entry requires a task-bound workspace');
-  }
-  const taskId = params.workspace.taskId;
-  const commandChain = [
-    `docker exec -it ${container} bash /usr/local/bin/sandbox-tmux-entry`,
-    `ai sandbox rm ${taskId}`,
-    `ai sandbox create ${params.branch}`
-  ];
-  const code = params.allowRecreate || params.forceRecreate
-    ? 'SANDBOX_COMPLETED_RECREATE_UNSUPPORTED'
-    : 'SANDBOX_COMPLETED_REENTRY_FAILED';
-  const lead = code === 'SANDBOX_COMPLETED_RECREATE_UNSUPPORTED'
-    ? 'Completed sandbox replacement is unsupported; the existing container was not replaced.'
-    : 'Completed sandbox recovery failed; the existing container was not replaced.';
-  throw new Error([
-    `${code}: ${lead}`,
-    `Task: ${taskId}; container: ${container}; branch: ${params.branch}.`,
-    'To preserve the current container state, enter it manually with:',
-    `  ${commandChain[0]}`,
-    'If you intentionally want a replacement, the following is the full interactive sandbox cleanup, not a container-only delete.',
-    'It may remove the worktree, local branch, tool/shell state, and branch share:',
-    `  ${commandChain[1]}`,
-    `  ${commandChain[2]}`,
-    `Details: ${failure.message}`
-  ].join('\n'));
 }
 
 const REPLACEMENT_DATA_BOUNDARY =
   'The existing container writable layer, ordinary /tmp data, processes, tmux sessions, and RAM state may be lost by replacement; worktree and host-managed sandbox data are preserved.';
 
 function assertSandboxReplacementAllowed(
-  params: EnsureSandboxReadyParams, container: string, failure: Error
+  params: EnsureSandboxReadyParams, failure: Error
 ): asserts params is EnsureSandboxReadyParams & { recreate: NonNullable<EnsureSandboxReadyParams['recreate']> } {
-  if (params.reentry === 'completed') {
-    throwCompletedReentryFailure(params, container, failure);
-  }
   const recoveryTarget = params.workspace?.mode === 'task-bound'
     ? params.workspace.taskId
     : params.branch;
@@ -1597,27 +1479,8 @@ export async function ensureSandboxReady(params: EnsureSandboxReadyParams): Prom
     }
     const row = existingSandboxForRecovery(params);
     if (!row.running) {
-      let completedReentry: { manifest: SandboxControlManifest; evidence: Awaited<ReturnType<typeof prepareCompletedReentry>> } | null = null;
-      if (isCompletedTaskReentry(params)) {
-        const manifest = readCompletedReentryManifest(params, container);
-        completedReentry = { manifest, evidence: await prepareCompletedReentry(manifest) };
-        startCompletedSandboxContainer({
-          config: params.config,
-          engine: params.engine,
-          container: container,
-          taskId: params.workspace.taskId,
-          start: startFn
-        });
-      } else {
-        startFn(params.engine, container);
-      }
+      startFn(params.engine, container);
       repairStoppedSandbox(params, container, deps);
-      if (completedReentry) {
-        const { manifest, evidence } = completedReentry;
-        const current = await prepareCompletedReentry(manifest);
-        publishVerifiedCompletedReentry(manifest, evidence, current);
-        await waitForCompletedReentry(manifest, evidence);
-      }
       return { container: container, path: 'recovered', warnings };
     }
 
@@ -1627,7 +1490,7 @@ export async function ensureSandboxReady(params: EnsureSandboxReadyParams): Prom
     failure = error instanceof Error ? error : new Error(String(error));
   }
 
-  assertSandboxReplacementAllowed(params, container, failure);
+  assertSandboxReplacementAllowed(params, failure);
   const { before, worktreeProbe } = prepareSandboxReplacement(params, warnings, deps);
   let replacementResult: SandboxReadyResult | null = null;
   let replacementFailure: unknown = null;

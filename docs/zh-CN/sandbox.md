@@ -132,7 +132,7 @@ ai sandbox create feature/proxy --inherit-proxy
 
 每个沙箱都有显式 workspace identity。branch-only 沙箱对 `active`、`completed`、`blocked`、`archive` 使用互不重叠的只读目录挂载。task-bound 沙箱把 `active` 目录挂载替换为只读的 `/task-workspace/active/.short-ids.json` 文件，继续只读挂载 `completed`、`blocked`、`archive`，并且只把 `/task-workspace/active/<TASK-id>` 覆盖为可写。任务工作区独立挂载到 `/task-workspace`，项目 worktree 仍挂载到 `/workspace`，宿主任务根不会整体挂载。其他状态下的任务仍不可见。
 
-如果 task-bound 容器仍然存在，但任务已经移动到 `completed`，`ai sandbox exec <branch>` 会在核对容器标签、唯一的 completed 任务、分支、task view 和历史任务挂载后，原位重新进入同一个容器。该流程内部使用完整 TASK-id，不会恢复或重新分配 active 短号。如果 completed readiness 失败，或用户执行 `ai sandbox exec --recreate <branch>`，命令会 fail closed，原容器保持不变。需要保留现场时可手动进入原容器；如果明确要新建 branch-only 沙箱，则分开执行 `ai sandbox rm <TASK-id>` 和 `ai sandbox create <branch>`。`ai sandbox rm` 是完整的交互式 sandbox 清理入口，不是只删除容器；它可能删除 worktree、本地分支、工具/shell 状态和 branch share。
+如果 task-bound 容器仍然存在，但任务已经移动到 `completed`，`ai sandbox exec <branch>` 会选择已有容器；容器已停止时先启动它。该操作不会恢复任务或分配 active 短号。普通进入不会请求替换。显式 `--recreate` 会请求替换，但仍须通过任务身份、worktree、挂载等既有检查；检查可能拒绝替换。替换可能丢弃容器可写层、进程和其他容器内状态。
 
 两种 identity 都可以通过专用 typed `task-create` 控制请求创建新任务。沙箱 AI 只写一次版本化 candidate JSON；宿主负责严格验证、派生宿主字段、原子持久化、分配短号并尝试平台同步。该例外只授予“创建”能力：不会暴露宿主 workspace，不会让 branch-only 执行任务生命周期操作，不会挂载新任务，也不会改变当前沙箱 identity。
 
@@ -164,7 +164,7 @@ task-bound workspace 挂载由宿主创建的可写 task projection，权威 tas
 
 依赖宿主环境的校验统一通过内部命令 `agent-infra-internal task-validate <branch | task-ref> [--scope snapshot|inplace] [--timeout <ms>] [--format text|json] -- <command>` 执行，由 `run-manual-validation` 技能机械调用。默认 `snapshot` 在任务分支 commit 对应的临时 detached worktree 中运行命令，并保证清理。`inplace` 在宿主机的目标任务 worktree 中运行，不申请 sandbox-control lease，也不改变 broker 或容器状态；宿主校验与沙箱操作按串行方式执行。ready 检查把 task view、runtime、control 作为三个独立信号；runtime 会执行无损的 write/read/delete 探针。新容器的 runtime mount settling 最多触发一次 restart/recheck，但 ready 路径不会轮换 generation，也不会清理旧 runtime evidence。`run-manual-validation` 技能只记录去敏的 `validation-run` 证据；`complete-manual-validation` 仍是独立的维护者确认步骤。
 
-普通启动找不到已记录容器时停止并保留控制记录。原地恢复失败时，命令会在进入容器或调度 tmux 前停止，不会自动替换容器。对于 active 和 branch-only 沙箱，只有显式传入 `--recreate` 才授权 container-only fallback：`ai sandbox start --recreate <target>`、`ai sandbox exec --recreate <target> [cmd...]` 或 `ai run --skill <skill> --task <task-ref> --recreate`。对于 `sandbox exec`，只有 target 之前的 flag 由宿主解析；target 之后的 `--recreate` 会透传给容器命令。completed task-bound 重入是例外：readiness 失败和 `ai sandbox exec --recreate <branch>` 都会被拒绝，不调用 replacement；错误会给出手动 `docker exec` 路径，以及用户明确要新建 branch-only 沙箱时分开执行的 `ai sandbox rm <TASK-id>`、`ai sandbox create <branch>` 命令。`ai sandbox rm` 是完整的交互式 sandbox 清理入口，不是只删除容器；它可能删除 worktree、本地分支、工具/shell 状态和 branch share。显式 `sandbox start --recreate` 也支持原容器已缺失的情况，复用既有任务和工作树；删除前完成前置检查，创建成功后记录新的完整容器 ID。普通替换会保留 worktree、local branch、宿主管理的工具 seed、shell 配置与 `/share` 数据，但会丢弃旧 container ID、writable layer、普通 `/tmp`、进程、tmux session 与其他 RAM 状态；该路径绝不会执行完整的 `ai sandbox rm`。
+普通启动找不到已记录容器时停止并保留控制记录。原地恢复失败时，命令会在进入容器或调度 tmux 前停止，不会自动替换容器。对于 active 和 branch-only 沙箱，只有显式传入 `--recreate` 才授权 container-only fallback：`ai sandbox start --recreate <target>`、`ai sandbox exec --recreate <target> [cmd...]` 或 `ai run --skill <skill> --task <task-ref> --recreate`。对于 `sandbox exec`，只有 target 之前的 flag 由宿主解析；target 之后的 `--recreate` 会透传给容器命令。显式 `sandbox start --recreate` 也支持原容器已缺失的情况，复用既有任务和工作树；删除前完成前置检查，创建成功后记录新的完整容器 ID。普通替换会保留 worktree、local branch、宿主管理的工具 seed、shell 配置与 `/share` 数据，但会丢弃旧 container ID、writable layer、普通 `/tmp`、进程、tmux session 与其他 RAM 状态；该路径绝不会执行完整的 `ai sandbox rm`。
 
 Codex 将 `/home/devuser/.codex` 放在 512 MiB、允许执行文件的 tmpfs 中，使日志和运行时状态保留在内存。Linux 管理的 `packages/app-server-daemon` 目录会从项目和分支专属的工具状态目录以读写方式挂载，因此 daemon bootstrap 和更新可在容器重建后保留，同时不会复用宿主机安装的二进制文件。tmpfs 丢失后，其中的 Codex 数据库、日志、session 与其他未列入 seed 的文件无法恢复；`config.toml`、`model-catalogs` 等声明式 seed 可以从只读 staging mount 重建；凭据、shell 配置、worktree 与 share 目录继续由宿主持久化。
 
@@ -359,10 +359,7 @@ finalization receipt 的经过验证的投影，不是第二个完成事实源�
 或 unknown 允许诊断、显式清理以及仅匹配原 request 的 recovery，但会在解析任务或加锁前
 拒绝新的任务推进、artifact 写入、终态裁决和远端写入。
 
-普通 broker 重启或 `ai sandbox enter` 不会清除 stale。completed re-entry 只有在 canonical
-completed source、receipt identity、task ID 和 container identity 全部匹配后才会变成
-`current`。`ai sandbox ls` 与 `ai sandbox show` 会同时显示 health 和 task-view，避免把
-broker 可用性误认为任务写入授权。
+普通 broker 重启或 `ai sandbox enter` 不会清除 stale。`ai sandbox ls` 与 `ai sandbox show` 会同时显示 health 和 task-view，避免把 broker 可用性误认为任务写入授权。
 
 ### 容量与保留（HD-3/A）
 
