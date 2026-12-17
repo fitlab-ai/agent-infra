@@ -1233,193 +1233,204 @@ export async function serveSandboxControl(
     };
   }
 
-  try {
-    while (!signal.aborted) {
-      if (!beginBrokerRound()) break;
-      const heartbeatNow = Date.now();
-      if (heartbeatNow >= nextContainerHeartbeatAt) {
-        let observation: ContainerObservation;
-        try {
-          observation = await inspectContainer(manifest);
-        } catch (error) {
-          observation = { state: 'unknown', reason: controlError(error).code };
-        }
-        if (!brokerOwns()) break;
-        applyContainerHeartbeat(observation);
-      }
-
-      const publication = prepareRoundPublication();
-      if (!publication) break;
-      const { reasonCode, now, settledExecution } = publication;
-      publishBrokerStatus(reasonCode, now, taskView, active?.request.id ?? null);
-      if (!publishAndCleanupSettled(settledExecution)) break;
-
-      let retiring = false;
-      const quiescing = isSandboxControlRootQuiescing(root);
-      if (quiescing && !active) break;
-      const pendingRequests = requestFileNames(requestsDir, quiescing).values();
-      function nextAdmittedRequest() {
-        for (const name of pendingRequests) {
-          const id = name.slice(0, -5);
-          const source = path.join(requestsDir, name);
-          let claimed: string | null = null;
-          let validatedRequest: SandboxControlRequest | null = null;
-          let prepared: PreparedSandboxControlExecution | null = null;
-          function compensateStartFailure(error: unknown, request: SandboxControlRequest, execution: PreparedSandboxControlExecution): boolean {
-            appendBrokerAudit(manifest, 'executor-start-failed', {
-              ...requestAuditFields(manifest, request),
-              errorType: error instanceof Error ? error.name : typeof error,
-            });
-            const owned = brokerOwns();
-            execution.terminate(owned);
-            if (!owned || !brokerOwns()) {
-              active = null;
-              retiring = true;
-              return false;
-            }
-            writeSandboxControlResponse(manifest, unknown(id));
-            if (!brokerOwns()) {
-              active = null;
-              retiring = true;
-              return false;
-            }
-            removeAcceptedResponse(manifest, id);
-            fs.rmSync(path.join(manifest.processingDir, id), { recursive: true, force: true });
-            active = null;
-            claimed = null;
-            if (!brokerOwns()) {
-              retiring = true;
-              return false;
-            }
-            appendBrokerAudit(manifest, 'executor-gate-failed', { requestId: id });
-            return true;
-          }
-          function rejectRequest(error: unknown): boolean {
-            if (prepared) {
-              try { prepared.terminate(brokerOwns()); } catch { /* cleanup is best effort after a failed admission */ }
-              prepared = null;
-              active = null;
-            }
-            if (!brokerOwns()) {
-              retiring = true;
-              return false;
-            }
-            const detail = controlError(error);
-            appendBrokerAudit(manifest, 'request-rejected', {
-              requestId: id,
-              requestFamily: validatedRequest?.family ?? null,
-              sandboxTaskId: manifest.taskId,
-              requestPath: claimed,
-              errorCode: detail.code,
-              errorRetryable: detail.retryable,
-              errorType: error instanceof Error ? error.name : typeof error,
-            });
-            writeSandboxControlResponse(manifest, rejected(id, error));
-            if (!brokerOwns()) {
-              retiring = true;
-              return false;
-            }
-            removeAcceptedResponse(manifest, id);
-            if (claimed) fs.rmSync(path.dirname(claimed), { recursive: true, force: true });
-            return true;
-          }
-          function claimAndReserve(): { request: SandboxControlRequest; claimPath: string } | null {
-            if (isSandboxControlRootQuiescing(root)) {
-              retiring = true;
-              return null;
-            }
-            if (!brokerOwns()) {
-              retiring = true;
-              return null;
-            }
-            const claimPath = claimRequest(manifest, source, id);
-            claimed = claimPath;
-            appendBrokerAudit(manifest, 'request-claimed', {
-              requestId: id,
-              requestSourcePath: source,
-              requestClaimedPath: claimPath,
-              requestProcessingDir: path.dirname(claimPath)
-            });
-            if (!brokerOwns()) {
-              retiring = true;
-              return null;
-            }
-            consumeRequest(consumedDir, id);
-            if (!brokerOwns()) {
-              retiring = true;
-              return null;
-            }
-            const request = validateClaimedRequest(manifest, claimPath, reasonCode, active);
-            validatedRequest = request;
-            gateValidatedRequest(manifest, request, claimPath, bindingCheck);
-            reserveRequestExecution(manifest, request, claimPath, options);
-            return { request, claimPath };
-          }
-          function startPrepared(request: SandboxControlRequest, preparedExecution: PreparedSandboxControlExecution | null): 'continue' | 'break' | 'next' {
-            if (!preparedExecution) throw new Error('SANDBOX_CONTROL_EXECUTION_PREPARE_INVALID');
-            criticalRequestPhase(manifest, request, 'prepared', 'in-progress', `${preparedExecution.execution.child.pid}`);
-            appendBrokerAudit(manifest, 'executor-prepared', {
-              ...requestAuditFields(manifest, request),
-              requestPath: claimed,
-              executorCwd: manifest.repoRoot,
-              childPid: preparedExecution.execution.child.pid,
-              childStartTime: preparedExecution.execution.child.startTime,
-              childProcessGroupId: preparedExecution.execution.child.processGroupId,
-              executionPath: executionPath(manifest, request.id)
-            });
-            const execution: ActiveExecution = {
-              request, prepared: preparedExecution, result: null,
-              resultEvidenceWritten: false, failure: null, settled: false
-            };
-            active = execution;
-            const start = acceptAndStartPrepared(manifest, request, id, preparedExecution, execution, brokerOwns);
-            if (typeof start === 'object') {
-              if (!compensateStartFailure(start.startError, request, preparedExecution)) return 'break';
-              return 'continue';
-            }
-            if (start !== 'next') {
-              active = null;
-              retiring = true;
-            }
-            return start;
-          }
-          try {
-            const admission = claimAndReserve();
-            if (!admission) return null;
-            const { request, claimPath } = admission;
-            return {
-              prepare: () => prepareExecution({
-                manifest, manifestPath, request, requestPath: claimPath,
-                internalCliPath: options.internalCliPath ?? process.argv[1]!
-              }),
-              start: (value: PreparedSandboxControlExecution | null) => {
-                prepared = value;
-                return startPrepared(request, prepared);
-              },
-              reject: rejectRequest
-            };
-          } catch (error) {
-            if (!rejectRequest(error)) return null;
-          }
-        }
-        return null;
-      }
-      for (let admission = nextAdmittedRequest(); admission; admission = nextAdmittedRequest()) {
-        let shouldStopScanning: boolean;
-        try {
-          shouldStopScanning = admission.start(await admission.prepare()) === "break";
-        } catch (error) {
-          shouldStopScanning = !admission.reject(error);
-        }
-        if (shouldStopScanning) break;
-      }
-      if (retiring || !brokerOwns()) break;
-      await delay(timing.controlTickMs);
-    }
-  } finally {
-    if (active) {
-      finishActiveExecutionOnExit(manifest, active, brokerOwns);
-    }
-    releaseBrokerRecord();
+  function publishCurrentRound() {
+    const publication = prepareRoundPublication();
+    if (!publication) return null;
+    const { reasonCode, now, settledExecution } = publication;
+    publishBrokerStatus(reasonCode, now, taskView, active?.request.id ?? null);
+    if (!publishAndCleanupSettled(settledExecution)) return null;
+    return { reasonCode };
   }
+
+  async function runBroker(): Promise<void> {
+    try {
+      while (!signal.aborted) {
+        if (!beginBrokerRound()) break;
+        const heartbeatNow = Date.now();
+        if (heartbeatNow >= nextContainerHeartbeatAt) {
+          let observation: ContainerObservation;
+          try {
+            observation = await inspectContainer(manifest);
+          } catch (error) {
+            observation = { state: 'unknown', reason: controlError(error).code };
+          }
+          if (!brokerOwns()) break;
+          applyContainerHeartbeat(observation);
+        }
+
+        const publication = publishCurrentRound();
+        if (!publication) break;
+        const { reasonCode } = publication;
+
+        let retiring = false;
+        const quiescing = isSandboxControlRootQuiescing(root);
+        if (quiescing && !active) break;
+        const pendingRequests = requestFileNames(requestsDir, quiescing).values();
+        function nextAdmittedRequest() {
+          for (const name of pendingRequests) {
+            const id = name.slice(0, -5);
+            const source = path.join(requestsDir, name);
+            let claimed: string | null = null;
+            let validatedRequest: SandboxControlRequest | null = null;
+            let prepared: PreparedSandboxControlExecution | null = null;
+            function compensateStartFailure(error: unknown, request: SandboxControlRequest, execution: PreparedSandboxControlExecution): boolean {
+              appendBrokerAudit(manifest, 'executor-start-failed', {
+                ...requestAuditFields(manifest, request),
+                errorType: error instanceof Error ? error.name : typeof error,
+              });
+              const owned = brokerOwns();
+              execution.terminate(owned);
+              if (!owned || !brokerOwns()) {
+                active = null;
+                retiring = true;
+                return false;
+              }
+              writeSandboxControlResponse(manifest, unknown(id));
+              if (!brokerOwns()) {
+                active = null;
+                retiring = true;
+                return false;
+              }
+              removeAcceptedResponse(manifest, id);
+              fs.rmSync(path.join(manifest.processingDir, id), { recursive: true, force: true });
+              active = null;
+              claimed = null;
+              if (!brokerOwns()) {
+                retiring = true;
+                return false;
+              }
+              appendBrokerAudit(manifest, 'executor-gate-failed', { requestId: id });
+              return true;
+            }
+            function rejectRequest(error: unknown): boolean {
+              if (prepared) {
+                try { prepared.terminate(brokerOwns()); } catch { /* cleanup is best effort after a failed admission */ }
+                prepared = null;
+                active = null;
+              }
+              if (!brokerOwns()) {
+                retiring = true;
+                return false;
+              }
+              const detail = controlError(error);
+              appendBrokerAudit(manifest, 'request-rejected', {
+                requestId: id,
+                requestFamily: validatedRequest?.family ?? null,
+                sandboxTaskId: manifest.taskId,
+                requestPath: claimed,
+                errorCode: detail.code,
+                errorRetryable: detail.retryable,
+                errorType: error instanceof Error ? error.name : typeof error,
+              });
+              writeSandboxControlResponse(manifest, rejected(id, error));
+              if (!brokerOwns()) {
+                retiring = true;
+                return false;
+              }
+              removeAcceptedResponse(manifest, id);
+              if (claimed) fs.rmSync(path.dirname(claimed), { recursive: true, force: true });
+              return true;
+            }
+            function claimAndReserve(): { request: SandboxControlRequest; claimPath: string } | null {
+              if (isSandboxControlRootQuiescing(root)) {
+                retiring = true;
+                return null;
+              }
+              if (!brokerOwns()) {
+                retiring = true;
+                return null;
+              }
+              const claimPath = claimRequest(manifest, source, id);
+              claimed = claimPath;
+              appendBrokerAudit(manifest, 'request-claimed', {
+                requestId: id,
+                requestSourcePath: source,
+                requestClaimedPath: claimPath,
+                requestProcessingDir: path.dirname(claimPath)
+              });
+              if (!brokerOwns()) {
+                retiring = true;
+                return null;
+              }
+              consumeRequest(consumedDir, id);
+              if (!brokerOwns()) {
+                retiring = true;
+                return null;
+              }
+              const request = validateClaimedRequest(manifest, claimPath, reasonCode, active);
+              validatedRequest = request;
+              gateValidatedRequest(manifest, request, claimPath, bindingCheck);
+              reserveRequestExecution(manifest, request, claimPath, options);
+              return { request, claimPath };
+            }
+            function startPrepared(request: SandboxControlRequest, preparedExecution: PreparedSandboxControlExecution | null): 'continue' | 'break' | 'next' {
+              if (!preparedExecution) throw new Error('SANDBOX_CONTROL_EXECUTION_PREPARE_INVALID');
+              criticalRequestPhase(manifest, request, 'prepared', 'in-progress', `${preparedExecution.execution.child.pid}`);
+              appendBrokerAudit(manifest, 'executor-prepared', {
+                ...requestAuditFields(manifest, request),
+                requestPath: claimed,
+                executorCwd: manifest.repoRoot,
+                childPid: preparedExecution.execution.child.pid,
+                childStartTime: preparedExecution.execution.child.startTime,
+                childProcessGroupId: preparedExecution.execution.child.processGroupId,
+                executionPath: executionPath(manifest, request.id)
+              });
+              const execution: ActiveExecution = {
+                request, prepared: preparedExecution, result: null,
+                resultEvidenceWritten: false, failure: null, settled: false
+              };
+              active = execution;
+              const start = acceptAndStartPrepared(manifest, request, id, preparedExecution, execution, brokerOwns);
+              if (typeof start === 'object') {
+                if (!compensateStartFailure(start.startError, request, preparedExecution)) return 'break';
+                return 'continue';
+              }
+              if (start !== 'next') {
+                active = null;
+                retiring = true;
+              }
+              return start;
+            }
+            try {
+              const admission = claimAndReserve();
+              if (!admission) return null;
+              const { request, claimPath } = admission;
+              return {
+                prepare: () => prepareExecution({
+                  manifest, manifestPath, request, requestPath: claimPath,
+                  internalCliPath: options.internalCliPath ?? process.argv[1]!
+                }),
+                start: (value: PreparedSandboxControlExecution | null) => {
+                  prepared = value;
+                  return startPrepared(request, prepared);
+                },
+                reject: rejectRequest
+              };
+            } catch (error) {
+              if (!rejectRequest(error)) return null;
+            }
+          }
+          return null;
+        }
+        for (let admission = nextAdmittedRequest(); admission; admission = nextAdmittedRequest()) {
+          let shouldStopScanning: boolean;
+          try {
+            shouldStopScanning = admission.start(await admission.prepare()) === "break";
+          } catch (error) {
+            shouldStopScanning = !admission.reject(error);
+          }
+          if (shouldStopScanning) break;
+        }
+        if (retiring || !brokerOwns()) break;
+        await delay(timing.controlTickMs);
+      }
+    } finally {
+      if (active) {
+        finishActiveExecutionOnExit(manifest, active, brokerOwns);
+      }
+      releaseBrokerRecord();
+    }
+  }
+
+  return runBroker();
 }
