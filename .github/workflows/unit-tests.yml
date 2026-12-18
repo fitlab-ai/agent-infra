@@ -34,7 +34,7 @@ jobs:
       - name: Install project dependencies
         run: npm ci
 
-      - name: Check lint baseline
+      - name: Check lint
         run: npm run lint --prefix tools/eslint
 
       - name: Check dependency cycles
@@ -43,7 +43,7 @@ jobs:
       - name: Check unused code
         run: npm run lint:unused --prefix tools/eslint
 
-      - name: Test lint baseline comparator
+      - name: Test lint tools
         run: npm test --prefix tools/eslint
 
   unit-tests:
