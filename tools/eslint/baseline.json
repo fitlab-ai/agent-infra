@@ -7,15 +7,5 @@
   },
   "configDigest": "afc84ea2bee44e6ebb914355ba64415c1bbbb080e0aa68402b7efaf87e085290",
   "scopeDigest": "040bd30c2a679e8fbf8bdc8aa1f1788129f6bc6c0b05e0a9d6a0ef7842774c03",
-  "entries": [
-    {
-      "file": "lib/sandbox/control/server.ts",
-      "ruleId": "complexity",
-      "stableId": "4db70cefc7f1fcd3c885d55612f9dff6eebd9da6b000c980a70f6ad2f1073d14",
-      "displayName": "serveSandboxControl",
-      "metric": 137,
-      "normalizedMessage": "complexity=137",
-      "count": 1
-    }
-  ]
+  "entries": []
 }
