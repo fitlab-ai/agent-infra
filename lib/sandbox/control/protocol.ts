@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { validateTaskCreateCandidate, type TaskCreateCandidateV1 } from '../../task/create.ts';
-import type { ProcessIdentity } from '../../server/process-state.ts';
+import type { ProcessIdentity } from '../../process-state.ts';
 import type { SandboxTaskView } from './task-view.ts';
 
 export const SANDBOX_CONTROL_MAX_BYTES = 64 * 1024;

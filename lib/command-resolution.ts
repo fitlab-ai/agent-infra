@@ -1,13 +1,5 @@
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-
-export type RunProcessResult = {
-  exitCode: number | null;
-  signal?: NodeJS.Signals | null;
-  stdout?: string;
-  stderr?: string;
-};
 
 type CommandResolution = Readonly<{
   path: string;
@@ -95,20 +87,6 @@ function resolveCommandFromAbsolutePath(
 
 function needsShell(file: string, platform: NodeJS.Platform = process.platform): boolean {
   return platform === 'win32' && /\.(?:bat|cmd)$/i.test(file);
-}
-
-export async function runHostCommand(command: string[]): Promise<RunProcessResult> {
-  const [file, ...args] = command;
-  if (!file) throw new Error('run: missing command');
-  return new Promise((resolve, reject) => {
-    const resolvedFile = resolveCommand(file);
-    const child = spawn(resolvedFile, args, {
-      stdio: ['ignore', 'inherit', 'inherit'],
-      shell: needsShell(resolvedFile)
-    });
-    child.on('error', reject);
-    child.on('close', (exitCode, signal) => resolve({ exitCode, signal }));
-  });
 }
 
 export { needsShell, resolveCommand, resolveCommandFromAbsolutePath };

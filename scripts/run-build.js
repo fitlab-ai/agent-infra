@@ -3,6 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { cleanRetiredBuildOutput } from './retired-build-output.js';
 import { acquireTestRunLock, releaseTestRunLock } from './test-run-lock.js';
 
 const projectRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -19,6 +20,7 @@ let lock;
 let childSignal;
 try {
   lock = await acquireTestRunLock(projectRoot);
+  cleanRetiredBuildOutput(projectRoot);
   for (const [command, args] of commands) {
     const result = spawnSync(command, args, { cwd: projectRoot, env: process.env, stdio: 'inherit' });
     if (result.error) throw result.error;

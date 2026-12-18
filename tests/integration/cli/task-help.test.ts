@@ -34,8 +34,8 @@ test('public root help in a task-bound workspace preserves each command’s outp
   };
 
   const usageCommands = [
-    ['task', 1], ['t', 1], ['sandbox', 1], ['s', 1], ['server', 1], ['data', 1],
-    ['agent-client', 0], ['run', 1], ['decide', 1], ['merge', 1], ['cp', 1]
+    ['task', 1], ['t', 1], ['sandbox', 1], ['s', 1], ['data', 1],
+    ['agent-client', 0], ['decide', 1], ['merge', 1], ['cp', 1]
   ] as const;
 
   for (const [command, expectedStatus] of usageCommands) {

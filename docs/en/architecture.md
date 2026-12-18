@@ -49,7 +49,7 @@ The runtime views are intentionally split. The first view answers only: which en
 Cardinality notation in the views below has three meanings:
 
 - `1 / supported host` or `1 / sandbox` is required for each existing supported boundary. `0` is not a valid steady-state count for that boundary; absence means the boundary is unavailable or not ready, and its control requests fail closed.
-- `0..1` is an optional singleton, such as the IM daemon or a worker created only when a request needs it.
+- `0..1` is an optional singleton, such as a worker created only when a request needs it.
 - `0..N` is a population derived from the current scope. `0` is valid only when no sandbox or request has been created in that scope yet.
 
 ### 1. Highest-level core topology
@@ -62,9 +62,6 @@ flowchart LR
 
   subgraph I["ENTRIES · entry family"]
     CLI["EXTERNAL ENTRY<br/>local user / CLI"]:::external
-    IM["EXTERNAL ENTRY<br/>IM provider"]:::external
-    D["PROCESS<br/>ai server daemon<br/>[0..1 / checkout]"]:::process
-    IM --> D
   end
 
   subgraph F["SANDBOX FLEET · repeated per sandbox"]
@@ -74,13 +71,10 @@ flowchart LR
   end
 
   CLI -. task-bound request .-> C
-  D -. task-bound request .-> C
 ```
 
 This is the primary architecture picture:
 
-- `local user / CLI` and `IM provider` are the two entry families.
-- `ai server daemon` is an optional IM entry process: at most one per checkout. A local CLI does not require it.
 - Direct-host lifecycle and workflow commands execute in the current CLI process. They do not require a host service, socket, or worker token.
 - `CONTAINER INSTANCES` means one Docker container per sandbox, `[0..N / host]`. It is a sandbox boundary and count, not another project process.
 - Every sandbox has one `sandbox broker`, `[1 / sandbox]`. The broker is the sandbox's long-lived control process.
@@ -92,8 +86,6 @@ The container engine and OS service manager own infrastructure around this pictu
 | Core item | Multiplicity | Meaning |
 | --- | --- | --- |
 | Local CLI entry | `0..N / invocation` | A user-facing entry; a direct-host command uses this current process, while a task-bound request uses its sandbox broker. |
-| IM provider entry | `0..N / provider` | An external message source. |
-| `ai server daemon` | `0..1 / checkout` | The optional process that admits IM traffic for one checkout. |
 | Docker sandbox container | `0..N / host` | One isolated container instance per sandbox. |
 | `sandbox broker` | `1 / sandbox` | One control broker inside each sandbox container. |
 
@@ -115,8 +107,7 @@ This lower view does not enumerate the programs a user starts inside the contain
 
 ### Entry and request boundaries
 
-- A local CLI is a direct entry family. Its direct-host commands run in the current process, and its task-bound requests use the matching sandbox broker without requiring the IM daemon.
-- An IM message enters through the optional `ai server daemon`, which admits the request and selects the same host or sandbox control boundary.
+- A local CLI is a direct entry family. Its direct-host commands run in the current process, and its task-bound requests use the matching sandbox broker.
 - The sandbox broker owns sandbox-side authorization and the executor for one accepted request. Direct-host commands use the same domain handlers after the transport guard confirms they are not running in a sandbox.
 - The task lifecycle logic that validates task files and transitions is in-process domain logic, not a process and not part of the highest-level process count.
 
@@ -125,8 +116,6 @@ This lower view does not enumerate the programs a user starts inside the contain
 | Component | Start / stop | Communication | Boundary and count | Durable facts | Failure boundary |
 | --- | --- | --- | --- | --- | --- |
 | Local CLI entry | Started by a user invocation; ends with that invocation | Local process arguments and standard streams | Host user entry; `0..N / invocation` | Command result and any task receipt | The command result does not prove that a remote or sandbox operation completed. |
-| IM provider entry | External provider delivers messages; the provider owns its connection lifecycle | Provider API or long-lived adapter connection | External identity; not an OS process in this repository | Provider message and reply evidence | Provider, credential, and connection failures remain outside local task authority. |
-| `ai server` daemon | `ai server start` starts at most one daemon per checkout; signals stop it | Provider adapter and admitted request dispatch | Host user process; `0..1 / checkout` | Checkout-scoped PID identity and daemon logs | Stale identity or adapter failure must not be confused with task success. |
 | Direct-host CLI command | A user invocation starts and ends the current CLI process | Local arguments and standard streams | Host user boundary; `0..N / invocation` | Operation-local task facts, receipts, and journals | No daemon or token is required. A mounted sandbox status directory without valid broker configuration fails closed. |
 | Docker sandbox container | Container engine creates/stops one container per sandbox | Container runtime and mounted task projection | Sandbox boundary; `0..N / host` | Container identity, generation, and sandbox control records | Container availability alone does not prove broker or task-lifecycle readiness. |
 | Sandbox broker | Starts with its sandbox control state and stops with that sandbox | Sandbox control channel and request records | One broker inside each sandbox; `[1 / sandbox]` | Manifest, lease, owner, generation, and execution audit | Stale identity, lease, or admission failure is rejected before execution. |
@@ -137,22 +126,14 @@ The following lower-level matrix covers project-managed runtime entities and the
 
 | Entity | Kind / lifecycle | Communication | Trust boundary | Durable facts | Failure / recovery |
 | --- | --- | --- | --- | --- | --- |
-| IM adapter / long connection | In-process adapter inside `ai server`; one active adapter per configured provider | Provider API or long-lived adapter connection to local dispatch | Provider identity, credentials, and daemon admission | Provider message, connection state, and reply evidence | Connection or admission failure is not task success; retry follows provider/daemon recovery. |
-| Message-scoped local `ai` child | Temporary host child; `0..N / message` when IM invokes the local CLI | Local argv, stdio, and daemon result handling | Daemon allow-list and host user; not a resident service | Child exit result and captured command outcome | Spawn/exit failure belongs to the message dispatch; it does not prove downstream work completed. |
-| Host-side AI TUI invocation | Temporary host child; `0..1 / host-side run` | Selected TUI argv and inherited host stdio | Host user and selected TUI policy; not a sandbox process | Exit code or signal and host command result | TUI failure is visible to the caller; a successful TUI exit is still separate from task completion. |
-| `ai run` request launcher | Temporary dispatch invocation; `0..1 / invocation` | Parses skill/task options, selects TUI, then calls host or sandbox runner | Task reference and command allow-list; no extra authority | Selected route, task reference, run record when applicable, and dispatch result | Route or readiness failure stops before user work; dispatch success means only that the selected boundary accepted the run. |
-| Sandbox request launcher | Temporary host-side dispatch; `0..1 / task-bound invocation` | Container engine `exec` runs a launcher shell in the matching container | Branch/task identity, container readiness, and task-bound sandbox | Run ID, container, run directory, command, and host run record | Missing container/readiness or failed `exec` stops before the run window; an accepted dispatch is not TUI completion. |
 | `tmux` work session / server | Project-managed sandbox runtime; session is lazily created, at most `0..1 / sandbox` | `tmux` server/session commands inside the container | Matching sandbox container and task worktree; separate from arbitrary user sessions | Session name, health, and sandbox runtime state | Missing or stale tmux state is recovered by sandbox readiness/entry; it is not task authority. |
-| Per-run tmux window / pane | Project-managed runtime endpoint; `0..N / sandbox`, one window/pane per accepted run | Launcher creates the window, pipes pane output, and sends the run command | Run ID, task ref, and sandbox-local command | Window, pane, and session files under the run directory | Window/pane creation failure is a dispatch failure; pane existence does not mean the TUI or skill finished. |
-| Generated `run.sh` | One generated shell script and one executing shell per run; not a resident service | Runs the selected TUI command and writes run state files | Generated from the task-bound request with shell-quoted argv | `started_at`, `finished_at`, `status`, `exit_code`, and `output.log` | It records `completed` or `failed` from the command exit code, then leaves the pane shell available; missing files require run-directory inspection. |
-| Sandbox AI TUI + skill invocation | Temporary TUI child; one selected client per run; the skill itself is in-process workflow logic, not a process | TUI stdio through the pane, internal CLI, task projection, and lifecycle records | Sandbox task identity, TUI command policy, and skill authority | TUI exit code, skill receipt/artifact/status, task journal, and output metadata | TUI exit, skill completion, and task completion are separate; reconcile the task receipt when output or status is unknown. |
 | Sandbox executor | Temporary host-side worker; `0..1 / accepted broker request` | Broker request channel and isolated CLI worker | Manifest, owner, lease, controller, and task authority gates | Request, executor, terminal response, and execution audit | Rejection prevents execution; dispatch/transport uncertainty remains unknown and requires broker recovery. |
 | Task Control Authority | In-process domain logic, not a process | Typed control request, task files, journals, receipts, and lifecycle APIs | Task identity, authority caller, lease, and controller checks | Task state, receipt, journal, artifact provenance, and completion evidence | Invalid identity or missing authority fails closed; it does not become a process node. |
 | Codex lifecycle controller / App Server | Controller logic with a short-lived `codex app-server --stdio` child when evidence is collected | Hooks plus line-delimited JSON-RPC and rollout metadata | Fresh child identity, parent, role, model, effort, and terminal checks | Hook records, App Server responses, and lifecycle evidence | Missing/conflicting evidence fails closed; App Server evidence does not replace task completion. |
 | Container engine / OS service manager | External infrastructure, not one process per sandbox | Docker/WSL2 runtime and optional user-managed services | Host user/service boundary and container identity | Container identity, generation, and readiness checks | Backend availability does not establish task authority or add a second broker. |
 | Platform synchronization boundary | External integration boundary, not a process | Platform API and synchronization receipts | Configured provider/repository identity | Synchronization receipt and platform response | Publication failure is distinct from local task state; retry only with its recorded identity. |
 
-This matrix includes entities the project creates and manages for a task-bound run. It still excludes arbitrary programs a user starts inside the sandbox. In particular, a skill is workflow logic rather than a separate process, while `tmux`, `run.sh`, the selected TUI, and their status/output files are included because the project creates them and uses them to observe a run.
+This matrix includes entities the project creates and manages for a task-bound run. It still excludes arbitrary programs a user starts inside the sandbox. A skill is workflow logic rather than a separate process.
 
 ## Control and Lifecycle Views
 
@@ -160,7 +141,7 @@ These views describe requests and state, not additional processes. They are deli
 
 ```mermaid
 flowchart TD
-  ENTRY["local CLI or IM entry"] --> ROUTE{"selected boundary"}
+  ENTRY["local CLI entry"] --> ROUTE{"selected boundary"}
   ROUTE -->|create-task without task ref| CREATE["host-side task-create path"]
   ROUTE -->|direct-host task control| DIRECT["current CLI domain handler"]
   ROUTE -->|task-bound sandbox| SB["sandbox container + broker"]
@@ -182,17 +163,12 @@ flowchart TD
 
 ### Control path details
 
-- The IM adapter admits a message to the optional daemon, which may create a temporary local `ai` child. A local CLI invocation can enter `ai run` directly and bypass the daemon.
-- The `ai run` launcher executes a no-task-reference request through the host-side TUI child. A task reference selects the matching sandbox route, checks readiness, and invokes the sandbox request launcher through the container engine.
-- The sandbox request launcher creates or reuses the project-managed `work` tmux session, creates one window/pane for the run, writes `run.sh`, and sends that script to the pane. The selected TUI then runs the requested skill inside the task-bound worktree.
 - `create-task` is a distinct conditional path. `resolveSandboxControlTransport()` selects the broker-client for a valid sandbox identity. A fixed sandbox status mount with missing or malformed broker configuration fails closed; only a host process without that mount can call the domain directly.
 
 ### Completion and recovery facts
 
-- A host command returning an exit code proves only that the selected host-side child ended. For a task-bound run, `ai run` returns after the sandbox window/pane dispatch; it does not wait for the TUI or skill to finish.
-- The generated `run.sh` moves `status` from `pending` to `running` and then `completed` or `failed`, writes `exit_code`, timestamps, and `output.log`; those are run-observation facts, not task lifecycle authority.
 - A TUI exit, a skill receipt/artifact, a task lifecycle terminal state, and a platform synchronization receipt are separate facts. Task completion still requires its lifecycle and artifact gates.
-- `ai sandbox enter` is an observation/attachment path. A visible session, window, pane, or output log does not by itself prove that the skill or task completed.
+- `ai sandbox exec` is an observation/attachment path. A visible session, window, pane, or output log does not by itself prove that the skill or task completed.
 - Codex lifecycle evidence has its own controller, App Server, hook, and terminal-state checks. A missing or conflicting child identity is not treated as success.
 - Rejected, failed, and accepted-but-unknown results have different recovery rules. Accepted-but-unknown work keeps its receipt and request identity for reconciliation instead of being silently retried.
 - Platform synchronization is an external boundary: its receipt is evidence about publication, not a replacement for local task state.
@@ -211,6 +187,6 @@ flowchart TD
 
 This document describes the repository's fixed control-plane components, project-owned runtime details, and their boundaries. Short-lived implementation details are shown only where they explain a control or evidence path; they are not core long-lived processes. It intentionally does not enumerate user-created programs inside a sandbox.
 
-Detailed provider, sandbox, and platform contracts remain in [Feishu Bridge](./feishu-bridge.md), [Sandbox](./sandbox.md), and [Platform Support](./platform-support.md). This overview keeps the entry families, sandbox count, broker count, and request-derived control processes understandable in one place.
+Detailed provider, sandbox, and platform contracts remain in [Sandbox](./sandbox.md), and [Platform Support](./platform-support.md). This overview keeps the entry families, sandbox count, broker count, and request-derived control processes understandable in one place.
 
 It does not add a platform service, a new adapter, a compatibility shim, a migration, or a runtime state-machine change.

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { getProcessStartTime } from '../../server/process-state.ts';
+import { getProcessStartTime } from '../../process-state.ts';
 import {
   createTask,
   projectTaskCreateResult,

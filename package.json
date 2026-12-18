@@ -53,7 +53,6 @@
   ],
   "dependencies": {
     "@clack/prompts": "1.9.0",
-    "@larksuiteoapi/node-sdk": "^1.68.0",
     "cross-spawn": "^8.0.0",
     "fs-native-extensions": "1.6.0",
     "picocolors": "1.1.1",

@@ -7,7 +7,7 @@ import {
   cmdUpdate,
   detectUpdateSource
 } from "../../../lib/self-update.ts";
-import { needsShell, resolveCommand } from "../../../lib/run/host.ts";
+import { needsShell, resolveCommand } from "../../../lib/command-resolution.ts";
 import { createTempDir, onPlatforms } from "../../helpers.ts";
 
 type CommandResult = {

@@ -37,7 +37,7 @@ import { recoverSandboxControlFromHost } from '../../../lib/sandbox/control/host
 import { serveSandboxControl } from '../../../lib/sandbox/control/server.ts';
 import { accessSandboxTaskView } from '../../../lib/sandbox/control/task-view.ts';
 import { startSandboxControlBroker } from '../../../lib/sandbox/recovery.ts';
-import { getProcessStartTime, isProcessAlive } from '../../../lib/server/process-state.ts';
+import { getProcessStartTime, isProcessAlive } from '../../../lib/process-state.ts';
 import { createLocalTask } from '../../../lib/task/create.ts';
 import { taskCreateOutputUnavailableResult } from '../../../lib/task/create-service.ts';
 import '../../../lib/task/finalization-envelope.ts';

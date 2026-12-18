@@ -29,7 +29,7 @@ import './control/lifecycle.ts';
 import './control/container-identity.ts';
 import { toolConfigDirCandidates, toolProjectDirCandidates } from './tools.ts';
 import type { SandboxTool } from './tools.ts';
-import '../server/process-state.ts';
+import '../process-state.ts';
 import { releaseStaleShortIdRegistry } from '../task/short-id.ts';
 import { fetchSandboxRows } from './commands/list-running.ts';
 import {

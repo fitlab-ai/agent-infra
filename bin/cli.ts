@@ -28,10 +28,8 @@ Commands:
   help            Show this help message
   init            Initialize a new project with update-agent-infra seed command
   merge           Merge tasks from another current workspace directory (active/blocked/completed/archive)
-  run             Schedule a lifecycle skill in the task sandbox tmux session
   skill           Register, list, or remove project and local skills
   sandbox, s      Manage Docker-based AI sandboxes
-  server          Run the local AI collaboration daemon (start/stop/status/logs)
   task, t         Read-only views of project task workspaces
   sync            Update seed files and sync file registry for an existing project
   update          Update the agent-infra CLI itself
@@ -152,13 +150,6 @@ if (!taskViewGuardFailed) switch (command) {
     });
     break;
   }
-  case 'run': {
-    const imported = await importCommand('../lib/run/index.ts');
-    if (!imported) break;
-    const { cmdRun } = imported;
-    await cmdRun(process.argv.slice(3));
-    break;
-  }
   case 'sandbox': {
     const imported = await importCommand('../lib/sandbox/index.ts');
     if (!imported) break;
@@ -178,16 +169,6 @@ if (!taskViewGuardFailed) switch (command) {
       return 1;
     });
     if (code) process.exitCode = code;
-    break;
-  }
-  case 'server': {
-    const imported = await importCommand('../lib/server/index.ts');
-    if (!imported) break;
-    const { runServer } = imported;
-    await runServer(process.argv.slice(3)).catch((e: unknown) => {
-      process.stderr.write(`Error: ${errorMessage(e)}\n`);
-      process.exit(1);
-    });
     break;
   }
   case 'task': {
