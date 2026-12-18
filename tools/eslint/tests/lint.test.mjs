@@ -21,7 +21,7 @@ function fixture() {
   for (const file of ['bin/nested/probe.ts', 'lib/ok.ts', 'tests/ok.ts']) writeFileSync(path.join(root, file), 'export const ok = 1;\n');
   for (const file of ['tests/fixtures/ignored.ts', 'lib/node_modules/ignored.ts', 'other/ignored.ts']) writeFileSync(path.join(root, file), 'export const = ;\n');
   const run = (cmd, args) => {
-    const result = spawnSync(cmd, args, { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' });
+    const result = spawnSync(cmd, args, { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' && cmd === npm });
     if (result.error) throw result.error;
     return result;
   };
