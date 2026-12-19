@@ -11,7 +11,7 @@ import { reconcileRecords, reconcileResourceRecords } from './reconcile.ts';
 import { readAppliedOverlays, repairSnapshot } from './repair.ts';
 import { collectGitHubBoundary, resolveGitHubRepository } from './sources.ts';
 import { canonicalJsonBytes, createObjectStore, findSnapshot, publishSnapshotV2, verifySnapshot } from './store.ts';
-import { createGitHubClient } from '../platform/github-client.ts';
+import { createGitHubClient } from '../platform/providers/github-client.ts';
 import { PUBLIC_CLI_ROUTE_SELECTORS } from '../internal/cli-route-inventory.ts';
 
 import type { GitHubBoundaryCapture } from './sources.ts';

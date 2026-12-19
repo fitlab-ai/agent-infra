@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { parseGitHubRemote, resolvePlatformContext } from '../../../lib/platform/context.ts';
+import { resolvePlatformContext } from '../../../lib/platform/context.ts';
+import { parseGitHubRemote } from '../../../lib/platform/providers/github-provider.ts';
 import { createTempDir } from '../../helpers.ts';
 
 test('GitHub remote parser accepts HTTPS and SCP-like remotes', () => {

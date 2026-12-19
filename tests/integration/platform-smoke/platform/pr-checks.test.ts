@@ -6,8 +6,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 import { classifyPullRequestReadiness, classifyRequiredChecks, watchPullRequestReadiness } from '../../../../lib/platform/pr-checks.ts';
-import { fetchCheckLogText, parseRunJobIdentity } from '../../../../lib/platform/github-data.ts';
-import type { GitHubClient } from '../../../../lib/platform/github-client.ts';
+import { fetchCheckLogText, parseRunJobIdentity } from '../../../../lib/platform/providers/github-data.ts';
+import type { GitHubClient } from '../../../../lib/platform/providers/github-client.ts';
 import { buildBoundFact, encodePrDeliveryFact } from '../../../../lib/task/pr-delivery-fact.ts';
 import { createTempDir } from '../../../helpers.ts';
 

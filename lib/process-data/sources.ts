@@ -1,9 +1,9 @@
 
-import { createGitHubClient } from '../platform/github-client.ts';
+import { createGitHubClient } from '../platform/providers/github-client.ts';
 import { inspectPrivacy } from './privacy.ts';
 import { canonicalJsonBytes, sha256 } from './store.ts';
 
-import type { GitHubClient } from '../platform/github-client.ts';
+import type { GitHubClient } from '../platform/providers/github-client.ts';
 import type {
   CapturedObject,
   EndpointQueryMode,

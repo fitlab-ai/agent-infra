@@ -15,7 +15,7 @@ function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'lint-contract-'));
   const tool = path.join(root, 'tools/eslint');
   mkdirSync(tool, { recursive: true });
-  for (const file of ['package.json', 'eslint.config.mjs', 'run-lint.mjs']) copyFileSync(path.join(toolDir, file), path.join(tool, file));
+  for (const file of ['package.json', 'eslint.config.mjs', 'run-lint.mjs', 'dependency-scan.mjs', 'check-boundaries.mjs']) copyFileSync(path.join(toolDir, file), path.join(tool, file));
   symlinkSync(path.join(toolDir, 'node_modules'), path.join(tool, 'node_modules'), 'junction');
   for (const dir of ['bin/nested', 'lib', 'tests', 'tests/fixtures', 'lib/node_modules', 'other']) mkdirSync(path.join(root, dir), { recursive: true });
   for (const file of ['bin/nested/probe.ts', 'lib/ok.ts', 'tests/ok.ts']) writeFileSync(path.join(root, file), 'export const ok = 1;\n');
@@ -67,5 +67,88 @@ test('npm lint reports a violation even when a matching bulk suppression exists'
     assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.match(result.stdout + result.stderr, /complexity/);
     assert.equal(readFileSync(path.join(f.root, 'eslint-suppressions.json'), 'utf8'), before);
+  } finally { rmSync(f.root, { recursive: true, force: true }); }
+});
+
+test('npm lint enforces dependency boundaries while preserving permitted imports', () => {
+  const f = fixture();
+  const put = (name, source) => {
+    const file = path.join(f.root, name);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, source);
+  };
+  try {
+    put('bin/entry.ts', 'export const entry = 1;\n');
+    put('lib/platform/providers/example.ts', 'export const provider = 1;\n');
+    put('lib/platform/contract.ts', 'export const operation = 1;\n');
+    put('lib/task/probe.ts', "import { operation } from '../platform/contract.ts';\nexport { operation };\n");
+    put('bin/nested/probe.ts', "import { operation } from '../../lib/platform/contract.ts';\nexport { operation };\n");
+    let result = f.lint();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+
+    const cases = [
+      ['lib/probe.ts', "import { entry } from '../bin/entry.ts';\nexport { entry };\n", 'lib-to-bin'],
+      ['lib/probe.ts', "export { entry } from '../bin/entry.ts';\n", 'lib-to-bin'],
+      ['lib/probe.ts', "export const load = () => import('../bin/entry.ts');\n", 'lib-to-bin'],
+      ['lib/task/probe.ts', "import { provider } from '../platform/providers/example.ts';\nexport { provider };\n", 'implementation'],
+      ['lib/task/probe.ts', "import type { Provider } from '../platform/providers/example.ts';\nexport type { Provider };\n", 'implementation'],
+      ['lib/task/probe.ts', "export type Probe = import('../platform/providers/example.ts').Provider;\n", 'implementation'],
+      ['lib/task/probe.ts', "export const load = () => import('../platform/providers/example.ts');\n", 'implementation'],
+      ['lib/shared/probe.ts', "export { provider } from '../platform/providers/example.ts';\n", 'implementation'],
+      ['lib/shared/probe.ts', "export * from '../platform/providers/example.ts';\n", 'implementation'],
+      ['lib/shared/probe.ts', "export * as example from '../platform/providers/example.ts';\n", 'implementation'],
+      ['lib/platform/public.ts', "export { operation } from './contract.ts';\nexport { provider } from './providers/example.ts';\n", 'implementation']
+    ];
+    for (const [file, source, diagnostic] of cases) {
+      put(file, source);
+      result = f.lint();
+      assert.equal(result.status, 1, `${file}: ${result.stdout}${result.stderr}`);
+      assert.match(result.stdout + result.stderr, new RegExp(diagnostic));
+      put(file, 'export const ok = 1;\n');
+    }
+    put('lib/shared/probe.ts', "export { provider } from '../platform/providers/example.ts';\n");
+    put('lib/task/probe.ts', "import { provider } from '../shared/probe.ts';\nexport { provider };\n");
+    result = f.lint();
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout + result.stderr, /lib\/shared\/probe\.ts:1:.*implementation/);
+  } finally { rmSync(f.root, { recursive: true, force: true }); }
+});
+
+test('npm lint permits assembly and CLI while guarding implementation entry points', () => {
+  const f = fixture();
+  const put = (name, source) => {
+    const file = path.join(f.root, name);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, source);
+  };
+  try {
+    put('lib/platform/providers/example.ts', 'export const provider = 1;\n');
+    put('lib/platform/providers/second.ts', 'export const provider = 2;\n');
+    put('lib/platform/provider-loader.ts', "import { provider } from './providers/example.ts';\nexport function loadPlatformProvider() { return provider; }\n");
+    put('lib/process-data/sources.ts', "import { provider } from '../platform/providers/example.ts';\nexport const capture = () => provider;\n");
+    put('lib/process-data/index.ts', "import { capture } from './sources.ts';\nimport { provider } from '../platform/providers/second.ts';\nexport const run = () => capture() + provider;\n");
+    put('bin/nested/probe.ts', "import { run } from '../../lib/process-data/index.ts';\nexport { run };\n");
+    let result = f.lint();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const cases = [
+      ['lib/shared/probe.ts', "import { capture } from '../process-data/sources.ts';\nexport { capture };\n"],
+      ['lib/platform/provider-loader.ts', "export { provider } from './providers/example.ts';\n"],
+      ['lib/platform/provider-loader.ts', "import { provider } from './providers/example.ts';\nexport { provider as loadPlatformProvider };\n"],
+      ['lib/process-data/index.ts', "export { capture } from './sources.ts';\n"],
+      ['lib/process-data/index.ts', "export { provider } from '../platform/providers/example.ts';\n"],
+      ['lib/task/probe.ts', "export const load = () => import('../platform/providers/second.ts');\n"]
+    ];
+    for (const [file, source] of cases) {
+      const target = path.join(f.root, file);
+      const before = file === 'lib/shared/probe.ts' || file === 'lib/task/probe.ts' ? null : readFileSync(target, 'utf8');
+      put(file, source);
+      result = f.lint();
+      assert.equal(result.status, 1, `${file}: ${result.stdout}${result.stderr}`);
+      assert.match(result.stdout + result.stderr, /implementation/);
+      put(file, before ?? 'export const ok = 1;\n');
+    }
+    put('lib/task/probe.ts', "export type External = import('../missing.ts').External;\nexport const load = (name: string) => import(name);\n");
+    result = f.lint();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
   } finally { rmSync(f.root, { recursive: true, force: true }); }
 });
