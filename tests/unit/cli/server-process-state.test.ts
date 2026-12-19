@@ -6,13 +6,10 @@ import path from 'node:path';
 import {
   buildProcessStartTimeQuery,
   getProcessIdentityState,
-  getProcessStartTime,
   parseDarwinStartTime,
   parseLinuxProcessStat,
-  readProcessState,
-  removePidFileIfMatches,
-  writePidRecord
-} from '../../../lib/server/process-state.ts';
+  removePidFileIfMatches
+} from '../../../lib/process-state.ts';
 import { createTempDir } from '../../helpers.ts';
 
 test('parseDarwinStartTime accepts ps padding for single-digit days', () => {
@@ -172,52 +169,15 @@ test('Windows identity observes creation time after a permission-denied probe', 
   assert.deepEqual(calls, ['probe', 'query', 'probe', 'query']);
 });
 
-test('readProcessState classifies missing, invalid, legacy, mismatch, and matching records', () => {
-  const dir = createTempDir('server-process-state-');
-  const pidFile = path.join(dir, 'server.pid');
-  try {
-    assert.equal(readProcessState(pidFile).kind, 'missing');
-
-    fs.writeFileSync(pidFile, 'not-a-pid\n');
-    const invalid = readProcessState(pidFile);
-    assert.equal(invalid.kind, 'legacy-unknown');
-    assert.equal(invalid.reason, 'invalid PID record JSON');
-    assert.equal(removePidFileIfMatches(pidFile, invalid.snapshot), true);
-    assert.equal(fs.existsSync(pidFile), false);
-
-    fs.writeFileSync(pidFile, '{"version":3,"pid":123}');
-    const unsupported = readProcessState(pidFile);
-    assert.equal(unsupported.kind, 'legacy-unknown');
-    assert.equal(unsupported.reason, 'unsupported PID record schema');
-
-    fs.writeFileSync(pidFile, `${process.pid}\n`);
-    const legacy = readProcessState(pidFile);
-    assert.equal(legacy.kind, 'legacy-pid-only');
-    assert.equal(legacy.legacy.pid, process.pid);
-
-    const startTime = getProcessStartTime(process.pid);
-    assert.ok(startTime !== null, 'the current process start time should be queryable');
-    fs.writeFileSync(pidFile, `${JSON.stringify({ version: 1, pid: process.pid, startTime: `${startTime}-mismatch` })}\n`);
-    assert.equal(readProcessState(pidFile).kind, 'legacy-json');
-
-    writePidRecord(pidFile, { version: 2, pid: process.pid, startTime });
-    const running = readProcessState(pidFile);
-    assert.equal(running.kind, 'running');
-    assert.equal(running.record.pid, process.pid);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test('conditional cleanup preserves a replaced pid record', () => {
   const dir = createTempDir('server-process-state-race-');
   const pidFile = path.join(dir, 'server.pid');
   try {
     fs.writeFileSync(pidFile, '123\n');
-    const oldState = readProcessState(pidFile);
+    const oldSnapshot = fs.readFileSync(pidFile, 'utf8');
     fs.writeFileSync(pidFile, '456\n');
 
-    assert.equal(removePidFileIfMatches(pidFile, oldState.snapshot), false);
+    assert.equal(removePidFileIfMatches(pidFile, oldSnapshot), false);
     assert.equal(fs.readFileSync(pidFile, 'utf8'), '456\n');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

@@ -11,7 +11,7 @@ import { getOpenWorkflowWarnings, formatWorkflowWarningSummary, type WorkflowWar
 import { parseActivityLog, pairEntries, startedBackedRows } from '../activity-log.ts';
 import { lifecycleExecutions } from '../lifecycle-execution.ts';
 import { parseTypedTaskFrontmatter } from '../frontmatter.ts';
-import { statusCard, type DisplayMessage } from '../../server/display.ts';
+import { statusCard, type DisplayMessage } from '../status-display.ts';
 import { buildLifecycleFacts, recommendNext, type LifecycleFactsResult } from '../capabilities.ts';
 
 const USAGE = `Usage: ai task status [--task <ref> | -t <ref>]

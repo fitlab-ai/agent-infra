@@ -2,12 +2,12 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { buildProcessTreeStopCommand } from '../../server/process-control.ts';
+import { buildProcessTreeStopCommand } from '../../process-control.ts';
 import {
   getProcessIdentityState,
   getProcessStartTime
-} from '../../server/process-state.ts';
-import type { ProcessIdentity, ProcessIdentityProbe, ProcessIdentityState } from '../../server/process-state.ts';
+} from '../../process-state.ts';
+import type { ProcessIdentity, ProcessIdentityProbe, ProcessIdentityState } from '../../process-state.ts';
 import type {
   SandboxControlExecution,
   SandboxControlManifest,

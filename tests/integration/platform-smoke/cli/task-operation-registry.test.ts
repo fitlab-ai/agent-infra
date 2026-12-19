@@ -122,14 +122,13 @@ test('public descriptor selectors match the actual command dispatchers', () => {
     assert.equal(item.effect, 'diagnostic');
     assert.ok(Object.hasOwn(PUBLIC_CLI_ROUTE_SELECTORS, item.command));
     assert.equal(resolveTaskOperation('public', item.command, [])?.selector, null);
-    if (['agent-client', 'data', 'sandbox', 'server', 'task'].includes(item.command)) {
+    if (['agent-client', 'data', 'sandbox', 'task'].includes(item.command)) {
       assert.equal(resolveTaskOperation('public', item.command, ['root-help']), null);
     }
   }
   assert.equal(resolveTaskOperation('public', 'agent-client', ['status'])?.selector, 'status');
   assert.equal(resolveTaskOperation('public', 'agent-client', ['inspect']), null);
   assert.equal(resolveTaskOperation('public', 'sandbox', ['enter']), null);
-  assert.equal(resolveTaskOperation('public', 'server', ['__daemon'])?.selector, '__daemon');
   assert.equal(resolveTaskOperation('public', '', [])?.selector, 'help');
   assert.equal(resolveTaskOperation('public', '--version', [])?.selector, 'version');
   assert.equal(resolveTaskOperation('public', '-v', [])?.selector, 'version');
@@ -206,7 +205,7 @@ test('task-bound guard preserves public argv, input, and delegated reference che
   };
   const currentView: SandboxTaskView = { ...staleView, state: 'current', reasonCode: null };
 
-  for (const command of ['task', 't', 'sandbox', 's', 'server', 'data', 'agent-client', 'run']) {
+  for (const command of ['task', 't', 'sandbox', 's', 'data', 'agent-client']) {
     const rootHelp = guardTaskOperation('public', command, [], { env: taskEnv, taskView: currentView });
     assert.equal(rootHelp.descriptor.selector, null);
     assert.equal(rootHelp.descriptor.scope, 'non-task');
@@ -230,8 +229,7 @@ test('task-bound guard preserves public argv, input, and delegated reference che
 
   for (const [command, selector] of [
     ['task', 'root-help'], ['t', 'root-help'], ['sandbox', 'root-help'], ['s', 'root-help'],
-    ['server', 'root-help'], ['data', 'root-help'], ['agent-client', 'root-help'],
-    ['run', 'root-help'], ['task', 'unknown']
+    ['data', 'root-help'], ['agent-client', 'root-help'], ['task', 'unknown']
   ]) {
     assert.equal(resolveTaskOperation('public', command!, [selector!]), null);
     assert.throws(

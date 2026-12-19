@@ -172,10 +172,6 @@ function publicTaskRoutes(): TaskOperationDescriptor[] {
     descriptor('public', 'init', 'init', 'non-task', 'progress', 'none'),
     noArgsDiagnostic('merge'),
     descriptor('public', 'merge', 'merge', 'conditional', 'progress'),
-    noArgsDiagnostic('run'),
-    descriptor('public', 'run', 'create-task', 'conditional', 'progress'),
-    descriptor('public', 'run', 'task-skill', 'task-bound', 'progress'),
-    descriptor('public', 'run', 'recreate', 'task-bound', 'recovery'),
     noArgsDiagnostic('skill'),
     descriptor('public', 'skill', 'add', 'non-task', 'progress', 'none'),
     descriptor('public', 'skill', 'list', 'non-task', 'diagnostic', 'none'),
@@ -191,12 +187,6 @@ function publicTaskRoutes(): TaskOperationDescriptor[] {
     descriptor('public', 'sandbox', 'rebuild', 'non-task', 'progress', 'none'),
     descriptor('public', 'sandbox', 'refresh', 'non-task', 'progress', 'none'),
     descriptor('public', 'sandbox', 'vm', 'non-task', 'progress', 'none'),
-    noArgsDiagnostic('server'),
-    descriptor('public', 'server', 'start', 'non-task', 'progress', 'none'),
-    descriptor('public', 'server', 'stop', 'non-task', 'progress', 'none'),
-    descriptor('public', 'server', 'status', 'non-task', 'diagnostic', 'none'),
-    descriptor('public', 'server', 'logs', 'non-task', 'diagnostic', 'none'),
-    descriptor('public', 'server', '__daemon', 'non-task', 'progress', 'none'),
     noArgsDiagnostic('task'),
     descriptor('public', 'task', 'cat', 'task-bound', 'diagnostic'),
     descriptor('public', 'task', 'decisions', 'task-bound', 'diagnostic'),
@@ -223,7 +213,7 @@ export const INTERNAL_DISPATCHER_ROUTES = Object.freeze([
   'task-finalization', 'task-platform-recovery', 'task-short-id', 'task-snapshot', 'task-verify', 'task-validate', 'manual-validation'
 ]);
 export const PUBLIC_DISPATCHER_ROUTES = Object.freeze([
-  'agent-client', 'cp', 'data', 'decide', 'help', 'init', 'merge', 'run', 'sandbox', 'server', 'skill', 'task', 'sync', 'update', 'version'
+  'agent-client', 'cp', 'data', 'decide', 'help', 'init', 'merge', 'sandbox', 'skill', 'task', 'sync', 'update', 'version'
 ]);
 
 function first(args: readonly string[]): string {
@@ -238,18 +228,12 @@ function optionValue(args: readonly string[], name: string): string | undefined 
 }
 
 function publicSelector(command: string, args: readonly string[]): string {
-  if (command === 'agent-client' || command === 'data' || command === 'server' || command === 'sandbox' || command === 'skill' || command === 'task') {
+  if (command === 'agent-client' || command === 'data' || command === 'sandbox' || command === 'skill' || command === 'task') {
     const selector = first(args);
     if (command === 'task') {
       return PUBLIC_CLI_SELECTOR_ALIASES.task[selector as keyof typeof PUBLIC_CLI_SELECTOR_ALIASES.task] ?? selector;
     }
     return selector;
-  }
-  if (command === 'run') {
-    const skill = optionValue(args, '--skill');
-    if (skill === 'create-task') return 'create-task';
-    if (args.includes('--recreate')) return 'recreate';
-    return skill ? 'task-skill' : '';
   }
   return command;
 }
@@ -296,7 +280,7 @@ function explicitTaskRefForOperation(
 }
 
 function publicTaskRefForOperation(command: string, args: readonly string[]): string | null {
-  if (command === 'decide' || command === 'run' || command === 'task') {
+  if (command === 'decide' || command === 'task') {
     return optionValue(args, '--task') ?? optionValue(args, '-t') ?? null;
   }
   if (command === 'sandbox') return publicSandboxTaskRef(args);

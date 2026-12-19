@@ -52,7 +52,7 @@ import {
   startSandboxContainer,
   type SandboxRow
 } from './commands/list-running.ts';
-import { getProcessIdentityState, getProcessStartTime, removePidFileIfMatches } from '../server/process-state.ts';
+import { getProcessIdentityState, getProcessStartTime, removePidFileIfMatches } from '../process-state.ts';
 import {
   acquireSandboxControlBrokerStartup,
   isSandboxControlRootQuiescing,

@@ -30,7 +30,7 @@ ai sandbox start --recreate <task-ref-or-branch>
 
 `ai sandbox create` 在首次运行时会自动生成宿主机侧的 `~/.agent-infra/aliases/sandbox.sh`。该文件内置了 Claude、Codex、Antigravity CLI 和 OpenCode 的 yolo 快捷命令模板，你可以直接修改；每次创建沙箱时，这个文件都会同步到容器内的 `/home/devuser/.bash_aliases`。
 
-默认沙箱镜像也会安装 agent-infra CLI npm 包，并把 `ai` 与 `agent-infra` 暴露在容器 `PATH` 上。在任务绑定 worktree 中，生命周期技能和适用的任务命令会从当前 symbolic branch 严格反查 `task.md.branch` 完全匹配的唯一 active task；可用 `--task <ref>` / `-t <ref>` 显式选择其他任务，位置 task ref 会被拒绝。带其他位置操作数的命令使用无歧义形式，例如 `ai task cat analysis`、`ai task decisions --item 1` 和 `ai decide --item PL-1 <decision>`。`ai task grep <pattern>` 也只解析当前分支唯一任务；需要选择其他任务时使用 `--task <ref>`。宿主侧 `ai run` 使用 `--skill <skill> --task <task-ref>` 选择目标分支与 sandbox；`create-task` 使用 `--skill create-task <description>`。已有沙箱镜像和容器需要刷新重建并重新创建后，才会获得这个新增的托管工具。
+默认沙箱镜像也会安装 agent-infra CLI npm 包，并把 `ai` 与 `agent-infra` 暴露在容器 `PATH` 上。在任务绑定 worktree 中，生命周期技能和适用的任务命令会从当前 symbolic branch 严格反查 `task.md.branch` 完全匹配的唯一 active task；可用 `--task <ref>` / `-t <ref>` 显式选择其他任务，位置 task ref 会被拒绝。带其他位置操作数的命令使用无歧义形式，例如 `ai task cat analysis`、`ai task decisions --item 1` 和 `ai decide --item PL-1 <decision>`。`ai task grep <pattern>` 也只解析当前分支唯一任务；需要选择其他任务时使用 `--task <ref>`。已有沙箱镜像和容器需要刷新重建并重新创建后，才会获得这个新增的托管工具。
 
 沙箱镜像也会预装 `gh`。如果宿主机上的 `gh auth token` 能成功返回 token，`ai sandbox create` 会把它以 `GH_TOKEN` 环境变量注入容器，让你在沙箱里直接使用 `gh`，无需额外登录配置。
 
@@ -126,7 +126,7 @@ ai sandbox create feature/proxy --inherit-proxy
 
 `.agents/.airc.json` 中的 `sandbox.initCommand` 可选配置一条项目初始化命令。`ai sandbox create` 会在容器 setup hooks 完成后，从 `/workspace` 执行该命令。仓库配置使用 `npm ci` 为新建 worktree 安装项目依赖。命令失败时，create 会报告分支和退出错误，并保留 worktree 与容器供诊断；命令不会报告 sandbox ready。`ai sandbox start`、`exec` 和恢复流程不会重放该命令。
 
-`ai sandbox start`、`ai sandbox exec` 与使用沙箱的 `ai run` 现在会在执行用户工作前共享同一套 ready 检查。已停止的容器启动后，agent-infra 会修复 tmpfs owner/mode，重水合容器内仍有 staging mount 的全部 seed，重建内置 Codex prompts 链接，并验证 mount topology、shell aliases、Codex 可用性、状态目录可写性以及本次实际复制的条目。已在运行的容器只接受无损结构检查：只要现有 seed target 可写，即使内容、时间戳或 inode 与宿主 staging 副本不同也会原样保留。恢复不会重放 custom `postSetupCmds`，custom `versionCmd` 结果仍只是 advisory。
+`ai sandbox start` 和 `ai sandbox exec` 在执行用户工作前共享同一套 ready 检查。已停止的容器启动后，agent-infra 会修复 tmpfs owner/mode，重水合容器内仍有 staging mount 的全部 seed，重建内置 Codex prompts 链接，并验证 mount topology、shell aliases、Codex 可用性、状态目录可写性以及本次实际复制的条目。已在运行的容器只接受无损结构检查：只要现有 seed target 可写，即使内容、时间戳或 inode 与宿主 staging 副本不同也会原样保留。恢复不会重放 custom `postSetupCmds`，custom `versionCmd` 结果仍只是 advisory。
 
 ## 按任务隔离的工作区身份
 
@@ -164,7 +164,7 @@ task-bound workspace 挂载由宿主创建的可写 task projection，权威 tas
 
 依赖宿主环境的校验统一通过内部命令 `agent-infra-internal task-validate <branch | task-ref> [--scope snapshot|inplace] [--timeout <ms>] [--format text|json] -- <command>` 执行，由 `run-manual-validation` 技能机械调用。默认 `snapshot` 在任务分支 commit 对应的临时 detached worktree 中运行命令，并保证清理。`inplace` 在宿主机的目标任务 worktree 中运行，不申请 sandbox-control lease，也不改变 broker 或容器状态；宿主校验与沙箱操作按串行方式执行。ready 检查把 task view、runtime、control 作为三个独立信号；runtime 会执行无损的 write/read/delete 探针。新容器的 runtime mount settling 最多触发一次 restart/recheck，但 ready 路径不会轮换 generation，也不会清理旧 runtime evidence。`run-manual-validation` 技能只记录去敏的 `validation-run` 证据；`complete-manual-validation` 仍是独立的维护者确认步骤。
 
-普通启动找不到已记录容器时停止并保留控制记录。原地恢复失败时，命令会在进入容器或调度 tmux 前停止，不会自动替换容器。对于 active 和 branch-only 沙箱，只有显式传入 `--recreate` 才授权 container-only fallback：`ai sandbox start --recreate <target>`、`ai sandbox exec --recreate <target> [cmd...]` 或 `ai run --skill <skill> --task <task-ref> --recreate`。对于 `sandbox exec`，只有 target 之前的 flag 由宿主解析；target 之后的 `--recreate` 会透传给容器命令。显式 `sandbox start --recreate` 也支持原容器已缺失的情况，复用既有任务和工作树；删除前完成前置检查，创建成功后记录新的完整容器 ID。普通替换会保留 worktree、local branch、宿主管理的工具 seed、shell 配置与 `/share` 数据，但会丢弃旧 container ID、writable layer、普通 `/tmp`、进程、tmux session 与其他 RAM 状态；该路径绝不会执行完整的 `ai sandbox rm`。
+普通启动找不到已记录容器时停止并保留控制记录。原地恢复失败时，命令会在进入容器或调度 tmux 前停止，不会自动替换容器。对于 active 和 branch-only 沙箱，只有显式传入 `--recreate` 才授权 container-only fallback：`ai sandbox start --recreate <target>`、`ai sandbox exec --recreate <target> [cmd...]`。对于 `sandbox exec`，只有 target 之前的 flag 由宿主解析；target 之后的 `--recreate` 会透传给容器命令。显式 `sandbox start --recreate` 也支持原容器已缺失的情况，复用既有任务和工作树；删除前完成前置检查，创建成功后记录新的完整容器 ID。普通替换会保留 worktree、local branch、宿主管理的工具 seed、shell 配置与 `/share` 数据，但会丢弃旧 container ID、writable layer、普通 `/tmp`、进程、tmux session 与其他 RAM 状态；该路径绝不会执行完整的 `ai sandbox rm`。
 
 Codex 将 `/home/devuser/.codex` 放在 512 MiB、允许执行文件的 tmpfs 中，使日志和运行时状态保留在内存。Linux 管理的 `packages/app-server-daemon` 目录会从项目和分支专属的工具状态目录以读写方式挂载，因此 daemon bootstrap 和更新可在容器重建后保留，同时不会复用宿主机安装的二进制文件。tmpfs 丢失后，其中的 Codex 数据库、日志、session 与其他未列入 seed 的文件无法恢复；`config.toml`、`model-catalogs` 等声明式 seed 可以从只读 staging mount 重建；凭据、shell 配置、worktree 与 share 目录继续由宿主持久化。
 

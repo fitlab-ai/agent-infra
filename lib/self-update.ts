@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { err, info, ok } from './log.ts';
-import { needsShell, resolveCommandFromAbsolutePath } from './run/host.ts';
+import { needsShell, resolveCommandFromAbsolutePath } from './command-resolution.ts';
 
 type CommandResult = {
   status: number | null;

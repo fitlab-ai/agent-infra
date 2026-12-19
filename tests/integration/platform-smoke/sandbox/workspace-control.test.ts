@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { getProcessStartTime } from '../../../../lib/server/process-state.ts';
+import { getProcessStartTime } from '../../../../lib/process-state.ts';
 import { sandboxControlSafeEnv } from '../../../../lib/sandbox/control/server.ts';
 import {
   serveSandboxControl,

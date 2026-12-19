@@ -1,6 +1,5 @@
-import { execNoInput } from '../exec-no-input.ts';
+import { execNoInput } from './exec-no-input.ts';
 import fs from 'node:fs';
-import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 export type ProcessStartTime = number;
@@ -18,25 +17,7 @@ type ProcessIdentityRuntime = Readonly<{
   execFileSync?: typeof execFileSync;
 }>;
 
-export type PidRecord = ProcessIdentity & {
-  version: 2;
-};
-
 export type ProcessStartTimeQuery = { command: string; args: string[] };
-
-export type ProcessState =
-  | { kind: 'missing'; snapshot: null }
-  | { kind: 'legacy-json'; snapshot: string; legacy: LegacyProcessSnapshot }
-  | { kind: 'legacy-pid-only'; snapshot: string; legacy: LegacyProcessSnapshot }
-  | { kind: 'legacy-unknown'; snapshot: string; legacy: LegacyProcessSnapshot; reason: string }
-  | { kind: 'stale'; snapshot: string; record: PidRecord }
-  | { kind: 'running'; snapshot: string; record: PidRecord };
-
-export type LegacyProcessSnapshot = Readonly<{
-  pid?: number;
-  raw: string;
-  format: 'json-v1' | 'pid-only' | 'malformed';
-}>;
 
 export type LinuxProcessStat = { state: string; startTime: number };
 
@@ -202,103 +183,6 @@ function recheckDarwinProcessExit(
   }
 }
 
-function isValidRecordPid(pid: unknown): pid is number {
-  return typeof pid === 'number' && Number.isSafeInteger(pid) && pid > 0;
-}
-
-type JsonPidValue = { version?: unknown; pid?: unknown; startTime?: unknown } | null;
-
-function classifyJsonPidRecord(value: JsonPidValue, raw: string):
-  | { kind: 'legacy-json'; legacy: LegacyProcessSnapshot }
-  | { kind: 'legacy-unknown'; legacy: LegacyProcessSnapshot; reason: string }
-  | { kind: 'record'; record: PidRecord } {
-  const pidValue: unknown = value?.pid;
-  const startTimeValue: unknown = value?.startTime;
-  if (
-    value !== null &&
-    value.version === 2 &&
-    isValidRecordPid(pidValue) &&
-    typeof startTimeValue === 'number' &&
-    Number.isSafeInteger(startTimeValue) &&
-    startTimeValue >= 0
-  ) {
-    const startTime = startTimeValue as number;
-    return {
-      kind: 'record',
-      record: { version: 2, pid: pidValue, startTime }
-    };
-  }
-  if (
-    value !== null &&
-    value.version === 1 &&
-    isValidRecordPid(pidValue) &&
-    typeof value.startTime === 'string' &&
-    value.startTime.length > 0
-  ) {
-    return { kind: 'legacy-json', legacy: { pid: pidValue, raw, format: 'json-v1' } };
-  }
-  return { kind: 'legacy-unknown', legacy: { raw, format: 'malformed' }, reason: 'unsupported PID record schema' };
-}
-
-function parsePidRecord(
-  raw: string
-):
-  | { kind: 'legacy-json'; legacy: LegacyProcessSnapshot }
-  | { kind: 'legacy-pid-only'; legacy: LegacyProcessSnapshot }
-  | { kind: 'legacy-unknown'; legacy: LegacyProcessSnapshot; reason: string }
-  | { kind: 'record'; record: PidRecord } {
-  const trimmed = raw.trim();
-  if (/^[1-9]\d*$/.test(trimmed)) {
-    const pid = Number(trimmed);
-    return Number.isSafeInteger(pid)
-      ? { kind: 'legacy-pid-only', legacy: { pid, raw, format: 'pid-only' } }
-      : { kind: 'legacy-unknown', legacy: { raw, format: 'malformed' }, reason: 'pid is not a safe integer' };
-  }
-  try {
-    const value = JSON.parse(trimmed) as { version?: unknown; pid?: unknown; startTime?: unknown } | null;
-    return classifyJsonPidRecord(value, raw);
-  } catch {
-    return { kind: 'legacy-unknown', legacy: { raw, format: 'malformed' }, reason: 'invalid PID record JSON' };
-  }
-}
-
-export function readProcessState(pidFile: string): ProcessState {
-  let snapshot: string;
-  try {
-    snapshot = fs.readFileSync(pidFile, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'missing', snapshot: null };
-    return { kind: 'legacy-unknown', snapshot: '', legacy: { raw: '', format: 'malformed' }, reason: 'PID record cannot be read' };
-  }
-
-  const parsed = parsePidRecord(snapshot);
-  if (parsed.kind === 'legacy-json') return { kind: parsed.kind, snapshot, legacy: parsed.legacy };
-  if (parsed.kind === 'legacy-pid-only') return { kind: parsed.kind, snapshot, legacy: parsed.legacy };
-  if (parsed.kind === 'legacy-unknown') return { kind: parsed.kind, snapshot, legacy: parsed.legacy, reason: parsed.reason };
-
-  const currentStartTime = getProcessStartTime(parsed.record.pid);
-  if (currentStartTime === null || currentStartTime !== parsed.record.startTime) {
-    return { kind: 'stale', snapshot, record: parsed.record };
-  }
-  return { kind: 'running', snapshot, record: parsed.record };
-}
-
-export function writePidRecord(pidFile: string, record: PidRecord): void {
-  fs.mkdirSync(path.dirname(pidFile), { recursive: true });
-  const temporary = `${pidFile}.${process.pid}.${Math.random().toString(16).slice(2)}.tmp`;
-  try {
-    fs.writeFileSync(temporary, `${JSON.stringify(record)}\n`);
-    fs.renameSync(temporary, pidFile);
-  } catch (error) {
-    try {
-      fs.unlinkSync(temporary);
-    } catch {
-      // The temporary file was never created or was already renamed.
-    }
-    throw error;
-  }
-}
-
 export function removePidFileIfMatches(pidFile: string, expectedSnapshot: string | null): boolean {
   if (expectedSnapshot === null) return false;
   try {
@@ -308,15 +192,4 @@ export function removePidFileIfMatches(pidFile: string, expectedSnapshot: string
   } catch {
     return false;
   }
-}
-
-export function removePidRecordIfMatches(pidFile: string, expected: PidRecord): boolean {
-  const state = readProcessState(pidFile);
-  if (state.kind !== 'running') return false;
-  if (state.record.pid !== expected.pid || state.record.startTime !== expected.startTime) return false;
-  return removePidFileIfMatches(pidFile, state.snapshot);
-}
-
-export function processIdentityMatches(identity: ProcessIdentity): boolean {
-  return getProcessIdentityState(identity) === 'alive';
 }

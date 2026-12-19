@@ -11,8 +11,11 @@ import {
   gitSafeEnv,
   loadFreshEsm,
   onPlatforms,
-  writeSandboxEngineFixture
+  writeSandboxEngineFixture,
+  writeNodeCommandShim,
+  sandboxControlSafeEnv
 } from "../../helpers.ts";
+import { createSandboxCapabilityPlan, runSandboxHooks } from "../../../lib/sandbox/agent-client-reconciler.ts";
 import { AGENT_CLIENT_IDS } from "../../../lib/agent-clients/types.ts";
 import type { AgentClientState } from "../../../lib/agent-clients/types.ts";
 
@@ -1214,4 +1217,62 @@ test("buildTmpfsRunArgs emits a sized --tmpfs flag for the container mount", asy
     create.buildTmpfsRunArgs("/home/devuser/.codex", {}),
     ["--tmpfs", "/home/devuser/.codex:rw,size=512m"]
   );
+});
+
+test("sandbox exec prepares and runs each selected client in an isolated engine fixture", onPlatforms("linux", "darwin"), async () => {
+  for (const [client, command] of [["codex", "codex"], ["claude-code", "claude"]] as const) {
+    const tmpDir = createTempDir(`sandbox-direct-${client}-`);
+    const branch = "agent-infra-feature-direct-client";
+    try {
+      const fixture = writeSandboxEngineFixture(tmpDir, {
+        project: "demo",
+        sandbox: { tools: { ids: [client], definitions: {} } },
+        dockerStdoutForPs: `demo-dev-${branch}\tUp 5 minutes\tdemo.sandbox.branch=${branch}`
+      });
+      const plan = createSandboxCapabilityPlan({ home: tmpDir, project: "demo", tools: [], customTools: [], agentClientState: stateWithInstalled([client]) });
+      assert.deepEqual(plan.selectedAgentClients.map((adapter) => adapter.id), [client]);
+      const tool = plan.tools.find((item) => item.id === client);
+      assert.ok(tool);
+      assert.equal(tool.versionCmd, `${command} --version`);
+      const toolDir = path.join(tmpDir, "tool-state");
+      fs.mkdirSync(toolDir, { recursive: true });
+      const context = { config: { repoRoot: fixture.repoDir }, plan, create: { hostHome: tmpDir, hostEnv: {}, project: "demo", resolvedTools: [{ tool, dir: toolDir }] } };
+      const preparation = await runSandboxHooks({ hooks: plan.hooksByPhase.prepare, phase: "prepare", context });
+      assert.ok(preparation.every((result) => result.status === "ready" || result.status === "warning"));
+      const setup = await runSandboxHooks({ hooks: plan.hooksByPhase["before-container-create"], phase: "before-container-create", context });
+      assert.ok(setup.length > 0);
+      assert.ok(setup.every((result) => result.status === "ready"));
+      const script = path.join(fixture.binDir, `${command}.js`);
+      const resultFile = path.join(tmpDir, "result.txt");
+      fs.writeFileSync(script, `const fs=require('node:fs'); const args=process.argv.slice(2); if(args[0]==='--version'){console.log(${JSON.stringify(command + '-fixture-version')});process.exit(0)} const [file,exit]=args;fs.writeFileSync(file,${JSON.stringify(command)});console.log(${JSON.stringify('client:' + command)});process.exit(Number(exit));\n`);
+      writeNodeCommandShim(path.join(fixture.binDir, command), script);
+      const env = {
+        ...envWithPrependedPath(sandboxControlSafeEnv(gitSafeEnv()), fixture.binDir), HOME: tmpDir, USERPROFILE: tmpDir,
+        DOCKER_LOG_PATH: fixture.logPath, FIXTURE_CLIENT_DIR: fixture.binDir,
+        TERM_PROGRAM: "", TERM_PROGRAM_VERSION: "", LC_TERMINAL: "", LC_TERMINAL_VERSION: "", TZ: "UTC"
+      };
+      const version = spawnSync("sh", ["-c", tool.versionCmd], { cwd: fixture.repoDir, env, encoding: "utf8" });
+      assert.equal(version.status, 0, version.stderr);
+      assert.equal(version.stdout.trim(), `${command}-fixture-version`);
+      const unavailablePath = path.join(tmpDir, "unavailable");
+      fs.mkdirSync(unavailablePath);
+      const unavailable = spawnSync("/bin/sh", ["-c", tool.versionCmd], { cwd: fixture.repoDir, env: { ...env, PATH: unavailablePath }, encoding: "utf8" });
+      assert.notEqual(unavailable.status, 0);
+      assert.equal(fs.existsSync(resultFile), false);
+      const enter = spawnSync(process.execPath, cliArgs("sandbox", "exec", branch), { cwd: fixture.repoDir, env, encoding: "utf8" });
+      assert.equal(enter.status, 0, `client=${client}, error=${enter.error?.message}, stderr=${enter.stderr}, stdout=${enter.stdout}`);
+      assert.ok(fixture.readDockerCalls().some((args) => args.includes("/usr/local/bin/sandbox-tmux-entry")));
+      const invoke = spawnSync(process.execPath, cliArgs("sandbox", "exec", branch, command, "--fixture-result", resultFile, "0"), { cwd: fixture.repoDir, env, encoding: "utf8" });
+      assert.equal(invoke.status, 0, invoke.stderr);
+      assert.equal(invoke.stdout.trim(), `client:${command}`);
+      assert.equal(fs.readFileSync(resultFile, "utf8"), command);
+      const failed = spawnSync(process.execPath, cliArgs("sandbox", "exec", branch, command, "--fixture-result", resultFile, "7"), { cwd: fixture.repoDir, env, encoding: "utf8" });
+      assert.equal(failed.status, 7);
+      const failureFixture = writeSandboxEngineFixture(path.join(tmpDir, "failure"), { project: "demo", sandbox: { tools: { ids: [client], definitions: {} } } });
+      const preparationFailed = spawnSync(process.execPath, cliArgs("sandbox", "create", "feature-x", "--cpu", "1", "--memory", "1"), { cwd: failureFixture.repoDir, env: { ...envWithPrependedPath(sandboxControlSafeEnv(gitSafeEnv()), failureFixture.binDir), HOME: path.join(tmpDir, "failure"), USERPROFILE: path.join(tmpDir, "failure"), DOCKER_LOG_PATH: failureFixture.logPath, DOCKER_EXIT_FOR_BUILDX_INSPECT: "1" }, encoding: "utf8" });
+      assert.notEqual(preparationFailed.status, 0);
+      assert.match(preparationFailed.stderr, /docker buildx inspect --bootstrap/);
+      assert.equal(failureFixture.readDockerCalls().some((args) => args[0] === "run" || (args[0] === "exec" && args.includes(command))), false);
+    } finally { fs.rmSync(tmpDir, { recursive: true, force: true }); }
+  }
 });
