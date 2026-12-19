@@ -152,3 +152,23 @@ test('npm lint permits assembly and CLI while guarding implementation entry poin
     assert.equal(result.status, 0, result.stdout + result.stderr);
   } finally { rmSync(f.root, { recursive: true, force: true }); }
 });
+
+for (const [name, file, source] of [
+  ['exported loader variable', 'lib/platform/provider-loader.ts', "import { provider } from './providers/example.ts';\nexport const loadPlatformProvider = provider;\n"],
+  ['sources default export', 'lib/process-data/sources.ts', "import { provider } from '../platform/providers/example.ts';\nexport default provider;\n"]
+]) {
+  test(`npm lint rejects ${name} of an implementation binding`, () => {
+    const f = fixture();
+    try {
+      const provider = path.join(f.root, 'lib/platform/providers/example.ts');
+      const target = path.join(f.root, file);
+      mkdirSync(path.dirname(provider), { recursive: true });
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(provider, 'export const provider = 1;\n');
+      writeFileSync(target, source);
+      const result = f.lint();
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.match(result.stdout + result.stderr, /platform-implementation-export/);
+    } finally { rmSync(f.root, { recursive: true, force: true }); }
+  });
+}

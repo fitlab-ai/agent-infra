@@ -31,13 +31,14 @@ export function checkBoundaries(root) {
     }
     if (source === loader || source === sources || source === index) {
       for (const node of ast.body) {
-        if (node.type !== 'VariableDeclaration') continue;
-        for (const declaration of node.declarations) {
+        const variables = node.type === 'ExportNamedDeclaration' ? node.declaration : node;
+        if (variables?.type !== 'VariableDeclaration') continue;
+        for (const declaration of variables.declarations) {
           if (declaration.id.type === 'Identifier' && declaration.init?.type === 'Identifier' && importedImplementation.has(declaration.init.name)) importedImplementation.add(declaration.id.name);
         }
       }
       for (const node of ast.body) {
-        if (node.type === 'ExportDefaultDeclaration' && source === loader) errors.push(`${source}:${node.loc.start.line}: platform-implementation-export: default export`);
+        if (node.type === 'ExportDefaultDeclaration' && (source === loader || (source === sources && node.declaration.type === 'Identifier' && importedImplementation.has(node.declaration.name)))) errors.push(`${source}:${node.loc.start.line}: platform-implementation-export: default export`);
         if (node.type === 'ExportAllDeclaration') {
           if (source === loader) errors.push(`${source}:${node.loc.start.line}: platform-implementation-export: wildcard export`);
           continue;
