@@ -6,7 +6,7 @@ import path from 'node:path';
 
 import semver from 'semver';
 
-import { createGitHubClient, MINIMUM_GITHUB_CLI_VERSION, parseIncludedResponse } from '../../../lib/platform/github-client.ts';
+import { createGitHubClient, MINIMUM_GITHUB_CLI_VERSION, parseIncludedResponse } from '../../../lib/platform/providers/github-client.ts';
 
 test('GitHub client reads the CLI version without shell parsing', () => {
   const calls: string[][] = [];
@@ -146,7 +146,7 @@ test('the declared gh floor covers every gh flag the platform layer uses', () =>
   };
   const dir = path.join(import.meta.dirname, '..', '..', '..', 'lib', 'platform');
   // github-client.ts declares the floor itself; scanning it would match its own annotation.
-  const callers = fs.readdirSync(dir).filter((entry) => entry.endsWith('.ts') && entry !== 'github-client.ts');
+  const callers = fs.readdirSync(dir, { recursive: true }).filter((entry) => typeof entry === 'string' && entry.endsWith('.ts') && !entry.endsWith('github-client.ts')) as string[];
   assert.ok(callers.length > 0);
   for (const name of callers) {
     const source = fs.readFileSync(path.join(dir, name), 'utf8');

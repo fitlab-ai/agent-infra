@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { releaseNoteContext } from '../../../../lib/platform/release-notes.ts';
-import type { GitHubClient } from '../../../../lib/platform/github-client.ts';
+import type { GitHubClient } from '../../../../lib/platform/providers/github-client.ts';
 import { createTempDir } from '../../../helpers.ts';
 
 test('release-note context maps rewritten PR commits and keeps unrelated commits direct', async () => {

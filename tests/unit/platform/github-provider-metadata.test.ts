@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createGitHubProvider } from '../../../lib/platform/github-provider.ts';
-import type { GitHubClient } from '../../../lib/platform/github-client.ts';
+import { createGitHubProvider } from '../../../lib/platform/providers/github-provider.ts';
+import type { GitHubClient } from '../../../lib/platform/providers/github-client.ts';
 
 test('GitHub provider owns security alert transport and preserves read-before-dismiss', async () => {
   const calls: Array<{ args: string[]; method?: string; input?: string }> = [];

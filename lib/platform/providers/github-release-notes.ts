@@ -1,6 +1,6 @@
 import type { GitHubClient } from './github-client.ts';
 import { createGitHubClient } from './github-client.ts';
-import { providerErrorRetryable } from './provider-validation.ts';
+import { providerErrorRetryable } from '../provider-validation.ts';
 
 type GitHubActorInput = {
   name?: string | null;

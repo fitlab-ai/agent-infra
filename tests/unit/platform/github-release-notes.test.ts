@@ -5,8 +5,8 @@ import {
   fetchGitHubReleaseNoteData,
   normalizeGitHubActor,
   publishGitHubReleaseNotes
-} from '../../../lib/platform/github-release-notes.ts';
-import type { GitHubClient } from '../../../lib/platform/github-client.ts';
+} from '../../../lib/platform/providers/github-release-notes.ts';
+import type { GitHubClient } from '../../../lib/platform/providers/github-client.ts';
 
 test('GitHub actors prefer platform users, then no-reply identities, without guessing ordinary email', () => {
   assert.deepEqual(

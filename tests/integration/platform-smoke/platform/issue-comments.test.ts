@@ -18,7 +18,7 @@ import {
   validateRelatedMarkerSet
 } from '../../../../lib/platform/issue-comments.ts';
 import { syncPlatformComment } from '../../../../lib/platform/coordinated-writes.ts';
-import type { GitHubClient } from '../../../../lib/platform/github-client.ts';
+import type { GitHubClient } from '../../../../lib/platform/providers/github-client.ts';
 import { sanitizeMarkdownDocument } from '../../../../lib/platform/comment-safety.ts';
 import { createTempDir } from '../../../helpers.ts';
 import { recoverPlatformOperations } from '../../../../lib/task/platform-operation-recovery.ts';

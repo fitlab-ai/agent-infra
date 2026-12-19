@@ -16,7 +16,7 @@ import { syncPlatformComment as executeComment } from '../../../../lib/platform/
 import { bindPlatformPullRequest as executePrBind, createPlatformPullRequest as executePrCreate, syncPlatformPullRequest as executePrSync } from '../../../../lib/platform/pull-requests.ts';
 import { publishPrReview as executeReview } from '../../../../lib/platform/pr-review.ts';
 import { syncPullRequestSummary as executeSummary } from '../../../../lib/platform/pr-summary.ts';
-import type { GitHubClient } from '../../../../lib/platform/github-client.ts';
+import type { GitHubClient } from '../../../../lib/platform/providers/github-client.ts';
 import { createTempDir } from '../../../helpers.ts';
 
 // Compile-time contract checks; the actual recovery calls are exercised by their integration tests.

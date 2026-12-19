@@ -34,10 +34,10 @@ import type {
   ReviewSnapshot,
   SecurityAlertSnapshot,
   VerificationRemoteFacts
-} from './provider-contract.ts';
-import { resourceIdentityNumber, resourceIdentityString } from './resource-identity.ts';
-import { extractPullRequestFileNames, syncLabelDelta } from './in-label-sync.ts';
-import type { PlatformError } from './types.ts';
+} from '../provider-contract.ts';
+import { resourceIdentityNumber, resourceIdentityString } from '../resource-identity.ts';
+import { extractPullRequestFileNames, syncLabelDelta } from '../in-label-sync.ts';
+import type { PlatformError } from '../types.ts';
 
 function providerError(error: PlatformError | ProviderError): ProviderError {
   return { code: error.code, message: error.message };
@@ -688,7 +688,7 @@ function releaseSnapshotDetails(response: any, runs: any) {
     draft: Boolean(response?.isDraft), prerelease: Boolean(response?.isPrerelease),
     publishedAt: response?.publishedAt ? new Date(String(response.publishedAt)).toISOString() : null,
     displayUrl: response?.url ? String(response.url) : undefined,
-    workflows: Array.isArray(runs) ? runs as Array<Record<string, import('./provider-contract.ts').JsonValue>> : []
+    workflows: Array.isArray(runs) ? runs as Array<Record<string, import('../provider-contract.ts').JsonValue>> : []
   };
 }
 

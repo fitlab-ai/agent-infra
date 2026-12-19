@@ -11,8 +11,8 @@ import {
   validatePlatformProvider
 } from './provider-contract.ts';
 import type { JsonValue, PlatformProviderFactory, PlatformProviderFactoryInput } from './provider-contract.ts';
-import { createGitHubProvider } from './github-provider.ts';
-import { createNoneProvider } from './none-provider.ts';
+import { createGitHubProvider } from './providers/github-provider.ts';
+import { createNoneProvider } from './providers/none-provider.ts';
 import { wrapProviderOperations } from './provider-validation.ts';
 import type { LoadedRuntimeProvider, RuntimePlatformProvider } from './provider-validation.ts';
 import type { PlatformError } from './types.ts';

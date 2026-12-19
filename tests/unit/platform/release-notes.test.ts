@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { releaseNoteContext, publishReleaseNotes, stageReleaseNotes } from '../../../lib/platform/release-notes.ts';
-import type { GitHubClient } from '../../../lib/platform/github-client.ts';
+import type { GitHubClient } from '../../../lib/platform/providers/github-client.ts';
 import { createTempDir } from '../../helpers.ts';
 
 const unavailable: GitHubClient = {
