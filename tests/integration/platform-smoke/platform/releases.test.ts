@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 import { inspectPlatformRelease, reconcileReleaseMilestones } from '../../../../lib/platform/releases.ts';
-import type { GitHubClient } from '../../../../lib/platform/github-client.ts';
+import type { GitHubClient } from '../../../../lib/platform/providers/github-client.ts';
 import { createTempDir } from '../../../helpers.ts';
 
 function fixture() {

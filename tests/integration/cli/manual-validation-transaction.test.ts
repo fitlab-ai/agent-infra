@@ -7,7 +7,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 import { executeManualValidationTransaction } from '../../../lib/internal/manual-validation.ts';
-import type { GitHubClient } from '../../../lib/platform/github-client.ts';
+import type { GitHubClient } from '../../../lib/platform/providers/github-client.ts';
 import { buildPrChangeReport, runMechanicalChangeReport, taskIntentDigest, writePrChangeReportAtomic } from '../../../lib/platform/pr-change-report.ts';
 import type { MechanicalChangeReport, PrecheckCandidate } from '../../../lib/platform/pr-change-report.ts';
 import { applyTaskEvent } from '../../../lib/task/events.ts';

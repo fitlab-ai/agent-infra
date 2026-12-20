@@ -12,7 +12,7 @@ import {
   reviewedCommitMarker
 } from '../../../../lib/platform/pr-review.ts';
 import { publishPrReview } from '../../../../lib/platform/coordinated-writes.ts';
-import type { GitHubClient } from '../../../../lib/platform/github-client.ts';
+import type { GitHubClient } from '../../../../lib/platform/providers/github-client.ts';
 import { readPlatformOperationJournal, recordPlatformOperation } from '../../../../lib/task/platform-operation-journal.ts';
 import { recoverPlatformOperations } from '../../../../lib/task/platform-operation-recovery.ts';
 import { createTempDir } from '../../../helpers.ts';

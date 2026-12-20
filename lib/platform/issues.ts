@@ -1,6 +1,6 @@
 import { execNoInput } from '../exec-no-input.ts';
 import type { PlatformIssueSnapshot as IssueSnapshot } from './snapshots.ts';
-import type { IssueFieldSchema } from './github-data.ts';
+import type { IssueFieldSchema } from './issue-metadata.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';

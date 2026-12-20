@@ -1,38 +1,23 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import tseslint from 'typescript-eslint';
+import { collectSources, parseSource, resolveRelative } from './dependency-scan.mjs';
 
 const root = path.resolve(process.argv[2] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'));
-const files = [];
-function collect(dir) {
-  if (!fs.existsSync(dir)) return;
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === 'node_modules') continue;
-    const file = path.join(dir, entry.name);
-    if (entry.isDirectory()) collect(file);
-    else if (entry.isFile() && file.endsWith('.ts')) files.push(file);
-  }
-}
-collect(path.join(root, 'bin'));
-collect(path.join(root, 'lib'));
-files.sort();
+const files = collectSources(root);
 const nodes = new Set(files);
 const graph = new Map(files.map(file => [file, []]));
 const errors = [];
 const display = file => path.relative(root, file).split(path.sep).join('/');
 for (const file of files) {
   let ast;
-  try { ast = tseslint.parser.parseForESLint(fs.readFileSync(file, 'utf8'), { sourceType: 'module', loc: true }).ast; }
+  try { ast = parseSource(file); }
   catch (error) { errors.push(`${display(file)}: ${error.message}`); continue; }
   for (const node of ast.body) {
     if (!['ImportDeclaration', 'ExportNamedDeclaration', 'ExportAllDeclaration'].includes(node.type) || !node.source) continue;
     if (node.importKind === 'type' || node.exportKind === 'type') continue;
     const specifier = node.source.value;
     if (typeof specifier !== 'string' || !specifier.startsWith('.')) continue;
-    const base = path.resolve(path.dirname(file), specifier);
-    const candidates = base.endsWith('.js') ? [base.slice(0, -3) + '.ts', base] : [base, `${base}.ts`, path.join(base, 'index.ts')];
-    const target = candidates.find(candidate => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
+    const target = resolveRelative(file, specifier);
     if (!target) errors.push(`${display(file)}:${node.loc.start.line}: unresolved import ${specifier}`);
     else if (nodes.has(target)) graph.get(file).push(target);
   }

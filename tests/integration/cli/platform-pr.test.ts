@@ -13,8 +13,8 @@ import { readPrDeliveryFact } from '../../../lib/task/pr-delivery-fact.ts';
 import { readPlatformOperationJournal, recordPlatformOperation } from '../../../lib/task/platform-operation-journal.ts';
 import { inspectPlatformCommentOperation } from '../../../lib/platform/issue-comments.ts';
 import { createPlatformPullRequest } from '../../../lib/platform/pull-requests.ts';
-import { createGitHubClient } from '../../../lib/platform/github-client.ts';
-import type { GitHubClient } from '../../../lib/platform/github-client.ts';
+import { createGitHubClient } from '../../../lib/platform/providers/github-client.ts';
+import type { GitHubClient } from '../../../lib/platform/providers/github-client.ts';
 
 function factLine(fact: ReturnType<typeof buildUnboundFact> | ReturnType<typeof buildBoundFact>): string {
   return `pr_delivery_fact: ${JSON.stringify(encodePrDeliveryFact(fact))}`;

@@ -3,7 +3,7 @@ import type {
   PlatformProvider,
   PlatformProviderFactoryInput,
   ProviderResult
-} from './provider-contract.ts';
+} from '../provider-contract.ts';
 
 function createNoneProvider(input: PlatformProviderFactoryInput): PlatformProvider {
   return {

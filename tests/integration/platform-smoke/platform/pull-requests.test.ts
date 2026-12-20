@@ -7,10 +7,10 @@ import { execFileSync, spawnSync } from 'node:child_process';
 
 import { inspectPlatformPullRequestByNumber, selectExternalPullRequest, syncPlatformPullRequestInLabels, warningResultForPrimary } from '../../../../lib/platform/pull-requests.ts';
 import { syncPlatformPullRequest } from '../../../../lib/platform/coordinated-writes.ts';
-import { inspectGitHubIssueClosingChangeRequests, normalizePullRequest } from '../../../../lib/platform/github-data.ts';
-import type { GitHubClient, RequestOptions } from '../../../../lib/platform/github-client.ts';
+import { inspectGitHubIssueClosingChangeRequests, normalizePullRequest } from '../../../../lib/platform/providers/github-data.ts';
+import type { GitHubClient, RequestOptions } from '../../../../lib/platform/providers/github-client.ts';
 import { buildBoundFact, encodePrDeliveryFact } from '../../../../lib/task/pr-delivery-fact.ts';
-import { listGitHubCommitPullRequestAssociations, resolveGitHubChangeRequestGitEvidence } from '../../../../lib/platform/github-provider.ts';
+import { listGitHubCommitPullRequestAssociations, resolveGitHubChangeRequestGitEvidence } from '../../../../lib/platform/providers/github-provider.ts';
 import { createTempDir } from '../../../helpers.ts';
 
 const remote = (number: number, head = 'feature', base = 'main') => ({

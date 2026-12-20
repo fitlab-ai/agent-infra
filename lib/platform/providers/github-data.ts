@@ -1,7 +1,8 @@
-import type { PlatformClient as GitHubClient } from './context.ts';
-import type { PlatformIssueSnapshot as IssueSnapshot, PlatformChangeRequestSnapshot as PullRequestSnapshot } from './snapshots.ts';
-import type { RequiredCheckSnapshot } from './provider-contract.ts';
-import { checkStatusBucket } from './check-status.ts';
+import type { PlatformClient as GitHubClient } from '../context.ts';
+import type { PlatformIssueSnapshot as IssueSnapshot, PlatformChangeRequestSnapshot as PullRequestSnapshot } from '../snapshots.ts';
+import type { RequiredCheckSnapshot } from '../provider-contract.ts';
+import { checkStatusBucket } from '../check-status.ts';
+import type { IssueFieldSchema } from '../issue-metadata.ts';
 
 type RemoteIssue = {
   number?: number;
@@ -16,13 +17,6 @@ type RemoteIssue = {
   milestone?: { title?: string } | null;
   type?: { name?: string } | null;
   pull_request?: unknown;
-};
-
-type IssueFieldSchema = {
-  id: string;
-  name: string;
-  kind: 'single-select' | 'date' | 'text' | 'number';
-  options: Array<{ id: string; name: string }>;
 };
 
 type IssueTypeSchema = { id: string; name: string; fields: IssueFieldSchema[] };
@@ -361,4 +355,4 @@ function fetchCheckLogText(client: GitHubClient, args: string[], cwd: string) {
 }
 
 export { ISSUE_FIELDS_QUERY, graphState, inspectGitHubIssue, normalizePullRequest, inspectGitHubIssueClosingChangeRequests, inspectGitHubPullRequest, inspectGitHubRequiredChecks, parseRunJobIdentity, fetchCheckLogText };
-export type { IssueFieldSchema, RemotePullRequest };
+export type { RemotePullRequest };

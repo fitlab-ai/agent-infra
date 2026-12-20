@@ -1,7 +1,6 @@
 import path from 'node:path';
 
 import { loadPlatformProvider } from './provider-loader.ts';
-import { parseGitHubRemote } from './github-provider.ts';
 import { providerErrorRetryable } from './provider-validation.ts';
 import { platformResult } from './types.ts';
 import type { PlatformResult } from './types.ts';
@@ -127,5 +126,5 @@ async function resolvePlatformContext(options: ContextOptions = {}): Promise<Pla
   return resolved.ok ? resolved.value.context : resolved.context;
 }
 
-export { parseGitHubRemote, resolvePlatformContext, resolvePlatformProviderContext };
+export { resolvePlatformContext, resolvePlatformProviderContext };
 export type { ContextOptions, LoadedContext, PlatformClient };

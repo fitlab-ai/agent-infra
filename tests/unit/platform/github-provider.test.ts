@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createGitHubProvider } from '../../../lib/platform/github-provider.ts';
+import { createGitHubProvider } from '../../../lib/platform/providers/github-provider.ts';
 import { invokeProviderOperation } from '../../../lib/platform/provider-validation.ts';
-import type { GitHubClient } from '../../../lib/platform/github-client.ts';
+import type { GitHubClient } from '../../../lib/platform/providers/github-client.ts';
 
 test('GitHub provider errors match the public contract and normalize through provider validation', async () => {
   const client = {

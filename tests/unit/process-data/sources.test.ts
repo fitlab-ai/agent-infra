@@ -7,7 +7,7 @@ import path from 'node:path';
 import { inspectPrivacy } from '../../../lib/process-data/privacy.ts';
 import { collectGitHubBoundary, projectGitHubItem, projectGitHubTimelineItem } from '../../../lib/process-data/sources.ts';
 import { enumerateAllTaskDirs } from '../../../lib/task/resolve-ref.ts';
-import type { GitHubClient } from '../../../lib/platform/github-client.ts';
+import type { GitHubClient } from '../../../lib/platform/providers/github-client.ts';
 import { createTempDir } from '../../helpers.ts';
 
 test('GitHub commit projection retains the approved nested commit metadata', () => {

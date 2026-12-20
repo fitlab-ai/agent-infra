@@ -249,7 +249,15 @@ export {
   resolveRequirementSection,
   syncRequirementCheckboxes
 };
+type IssueFieldSchema = {
+  id: string;
+  name: string;
+  kind: 'single-select' | 'date' | 'text' | 'number';
+  options: Array<{ id: string; name: string }>;
+};
+
 export type {
+  IssueFieldSchema,
   IssueDesiredState,
   IssueMetadataSnapshot,
   PlannedOperation,
