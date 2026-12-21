@@ -120,11 +120,21 @@ for (const scriptPath of [".git-hooks/check-large-files.cjs", "templates/.git-ho
 
   test(`${scriptPath} rejects a staged deletion despite a worktree allowlist`, () => {
     withRepository((repositoryRoot) => {
-      fs.writeFileSync(path.join(repositoryRoot, "large.bin"), Buffer.alloc(oneMiB + 1));
       fs.writeFileSync(path.join(repositoryRoot, ".git-large-file-allowlist"), "large.bin\n");
-      git(repositoryRoot, "add", "large.bin", ".git-large-file-allowlist");
+      git(repositoryRoot, "add", ".git-large-file-allowlist");
+      git(repositoryRoot, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+        "-c", "commit.gpgsign=false", "commit", "-m", "Add allowlist");
       git(repositoryRoot, "rm", "--cached", "-f", ".git-large-file-allowlist");
-      assert.equal(runCheck(repositoryRoot, script).status, 1);
+      fs.writeFileSync(path.join(repositoryRoot, "large.bin"), Buffer.alloc(oneMiB + 1));
+      git(repositoryRoot, "add", "large.bin");
+      const staged = spawnSync("git", ["diff", "--cached", "--name-status"], {
+        cwd: repositoryRoot, encoding: "utf8", env: gitSafeEnv()
+      });
+      assert.equal(staged.status, 0, staged.stderr);
+      assert.match(staged.stdout, /^D\s+\.git-large-file-allowlist$/m);
+      const result = runCheck(repositoryRoot, script);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /large\.bin/);
     });
   });
 
