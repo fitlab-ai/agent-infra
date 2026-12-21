@@ -179,25 +179,26 @@ function effectiveConfigFor(adapter: SandboxAdapter, config: EngineConfig): Effe
   };
 }
 
-export function ensureDocker(
+export async function ensureDocker(
   config: EngineConfig,
   onMessage: OnMessage,
   dependencies: EngineDependencies = {}
 ): Promise<void> {
-  try {
-    const engine = detectEngine(config, dependencies);
-    const adapter = getAdapter(engine);
-    const effectiveConfig = effectiveConfigFor(adapter, config);
-    const fns = runFns(dependencies);
+  const engine = detectEngine(config, dependencies);
+  const adapter = getAdapter(engine);
+  const effectiveConfig = effectiveConfigFor(adapter, config);
+  const fns = runFns(dependencies);
 
-    applyDockerContext(adapter);
-    const vmJustStarted = adapter.ensure(effectiveConfig, onMessage, fns);
-    ensureBuildKit(engine, dependencies.runOkEngineFn ?? runOkEngine);
-    adapter.syncResources(effectiveConfig, onMessage, fns, { vmJustStarted });
-    return Promise.resolve();
+  applyDockerContext(adapter);
+  let readiness: Promise<boolean>;
+  try {
+    readiness = Promise.resolve(adapter.ensure(effectiveConfig, onMessage, fns));
   } catch (error) {
-    return Promise.reject(error);
+    readiness = Promise.reject(error);
   }
+  const vmJustStarted = await readiness;
+  ensureBuildKit(engine, dependencies.runOkEngineFn ?? runOkEngine);
+  adapter.syncResources(effectiveConfig, onMessage, fns, { vmJustStarted });
 }
 
 export function isManagedEngine(engine: string): boolean {
