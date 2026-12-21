@@ -18,8 +18,8 @@ function git(repositoryRoot: string, ...args: string[]) {
   assert.equal(result.status, 0, result.stderr);
 }
 
-function runCheck(repositoryRoot: string) {
-  return spawnSync(process.execPath, [checkScript], {
+function runCheck(repositoryRoot: string, script = checkScript) {
+  return spawnSync(process.execPath, [script], {
     cwd: repositoryRoot,
     encoding: "utf8",
     env: gitSafeEnv()
@@ -90,3 +90,83 @@ test("large-file gate ignores untracked large files", () => {
     assert.equal(runCheck(repositoryRoot).status, 0);
   });
 });
+
+for (const scriptPath of [".git-hooks/check-large-files.cjs", "templates/.git-hooks/check-large-files.cjs"]) {
+  const script = filePath(scriptPath);
+
+  test(`${scriptPath} ignores an unstaged allowlist entry`, () => {
+    withRepository((repositoryRoot) => {
+      fs.writeFileSync(path.join(repositoryRoot, "large.bin"), Buffer.alloc(oneMiB + 1));
+      fs.writeFileSync(path.join(repositoryRoot, ".git-large-file-allowlist"), "large.bin\n");
+      git(repositoryRoot, "add", "large.bin");
+      const result = runCheck(repositoryRoot, script);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /large\.bin/);
+    });
+  });
+
+  test(`${scriptPath} uses staged allowlist content after worktree changes`, () => {
+    withRepository((repositoryRoot) => {
+      const allowlist = path.join(repositoryRoot, ".git-large-file-allowlist");
+      fs.writeFileSync(path.join(repositoryRoot, "large.bin"), Buffer.alloc(oneMiB + 1));
+      fs.writeFileSync(allowlist, "# Reviewed\r\n\r\n large.bin \r\n");
+      git(repositoryRoot, "add", "large.bin", ".git-large-file-allowlist");
+      fs.writeFileSync(allowlist, "other.bin\n");
+      assert.equal(runCheck(repositoryRoot, script).status, 0);
+      fs.unlinkSync(allowlist);
+      assert.equal(runCheck(repositoryRoot, script).status, 0);
+    });
+  });
+
+  test(`${scriptPath} rejects a staged deletion despite a worktree allowlist`, () => {
+    withRepository((repositoryRoot) => {
+      fs.writeFileSync(path.join(repositoryRoot, "large.bin"), Buffer.alloc(oneMiB + 1));
+      fs.writeFileSync(path.join(repositoryRoot, ".git-large-file-allowlist"), "large.bin\n");
+      git(repositoryRoot, "add", "large.bin", ".git-large-file-allowlist");
+      git(repositoryRoot, "rm", "--cached", "-f", ".git-large-file-allowlist");
+      assert.equal(runCheck(repositoryRoot, script).status, 1);
+    });
+  });
+
+  test(`${scriptPath} requires an exact staged allowlist path`, () => {
+    withRepository((repositoryRoot) => {
+      fs.writeFileSync(path.join(repositoryRoot, "large.bin"), Buffer.alloc(oneMiB + 1));
+      fs.writeFileSync(path.join(repositoryRoot, ".git-large-file-allowlist"), "large.bin.extra\n");
+      git(repositoryRoot, "add", "large.bin", ".git-large-file-allowlist");
+      const result = runCheck(repositoryRoot, script);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /large\.bin/);
+    });
+  });
+
+  test(`${scriptPath} rejects an unmerged allowlist`, () => {
+    withRepository((repositoryRoot) => {
+      fs.writeFileSync(path.join(repositoryRoot, ".git-large-file-allowlist"), "large.bin\n");
+      const blob = spawnSync("git", ["hash-object", "-w", ".git-large-file-allowlist"], {
+        cwd: repositoryRoot, encoding: "utf8", env: gitSafeEnv()
+      });
+      assert.equal(blob.status, 0, blob.stderr);
+      const indexInput = path.join(repositoryRoot, "index-input");
+      fs.writeFileSync(indexInput, `100644 ${blob.stdout.trim()} 1\t.git-large-file-allowlist\n`);
+      const inputFd = fs.openSync(indexInput, "r");
+      const index = spawnSync("git", ["update-index", "--index-info"], {
+        cwd: repositoryRoot, encoding: "utf8", env: gitSafeEnv(), stdio: [inputFd, "pipe", "pipe"]
+      });
+      fs.closeSync(inputFd);
+      assert.equal(index.status, 0, index.stderr);
+      const result = runCheck(repositoryRoot, script);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /\.git-large-file-allowlist/);
+    });
+  });
+
+  test(`${scriptPath} fails when the staged allowlist object is missing`, () => {
+    withRepository((repositoryRoot) => {
+      git(repositoryRoot, "update-index", "--add", "--info-only", "--cacheinfo",
+        `100644,${"1".repeat(40)},.git-large-file-allowlist`);
+      const result = runCheck(repositoryRoot, script);
+      assert.equal(result.status, 128);
+      assert.match(result.stderr, /git|fatal|object/i);
+    });
+  });
+}
