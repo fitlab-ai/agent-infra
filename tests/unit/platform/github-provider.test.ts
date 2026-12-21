@@ -5,6 +5,13 @@ import { createGitHubProvider } from '../../../lib/platform/providers/github-pro
 import { invokeProviderOperation } from '../../../lib/platform/provider-validation.ts';
 import type { GitHubClient } from '../../../lib/platform/providers/github-client.ts';
 
+test('GitHub provider converts synchronous client exceptions into promise rejections', async () => {
+  const client = { json() { throw new Error('client failed'); } } as unknown as GitHubClient;
+  const provider = createGitHubProvider({ providerType: 'github', contractVersion: 2, repositoryRoot: '/repo', config: {} }, client);
+  const operation = provider.issues!.listLabels!({ context: { repositoryRoot: '/repo', workingDirectory: '/repo', scopeId: 'o/r' } });
+  await assert.rejects(operation, /client failed/);
+});
+
 test('GitHub provider errors match the public contract and normalize through provider validation', async () => {
   const client = {
     version: () => ({ ok: false, error: { code: 'AUTH_REQUIRED', message: 'Authentication required', retryable: false } })
@@ -15,7 +22,7 @@ test('GitHub provider errors match the public contract and normalize through pro
 
   const raw = await provider.context.resolve({ repositoryRoot: '/repo', workingDirectory: '/repo', scopeId: 'o/r', gitRemote: null });
   assert.deepEqual(raw, { ok: false, error: { code: 'AUTH_REQUIRED', message: 'Authentication required' } });
-  const normalized = await invokeProviderOperation('github', 'context.resolve', async () => raw, (value) => value);
+  const normalized = await invokeProviderOperation('github', 'context.resolve', () => Promise.resolve(raw), (value) => value);
   assert.deepEqual(normalized, {
     ok: false,
     error: { code: 'AUTH_REQUIRED', message: 'Platform authentication is required', retryable: false, providerType: 'github', phase: 'context.resolve' }

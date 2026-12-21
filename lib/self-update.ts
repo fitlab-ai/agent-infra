@@ -311,7 +311,7 @@ function managerStable(source: UpdateSource, platform: NodeJS.Platform): boolean
   return current !== null && samePath(current, source.managerPath, platform);
 }
 
-export async function cmdUpdate(options: SelfUpdateOptions = {}): Promise<number> {
+export function cmdUpdate(options: SelfUpdateOptions = {}): number {
   const platform = options.platform ?? process.platform;
   const detected = detectUpdateSource(options);
   if (!detected.source) {

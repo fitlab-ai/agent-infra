@@ -1249,7 +1249,7 @@ export async function create(
     await p.tasks([
       {
         title: 'Setting up git worktree',
-        task: async (message: (text: string) => void) => {
+        task: (message: (text: string) => void) => {
           if (fs.existsSync(worktree)) {
             if (fs.readdirSync(worktree).length > 0) {
               return `Worktree exists at ${worktree}`;
@@ -1297,7 +1297,7 @@ export async function create(
       },
       {
         title: 'Preparing tool state',
-        task: async () => {
+        task: () => {
           for (const { tool, dir } of effectiveResolvedTools) {
             fs.mkdirSync(dir, { recursive: true });
             for (const { hostSubdir } of tool.hostStateMounts ?? []) {
@@ -1935,7 +1935,7 @@ export async function create(
   }
 
   p.log.step('Verifying setup...');
-  await assertFreshSandboxReady({
+  assertFreshSandboxReady({
     config: effectiveConfig,
     engine,
     branch,

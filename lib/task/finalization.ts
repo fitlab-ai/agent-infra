@@ -81,7 +81,7 @@ type TaskFinalizationOptions = Readonly<{
   issueInspect?: typeof inspectPlatformIssue;
   verify?: typeof verifyTaskEvent;
   preflight?: typeof verifyTaskEvent;
-  beforeLifecycle?: (taskId: string) => Promise<void>;
+  beforeLifecycle?: (taskId: string) => void | Promise<void>;
 }>;
 
 type TaskFinalizationReceipt = Readonly<{
@@ -1176,7 +1176,7 @@ async function prepareActiveTask(taskId: string, request: TaskFinalizationReques
   return null;
 }
 
-async function prepareLifecycle(taskId: string, request: TaskFinalizationRequest, options: TaskFinalizationOptions, repoRoot: string, receipt: TaskFinalizationReceipt, changed: boolean, backfillResult: TaskFinalizationStep | null, lifecycle: typeof applyTaskLifecycle): Promise<TaskFinalizationResult | { receipt: TaskFinalizationReceipt; changed: boolean; lifecycleResult: TaskFinalizationStep | null; projection: TaskCompletionProjection | undefined }> {
+function prepareLifecycle(taskId: string, request: TaskFinalizationRequest, options: TaskFinalizationOptions, repoRoot: string, receipt: TaskFinalizationReceipt, changed: boolean, backfillResult: TaskFinalizationStep | null, lifecycle: typeof applyTaskLifecycle): TaskFinalizationResult | { receipt: TaskFinalizationReceipt; changed: boolean; lifecycleResult: TaskFinalizationStep | null; projection: TaskCompletionProjection | undefined } {
   let lifecycleResult: TaskFinalizationStep | null = null;
   let projection: TaskCompletionProjection | undefined;
   try {
@@ -1284,7 +1284,7 @@ async function prepareTaskFinalizationCore(
   let { changed } = backfillState;
   const { backfillResult } = backfillState;
 
-  const lifecycleState = await prepareLifecycle(taskId, request, options, repoRoot, receipt, changed, backfillResult, lifecycle);
+  const lifecycleState = prepareLifecycle(taskId, request, options, repoRoot, receipt, changed, backfillResult, lifecycle);
   if ('status' in lifecycleState) return lifecycleState;
   receipt = lifecycleState.receipt;
   changed = lifecycleState.changed;

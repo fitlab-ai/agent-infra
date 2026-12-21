@@ -48,7 +48,7 @@ function parseItemOptions(positionals: string[]): { item: string | undefined; op
   return { item, operands, error: null };
 }
 
-export async function decide(args: string[], options: DecideOptions = {}): Promise<number> {
+export function decide(args: string[], options: DecideOptions = {}): number {
   let scope;
   try { scope = parseTaskScope(args); } catch (error) {
     process.stderr.write(`Error: ${error instanceof Error ? error.message : String(error)}\n`); return 1;
@@ -76,7 +76,7 @@ export async function decide(args: string[], options: DecideOptions = {}): Promi
       repoRoot: resolved.repoRoot,
       metadataProvider: () => ({ timestamp: now, agentInfraVersion: options.version ?? VERSION })
     };
-    const result = await applyHumanDecision(request, writeOptions);
+    const result = applyHumanDecision(request, writeOptions);
     if (result.error) throw new Error(result.error.message);
     for (const warning of result.warnings ?? []) process.stderr.write(`Warning: ${warning.code}: ${warning.message}\n`);
     return 0;
@@ -87,6 +87,6 @@ export async function decide(args: string[], options: DecideOptions = {}): Promi
   }
 }
 
-export async function cmdDecide(args: string[]): Promise<void> {
-  process.exitCode = await decide(args);
+export function cmdDecide(args: string[]): void {
+  process.exitCode = decide(args);
 }

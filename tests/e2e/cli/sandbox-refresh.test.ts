@@ -24,7 +24,7 @@ type RefreshDeps = {
 };
 type RefreshModule = {
   probeClaudeStatus(spawnFn?: NonNullable<RefreshDeps["spawnFn"]>): { ok: boolean; stderr: string; error: string | null };
-  refresh(args: string[], deps?: RefreshDeps): Promise<number>;
+  refresh(args: string[], deps?: RefreshDeps): number;
 };
 type ShellModule = {
   runProbe(cmd: string, args: string[], opts?: { spawnFn?: NonNullable<RefreshDeps["spawnFn"]> } & Record<string, unknown>): ProbeResult;
@@ -157,8 +157,8 @@ test("refresh batch mode lists discovered projects and syncs each one", async ()
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   const stdout: string[] = [];
 
-  await withTempHomeOn("darwin", async (home) => {
-    const code = await refresh([], {
+  await withTempHomeOn("darwin", (home) => {
+    const code = refresh([], {
       discoverFn: () => ["alpha", "beta"],
       execFn: () => validBlob(Date.now() + 3_600_000),
       writeStdout: (chunk) => stdout.push(chunk),
@@ -176,7 +176,7 @@ test("refresh batch mode writes nothing when no projects exist", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   const stdout: string[] = [];
 
-  const code = await refresh([], {
+  const code = refresh([], {
     discoverFn: () => [],
     writeStdout: (chunk) => stdout.push(chunk)
   });
@@ -189,7 +189,7 @@ test("refresh prints usage for help flags", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   const stdout: string[] = [];
 
-  assert.equal(await refresh(["--help"], {
+  assert.equal(refresh(["--help"], {
     writeStdout: (chunk) => stdout.push(chunk)
   }), 0);
   assert.equal(stdout.join(""), "Usage: ai sandbox refresh\n");
@@ -199,7 +199,7 @@ test("refresh uses the system home directory in batch mode", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   let seenHome = "";
 
-  const code = await withHome(undefined, () => refresh([], {
+  const code = withHome(undefined, () => refresh([], {
     discoverFn: (home) => {
       seenHome = home;
       return [];
@@ -215,8 +215,8 @@ test("refresh uses the system home directory in batch mode", async () => {
 test("refresh rejects positional arguments", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
 
-  await assert.rejects(
-    withHome(os.tmpdir(), () => refresh(["unexpected-arg"], {
+  assert.throws(
+    () => withHome(os.tmpdir(), () => refresh(["unexpected-arg"], {
       writeStdout: () => {},
       writeStderr: () => {}
     })),
@@ -303,11 +303,11 @@ test("refresh reports unchanged status when destination matches blob", async () 
   const blob = validBlob();
   const stdout: string[] = [];
 
-  await withTempHomeOn("darwin", async (home) => {
+  await withTempHomeOn("darwin", (home) => {
     const targetDir = path.join(home, ".agent-infra", "credentials", "agent-infra", "claude-code");
     fs.mkdirSync(targetDir, { recursive: true });
     fs.writeFileSync(path.join(targetDir, ".credentials.json"), blob, "utf8");
-    const code = await refresh([], {
+    const code = refresh([], {
       discoverFn: () => ["agent-infra"],
       execFn: () => blob,
       writeStdout: (chunk) => stdout.push(chunk),
@@ -326,7 +326,7 @@ test("refresh reconciles from a newer project file without probing claude status
   const stdout: string[] = [];
   let probeCalled = false;
 
-  await withTempHomeOn("linux", async (home) => {
+  await withTempHomeOn("linux", (home) => {
     const hostPath = path.join(home, ".claude", ".credentials.json");
     const filePath = path.join(home, ".agent-infra", "credentials", "agent-infra", "claude-code", ".credentials.json");
     fs.mkdirSync(path.dirname(hostPath), { recursive: true });
@@ -334,7 +334,7 @@ test("refresh reconciles from a newer project file without probing claude status
     fs.writeFileSync(hostPath, hostBlob, "utf8");
     fs.writeFileSync(filePath, fileBlob, "utf8");
 
-    const code = await refresh([], {
+    const code = refresh([], {
       discoverFn: () => ["agent-infra"],
       spawnFn: () => {
         probeCalled = true;
@@ -429,14 +429,14 @@ test("refresh uses env override credentials without touching keychain", async ()
   const previousOverride = process.env.AGENT_INFRA_CLAUDE_CREDENTIALS_FILE;
 
   try {
-    await withTempHomeOn("darwin", async (home) => {
+    await withTempHomeOn("darwin", (home) => {
       const overridePath = path.join(home, "credentials.json");
       const targetDir = path.join(home, ".agent-infra", "credentials", "agent-infra", "claude-code");
       fs.writeFileSync(overridePath, validBlob(), "utf8");
       fs.mkdirSync(targetDir, { recursive: true });
       process.env.AGENT_INFRA_CLAUDE_CREDENTIALS_FILE = overridePath;
 
-      const code = await refresh([], {
+      const code = refresh([], {
         discoverFn: () => ["agent-infra"],
         execFn: () => {
           assert.fail("security should not be called when env override is set");
@@ -461,9 +461,9 @@ test("refresh continues on per-project sync failure and exits 1 at end", async (
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   const stderr: string[] = [];
 
-  await withTempHomeOn("darwin", async (home) => {
+  await withTempHomeOn("darwin", (home) => {
     fs.writeFileSync(path.join(home, ".agent-infra"), "x", "utf8");
-    const code = await refresh([], {
+    const code = refresh([], {
       discoverFn: () => ["agent-infra"],
       execFn: () => validBlob(),
       writeStdout: () => {},

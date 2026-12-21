@@ -12,7 +12,7 @@ export const orbstackAdapter: SandboxAdapter = {
     return null;
   },
 
-  async ensure(_config, onMessage: OnMessage, { runOk, runVerbose }) {
+  ensure(_config, onMessage: OnMessage, { runOk, runVerbose }) {
     let started = false;
 
     if (!runOk('which', ['orb'], { stdio: ['ignore', 'pipe', 'pipe'] })) {

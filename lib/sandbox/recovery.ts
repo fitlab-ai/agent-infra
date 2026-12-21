@@ -1196,7 +1196,7 @@ function canRetryFreshReadiness(findings: SandboxRecoveryFinding[]): boolean {
   );
 }
 
-export async function assertFreshSandboxReady(params: {
+export function assertFreshSandboxReady(params: {
   config: SandboxConfig;
   engine: string;
   branch: string;
@@ -1204,7 +1204,7 @@ export async function assertFreshSandboxReady(params: {
   container: string;
   copiedEntries: TmpfsSeedEntry[];
   deps?: RecoveryCommandDeps;
-}): Promise<void> {
+}): void {
   validateTmpfsSeedEntries({
     engine: params.engine,
     container: params.container,

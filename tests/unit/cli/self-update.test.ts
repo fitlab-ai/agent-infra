@@ -183,7 +183,7 @@ test("self-update rejects a manager resolved from an empty POSIX PATH entry", on
   }
 });
 
-test("Windows npm source accepts a Node manager directory separate from global packages", async () => {
+test("Windows npm source accepts a Node manager directory separate from global packages", () => {
   const root = createTempDir("agent-infra-self-update-win-");
   try {
     const prefix = path.join(root, "AppData", "npm");
@@ -209,7 +209,7 @@ test("Windows npm source accepts a Node manager directory separate from global p
     assert.equal(detected.source?.managerPath, normalizeTestPath(manager));
     assert.equal(detected.source?.packageRoot, normalizeTestPath(packageRoot));
 
-    const code = await cmdUpdate(options);
+    const code = cmdUpdate(options);
     assert.equal(code, 0);
     assert.ok(calls.every((call) => call[0] && sameTestPath(call[0], manager)));
     assert.deepEqual(calls.at(-1)?.slice(1), ["update", "--global", "@fitlab-ai/agent-infra"]);
@@ -268,7 +268,7 @@ test("POSIX npm source accepts a symlinked npm entry point", onPlatforms("linux"
   }
 });
 
-test("manager failure returns the manager exit code without success output contract", onPlatforms("linux", "darwin"), async () => {
+test("manager failure returns the manager exit code without success output contract", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("agent-infra-self-update-failure-");
   try {
     const prefix = path.join(root, "prefix");
@@ -277,7 +277,7 @@ test("manager failure returns the manager exit code without success output contr
     const manager = path.join(prefix, "bin", "npm");
     writeFile(manager, "fixture\n", 0o755);
     const calls: string[][] = [];
-    const code = await cmdUpdate({
+    const code = cmdUpdate({
       platform: "linux",
       env: { PATH: path.dirname(manager) },
       argv: ["node", entry],
@@ -291,7 +291,7 @@ test("manager failure returns the manager exit code without success output contr
   }
 });
 
-test("Homebrew source uses the formula manager without probing npm", onPlatforms("linux", "darwin"), async () => {
+test("Homebrew source uses the formula manager without probing npm", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("agent-infra-self-update-brew-");
   try {
     const homebrewRoot = path.join(root, "homebrew");
@@ -316,7 +316,7 @@ test("Homebrew source uses the formula manager without probing npm", onPlatforms
     const detected = detectUpdateSource(options);
     assert.equal(detected.source?.kind, "brew");
     assert.equal(detected.source?.packageRoot, normalizeTestPath(packageRoot));
-    assert.equal(await cmdUpdate(options), 0);
+    assert.equal(cmdUpdate(options), 0);
     assert.deepEqual(calls.at(-1)?.slice(1), ["upgrade", "agent-infra"]);
     assert.ok(calls.every((call) => call[0] && sameTestPath(call[0], manager)));
   } finally {
@@ -458,7 +458,7 @@ test("self-update fails closed when no package manager is on PATH", onPlatforms(
   }
 });
 
-test("self-update refuses a manager that disappears after probing", onPlatforms("linux", "darwin"), async () => {
+test("self-update refuses a manager that disappears after probing", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("agent-infra-self-update-drift-");
   try {
     const prefix = path.join(root, "prefix");
@@ -467,7 +467,7 @@ test("self-update refuses a manager that disappears after probing", onPlatforms(
     const manager = path.join(prefix, "bin", "npm");
     writeFile(manager, "fixture\n", 0o755);
     const calls: string[][] = [];
-    const code = await cmdUpdate({
+    const code = cmdUpdate({
       platform: "linux",
       env: { PATH: path.dirname(manager) },
       argv: ["node", entry],
@@ -490,7 +490,7 @@ test("self-update refuses a manager that disappears after probing", onPlatforms(
   }
 });
 
-test("self-update returns 1 for manager signal and spawn failures", onPlatforms("linux", "darwin"), async () => {
+test("self-update returns 1 for manager signal and spawn failures", onPlatforms("linux", "darwin"), () => {
   for (const failure of [
     { signal: "SIGTERM" as NodeJS.Signals },
     { error: new Error("spawn failed") }
@@ -502,7 +502,7 @@ test("self-update returns 1 for manager signal and spawn failures", onPlatforms(
       const { entry } = makePackage(globalRoot);
       const manager = path.join(prefix, "bin", "npm");
       writeFile(manager, "fixture\n", 0o755);
-      const code = await cmdUpdate({
+      const code = cmdUpdate({
         platform: "linux",
         env: { PATH: path.dirname(manager) },
         argv: ["node", entry],

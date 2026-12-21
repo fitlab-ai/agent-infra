@@ -65,6 +65,17 @@ test('container inspection maps only a successful exact-empty query to absent', 
   assert.equal(unknown.state, 'unknown');
 });
 
+test('container inspection runs the probe before returning and classifies its errors', async () => {
+  const id = 'f'.repeat(64);
+  let called = false;
+  const observation = inspectSandboxControlContainer({ engine: 'native', containerIdentity: { id, labels: {} } } as any, {
+    probe: () => { called = true; throw new Error('probe failed'); }
+  });
+  assert.equal(called, true);
+  assert.ok(observation instanceof Promise);
+  assert.equal((await observation).state, 'unknown');
+});
+
 
 test('container inspection resolves the full ID through the configured engine and checks task labels', async () => {
   const id = 'a'.repeat(64);

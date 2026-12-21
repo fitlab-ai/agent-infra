@@ -302,9 +302,7 @@ async function runSandboxHooks({
   hooks,
   phase,
   context,
-  runCommand = async () => {
-    throw new Error('Sandbox hook command runner is unavailable');
-  },
+  runCommand = () => Promise.reject(new Error('Sandbox hook command runner is unavailable')),
   scheduleTimeout = (callback, timeoutMs) => setTimeout(callback, timeoutMs),
   clearScheduledTimeout = (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>)
 }: {

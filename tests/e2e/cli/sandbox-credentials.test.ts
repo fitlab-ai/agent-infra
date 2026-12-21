@@ -50,7 +50,7 @@ test("Claude credential preflight hook uses typed project context", async () => 
   try {
     const result = await hook.run({
       signal: AbortSignal.timeout(5_000),
-      async runCommand() { return { stdout: "" }; },
+      runCommand() { return Promise.resolve({ stdout: "" }); },
       create: {
         hostHome: home,
         hostEnv: { AGENT_INFRA_CLAUDE_CREDENTIALS_FILE: source },

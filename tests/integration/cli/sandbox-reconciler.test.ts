@@ -215,7 +215,7 @@ test('hook runner preserves declaration order and clears deadlines after complet
     {
       id: 'first',
       phase: 'prepare',
-      run: async () => {
+      run: () => {
         events.push('first');
         return { status: 'ready' };
       }
@@ -223,7 +223,7 @@ test('hook runner preserves declaration order and clears deadlines after complet
     {
       id: 'second',
       phase: 'prepare',
-      run: async () => {
+      run: () => {
         events.push('second');
         return { status: 'ready' };
       }

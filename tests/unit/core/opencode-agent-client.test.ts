@@ -9,7 +9,7 @@ import { createTempDir } from '../../helpers.ts';
 function hookContext(home: string, toolDir: string, hostEnv: NodeJS.ProcessEnv = {}) {
   return {
     signal: AbortSignal.timeout(5_000),
-    async runCommand() { return { stdout: '' }; },
+    runCommand() { return Promise.resolve({ stdout: '' }); },
     create: {
       hostHome: home,
       hostEnv,

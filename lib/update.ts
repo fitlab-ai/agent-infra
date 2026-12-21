@@ -130,7 +130,7 @@ function reportConfigUpdate(
   }
 }
 
-async function cmdSync(): Promise<void> {
+function cmdSync(): void {
   console.log('');
   console.log('  ai sync');
   console.log('  ==================================');

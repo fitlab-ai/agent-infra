@@ -113,7 +113,7 @@ exit 0
     Object.assign(process.env, testEnv);
 
     const sandboxVm = await loadFreshEsm<typeof import("../../../lib/sandbox/commands/vm.ts")>("lib/sandbox/commands/vm.js");
-    await sandboxVm.vm(["stop"]);
+    sandboxVm.vm(["stop"]);
 
     assert.deepEqual(fs.readFileSync(orbLogPath, "utf8").trim().split("\n"), ["status"]);
   } finally {

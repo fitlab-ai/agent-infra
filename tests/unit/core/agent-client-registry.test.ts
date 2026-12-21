@@ -713,7 +713,7 @@ test('sandbox descriptors validate ids, hooks, aliases, timeouts, and frozen out
         id: 'prepare-state',
         phase: 'prepare',
         timeoutMs: 42,
-        run: async () => ({ status: 'ready' })
+        run: () => ({ status: 'ready' })
       }]
     }
   }));
@@ -732,7 +732,7 @@ test('sandbox descriptors validate ids, hooks, aliases, timeouts, and frozen out
         id: 'too-slow',
         phase: 'prepare',
         timeoutMs: 300_001,
-        run: async () => ({ status: 'ready' })
+        run: () => ({ status: 'ready' })
       }]
     }
   })));

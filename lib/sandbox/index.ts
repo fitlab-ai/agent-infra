@@ -61,7 +61,7 @@ const SANDBOX_HANDLERS = {
   },
   refresh: async (args) => {
     const { refresh } = await import('./commands/refresh.ts');
-    const exitCode = await refresh(args);
+    const exitCode = refresh(args);
     if (typeof exitCode === 'number' && exitCode !== 0) {
       process.exitCode = exitCode;
     }
@@ -76,7 +76,7 @@ const SANDBOX_HANDLERS = {
   },
   vm: async (args) => {
     const { vm } = await import('./commands/vm.ts');
-    await vm(args);
+    vm(args);
   }
 } satisfies Record<typeof SANDBOX_OPERATIONS[number], SandboxHandler>;
 

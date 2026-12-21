@@ -446,7 +446,7 @@ test('sandbox control lifecycle fails closed when a manifest has no owner eviden
   }
 });
 
-test('sandbox-local completion validates identity through the mounted status namespace', async () => {
+test('sandbox-local completion validates identity through the mounted status namespace', () => {
   const root = createTempDir('agent-infra-control-complete-status-namespace-');
   try {
     const branch = initializeRepository(root);
@@ -971,11 +971,11 @@ test('sandbox broker uses configured idle heartbeat and parked binding backoff i
     const heartbeatTimes: number[] = [];
     const serving = serveSandboxControl(manifestPath, controller.signal, {
       timing,
-      inspectContainer: async () => {
+      inspectContainer: () => {
         heartbeatQueries += 1;
         heartbeatTimes.push(monotonicNowMs());
         if (heartbeatQueries >= 2) controller.abort();
-        return { state: 'found', id: 'container-id', running: false, labels: {} };
+        return Promise.resolve({ state: 'found', id: 'container-id', running: false, labels: {} });
       }
     });
     let heartbeatWatchdogFired = false;
@@ -1002,7 +1002,7 @@ test('sandbox broker uses configured idle heartbeat and parked binding backoff i
     const bindingTimes: number[] = [];
     const parkedServing = serveSandboxControl(manifestPath, parkedController.signal, {
       timing: parkedTiming,
-      inspectContainer: async () => ({ state: 'found', id: 'container-id', running: false, labels: {} }),
+      inspectContainer: () => (Promise.resolve({ state: 'found', id: 'container-id', running: false, labels: {} })),
       bindingCheck: () => {
         bindingChecks += 1;
         bindingTimes.push(monotonicNowMs());
@@ -1053,11 +1053,11 @@ for (const missing of [false, true]) {
           containerHeartbeatMs: 5,
           quiesceDeadlineMs: 200
         },
-        inspectContainer: async () => {
+        inspectContainer: () => {
           heartbeatQueries += 1;
-          return heartbeatQueries < 3
+          return Promise.resolve(heartbeatQueries < 3
             ? missing ? { state: 'absent', id: 'container-id' } : { state: 'unknown', reason: 'probe unavailable' }
-            : { state: 'found', id: 'container-id', running: false, labels: {} };
+            : { state: 'found', id: 'container-id', running: false, labels: {} });
         }
       });
       await waitForStatusStateAsync(statusDir, 'parked', 2_000);
@@ -1454,7 +1454,7 @@ test('broker recovery cleans up a normally published large-output terminal', asy
     ].join('\n'));
     const options = {
       timing: { ...DEFAULT_SANDBOX_CONTROL_TIMING, controlTickMs: 1_000 },
-      inspectContainer: async () => ({ state: 'found' as const, id: 'container-id', running: true, labels: {} }),
+      inspectContainer: () => (Promise.resolve({ state: 'found' as const, id: 'container-id', running: true, labels: {} })),
       bindingCheck: () => null,
       internalCliPath: executorPath
     };
@@ -1511,7 +1511,7 @@ test('broker recovery cleans up a normally published large-output terminal', asy
     controller = new AbortController();
     server = serveSandboxControl(manifestPath, controller.signal, {
       ...options,
-      prepareExecution: async () => { throw new Error('Unexpected executor replay'); }
+      prepareExecution: () => { return Promise.reject(new Error('Unexpected executor replay')); }
     });
     await waitForStatusStateAsync(manifest.publicStatusDir, 'healthy', SANDBOX_CONTROL_TEST_TIMEOUT_MS, previousBrokerId);
     assert.equal(fs.existsSync(processingDir), false);
@@ -1542,9 +1542,9 @@ for (const scenario of ['owned', 'lost', 'throws', 'completed'] as const) {
       assert.ok(startTime);
       server = serveSandboxControl(manifestPath, controller.signal, {
         timing: { ...DEFAULT_SANDBOX_CONTROL_TIMING, controlTickMs: 10 },
-        inspectContainer: async () => ({ state: 'found', id: 'container-id', running: true, labels: {} }),
+        inspectContainer: () => (Promise.resolve({ state: 'found', id: 'container-id', running: true, labels: {} })),
         bindingCheck: () => null,
-        prepareExecution: async ({ manifest: current, request }) => ({
+        prepareExecution: ({ manifest: current, request }) => (Promise.resolve({
           execution: {
             version: 2, generation: current.generation, requestId: request.id,
             nonce: 'active-exit-test', phase: 'prepared', updatedAt: Date.now(),
@@ -1564,7 +1564,7 @@ for (const scenario of ['owned', 'lost', 'throws', 'completed'] as const) {
             if (scenario === 'throws') throw failure;
             return true;
           }
-        })
+        }))
       });
       await waitForStatusStateAsync(manifest.publicStatusDir, 'healthy', SANDBOX_CONTROL_TEST_TIMEOUT_MS);
       atomicWriteJson(path.join(manifest.channelDir, 'requests', `${requestId}.json`), {
@@ -1634,9 +1634,9 @@ test('host recovery consumes the production publication audit after broker clean
     assert.ok(startTime);
     server = serveSandboxControl(manifestPath, controller.signal, {
       timing: { ...DEFAULT_SANDBOX_CONTROL_TIMING, controlTickMs: 1 },
-      inspectContainer: async () => ({ state: 'found', id: 'container-id', running: true, labels: {} }),
+      inspectContainer: () => (Promise.resolve({ state: 'found', id: 'container-id', running: true, labels: {} })),
       bindingCheck: () => null,
-      prepareExecution: async ({ manifest: current, request }) => ({
+      prepareExecution: ({ manifest: current, request }) => (Promise.resolve({
         execution: {
           version: 2, generation: current.generation, requestId: request.id,
           nonce: 'production-publication-test', phase: 'prepared', updatedAt: Date.now(),
@@ -1645,7 +1645,7 @@ test('host recovery consumes the production publication audit after broker clean
         start: () => undefined,
         completion: Promise.resolve({ exitCode: 7, stdout: 'published by broker\n', stderr: 'warning\n' }),
         terminate: () => true
-      })
+      }))
     });
     await waitForStatusStateAsync(manifest.publicStatusDir, 'healthy', SANDBOX_CONTROL_TEST_TIMEOUT_MS);
     atomicWriteJson(path.join(manifest.channelDir, 'requests', `${requestId}.json`), {
@@ -1724,7 +1724,7 @@ test('sandbox-local complete leaves the same broker available for a real task-cr
     const manifest = readSandboxControlManifest(manifestPath);
     server = serveSandboxControl(manifestPath, controller.signal, {
       timing: { ...DEFAULT_SANDBOX_CONTROL_TIMING, controlTickMs: 1 },
-      inspectContainer: async () => ({ state: 'found', id: 'container-id', running: true, labels: {} }),
+      inspectContainer: () => (Promise.resolve({ state: 'found', id: 'container-id', running: true, labels: {} })),
       bindingCheck: () => null,
       internalCliPath: path.resolve('bin/internal-cli.ts')
     });
@@ -1981,7 +1981,7 @@ test('broker recovery terminates a live started executor before retaining unknow
 
     controller = new AbortController();
     server = serveSandboxControl(manifestPath, controller.signal, {
-      inspectContainer: async () => ({ state: 'found', id: 'container-id', running: true, labels: {} }),
+      inspectContainer: () => (Promise.resolve({ state: 'found', id: 'container-id', running: true, labels: {} })),
       bindingCheck: () => null
     });
     await waitForStatusStateAsync(manifest.publicStatusDir, 'healthy', 5_000);
@@ -2220,7 +2220,7 @@ test('broker recovery returns inspectable task-create output when the payload is
 
     const controller = new AbortController();
     const server = serveSandboxControl(manifestPath, controller.signal, {
-      inspectContainer: async () => ({ state: 'found', id: 'container-id', running: true, labels: {} }),
+      inspectContainer: () => (Promise.resolve({ state: 'found', id: 'container-id', running: true, labels: {} })),
       bindingCheck: () => null
     });
     await waitForStatusStateAsync(manifest.publicStatusDir, 'healthy', 5_000);
@@ -2312,7 +2312,7 @@ test('broker restart accepts an existing unavailable task-create terminal', asyn
 
     const controller = new AbortController();
     const server = serveSandboxControl(manifestPath, controller.signal, {
-      inspectContainer: async () => ({ state: 'found', id: 'container-id', running: true, labels: {} }),
+      inspectContainer: () => (Promise.resolve({ state: 'found', id: 'container-id', running: true, labels: {} })),
       bindingCheck: () => null
     });
     await waitForStatusStateAsync(manifest.publicStatusDir, 'healthy', 5_000);
@@ -2390,7 +2390,7 @@ test('broker recovery accepts a task-create no-op for a non-active task', async 
 
     controller = new AbortController();
     server = serveSandboxControl(manifestPath, controller.signal, {
-      inspectContainer: async () => ({ state: 'found', id: 'container-id', running: true, labels: {} }),
+      inspectContainer: () => (Promise.resolve({ state: 'found', id: 'container-id', running: true, labels: {} })),
       bindingCheck: () => null
     });
     await waitForStatusStateAsync(manifest.publicStatusDir, 'healthy', 5_000);

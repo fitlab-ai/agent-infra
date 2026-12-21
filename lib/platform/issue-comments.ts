@@ -74,7 +74,7 @@ type CommentPlanStrategy = Readonly<{
   resolved?: { loaded: LoadedContext; context: PlatformResult };
   backfill?: boolean;
   markerPrefix: string;
-  prepare: () => Promise<{ parent: ResourceIdentity; items: RenderedChunk[] }>;
+  prepare: () => { parent: ResourceIdentity; items: RenderedChunk[] } | Promise<{ parent: ResourceIdentity; items: RenderedChunk[] }>;
   validate?: () => Promise<{ code: string; message: string; retryable: boolean } | null>;
   summaryPosition?: boolean;
   authorizeReposition?: (comment: RemoteComment, currentUser: string | null) => { code: string; message: string; retryable: boolean } | null;
@@ -498,12 +498,12 @@ function relatedComments(comments: RemoteComment[], prefix: string): RemoteComme
   });
 }
 
-async function listedComments(provider: any, loaded: any, parent: ResourceIdentity): Promise<any> {
+function listedComments(provider: any, loaded: any, parent: ResourceIdentity): Promise<any> {
   return provider.comments?.list
     ? provider.comments.list({ context: providerOperationContext(loaded), parent }).then((response: any) => response.ok
       ? { ok: true as const, value: response.value.map((comment: any) => parentComment(comment, provider)) }
       : { ...response, error: { ...response.error, retryable: isRetryable(response.error) } })
-    : unsupportedProviderOperation(provider, 'comments.list');
+    : Promise.resolve(unsupportedProviderOperation(provider, 'comments.list'));
 }
 
 type CommentPlanSelection = Readonly<{
@@ -944,7 +944,7 @@ function syncPlatformComment(taskRef: string, options: SyncOptions & (Coordinate
       taskId: resolved.taskId, cwd: resolved.repoRoot, agent: options.agent, client: options.client,
       parentKind: 'issue', kind: options.kind, markerPrefix: prefix,
       backfill: options.backfill,
-      prepare: async () => {
+      prepare: () => {
         const taskContent = fs.readFileSync(resolved.taskMdPath, 'utf8');
         const parent = taskIssueIdentity(parseTaskFrontmatter(taskContent));
         if (!parent) throw Object.assign(new Error('Task has no valid platform issue identity'), { code: 'ISSUE_NOT_LINKED' });

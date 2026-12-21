@@ -54,7 +54,9 @@ test('PR readiness watcher reaches injected deadline and preserves the observed 
     const output = await watchPullRequestReadiness(taskId, {
       cwd: root, client, intervalSeconds: 0.01, deadlineSeconds: 0.02,
       now: () => now,
-      sleep: async (delay) => { now += delay; }
+      sleep: (delay) => { now += delay;
+return Promise.resolve();
+}
     });
     assert.equal(output.status, 'blocked');
     assert.deepEqual(output.readiness, { state: 'timed-out', headSha: 'a'.repeat(40) });

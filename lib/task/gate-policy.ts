@@ -87,6 +87,19 @@ function markerAuditPolicy(checkId: MarkerAuditId, skillName: string, artifactCo
 }
 
 export function platformAuditPolicy(checkId: PlatformAuditId, context: { skillName?: string; artifactFile?: string | null }): PlatformAuditPolicy {
+  if (isMarkerAuditId(checkId)) {
+    const skillName = context.skillName || '';
+    return markerAuditPolicy(checkId, skillName, Boolean(context.artifactFile) && ARTIFACT_COMMENT_SKILLS.has(skillName), PR_AUDIT_SKILLS.has(skillName));
+  }
+  return nonMarkerAuditPolicy(checkId, context);
+}
+
+function isMarkerAuditId(checkId: string): checkId is MarkerAuditId {
+  return checkId === 'comment-marker' || checkId === 'pr-comment-content'
+    || checkId === 'pr-comment-last-commit' || checkId === 'pr-comment-marker';
+}
+
+function nonMarkerAuditPolicy(checkId: Exclude<PlatformAuditId, MarkerAuditId>, context: { skillName?: string; artifactFile?: string | null }): PlatformAuditPolicy {
   const skillName = context.skillName || '';
   const artifactComment = Boolean(context.artifactFile) && ARTIFACT_COMMENT_SKILLS.has(skillName);
   const prAudit = PR_AUDIT_SKILLS.has(skillName);
@@ -113,8 +126,9 @@ export function platformAuditPolicy(checkId: PlatformAuditId, context: { skillNa
     case 'issue-type':
     case 'issue-fields':
       return { classification: 'soft', enabled: true };
+    default:
+      return markerAuditPolicy(checkId as MarkerAuditId, skillName, artifactComment, prAudit);
   }
-  return markerAuditPolicy(checkId, skillName, artifactComment, prAudit);
 }
 
 export function classificationForCheck(checkId: string): GateClassification {

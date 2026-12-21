@@ -41,7 +41,7 @@ export function classifySandboxContainerInspection(
   };
 }
 
-export async function inspectSandboxControlContainer(
+export function inspectSandboxControlContainer(
   manifest: SandboxControlManifest,
   options: { probe?: typeof runProbe; timeoutMs?: number } = {}
 ): Promise<ContainerObservation> {
@@ -50,13 +50,17 @@ export async function inspectSandboxControlContainer(
       probe: options.probe,
       timeoutMs: options.timeoutMs
     });
-    if (discovered.state === 'absent') return { state: 'absent', id: discovered.id };
+    if (discovered.state === 'absent') return Promise.resolve({ state: 'absent', id: discovered.id });
     if (discovered.state === 'conflict') {
-      return { state: 'unknown', reason: `SANDBOX_CONTROL_CONTAINER_CONFLICT: ${discovered.reason}` };
+      return Promise.resolve({ state: 'unknown', reason: `SANDBOX_CONTROL_CONTAINER_CONFLICT: ${discovered.reason}` });
     }
-    if (discovered.state === 'unknown') return discovered;
-    return classifySandboxContainerInspection(manifest.containerIdentity, discovered);
+    if (discovered.state === 'unknown') return Promise.resolve(discovered);
+    return Promise.resolve(classifySandboxContainerInspection(manifest.containerIdentity, discovered));
   } catch (error) {
-    return classifySandboxContainerInspection(manifest.containerIdentity, { error });
+    try {
+      return Promise.resolve(classifySandboxContainerInspection(manifest.containerIdentity, { error }));
+    } catch (cause) {
+      return Promise.reject(cause);
+    }
   }
 }

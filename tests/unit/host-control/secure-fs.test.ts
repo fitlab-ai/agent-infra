@@ -20,7 +20,7 @@ test('readStableFileSync binds digest and validation to one descriptor buffer', 
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('bounded readers reject oversized files and mismatched digests', async () => {
+test('bounded readers reject oversized files and mismatched digests', () => {
   const root = createTempDir('host-control-secure-fs-bounds-');
   const candidate = path.join(root, 'code.md');
   fs.writeFileSync(candidate, 'hello\n');

@@ -154,7 +154,7 @@ function detectRemotePlatform(alias: string, spawnFn: SpawnFn, writeStderr: (chu
   return remotePlatform;
 }
 
-export async function cmdCp(args: string[], deps: CpDeps = {}): Promise<number> {
+export function cmdCp(args: string[], deps: CpDeps = {}): number {
   const { platform, createAdapter, spawnFn, randomId, mkdtempFn, writeFileFn, rmFn, tmpdir, writeStdout, writeStderr } = resolveCpDeps(deps);
 
   const request = parseCpRequest(args, platform, writeStdout, writeStderr);

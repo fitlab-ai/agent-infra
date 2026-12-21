@@ -82,7 +82,7 @@ function status(): void {
   process.stdout.write(`${runSafe('orb', ['status'], { stdio: ['ignore', 'pipe', 'pipe'] })}\n`);
 }
 
-async function start(args: string[]): Promise<void> {
+function start(args: string[]): void {
   const { values } = parseArgs({
     args,
     allowPositionals: true,
@@ -154,7 +154,7 @@ function stop(): void {
   p.outro(pc.green('VM stopped'));
 }
 
-export async function vm(args: string[]): Promise<void> {
+export function vm(args: string[]): void {
   const [subcommand, ...rest] = args;
 
   if (!subcommand || subcommand === '--help' || subcommand === '-h') {
@@ -170,7 +170,7 @@ export async function vm(args: string[]): Promise<void> {
       status();
       break;
     case 'start':
-      await start(rest);
+      start(rest);
       break;
     case 'stop':
       stop();

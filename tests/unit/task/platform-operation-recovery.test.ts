@@ -250,7 +250,7 @@ test('required PR retry drains its prefix but leaves a later deferred failure un
     recordPlatformOperation({ ...operation, state: 'queued' });
     const later = recordPlatformOperation({ taskRef: TASK_ID, cwd: f.repoRoot, kind: 'artifact-comment', target: 'missing.md', expectedDigest: 'c'.repeat(64), dependency: 'deferred', state: 'failed', lastCode: 'NETWORK_TIMEOUT' });
     let executions = 0;
-    const result = await coordinatePlatformWrite({ operation, agent: 'codex', execute: async () => { executions++; return platformResult('applied'); }, block: (error) => platformResult('blocked', { error }), persistenceFailure: (error) => platformResult('failed', { error }) });
+    const result = await coordinatePlatformWrite({ operation, agent: 'codex', execute: () => { executions++; return Promise.resolve(platformResult('applied')); }, block: (error) => platformResult('blocked', { error }), persistenceFailure: (error) => platformResult('failed', { error }) });
     assert.equal(result.status, 'applied');
     assert.equal(executions, 1);
     assert.equal(readPlatformOperationJournal(TASK_ID, f.repoRoot).operations.find((op) => op.id === later.id)?.state, 'failed');

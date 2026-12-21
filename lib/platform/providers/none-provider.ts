@@ -10,8 +10,8 @@ function createNoneProvider(input: PlatformProviderFactoryInput): PlatformProvid
     type: input.providerType,
     contractVersion: 2,
     context: {
-      async resolve(): Promise<ProviderResult<PlatformContextSnapshot>> {
-        return {
+      resolve(): Promise<ProviderResult<PlatformContextSnapshot>> {
+        return Promise.resolve({
           ok: true,
           value: {
             type: input.providerType,
@@ -26,7 +26,7 @@ function createNoneProvider(input: PlatformProviderFactoryInput): PlatformProvid
             },
             authenticated: false
           }
-        };
+        });
       }
     }
   };

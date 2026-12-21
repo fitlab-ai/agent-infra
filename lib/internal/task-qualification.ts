@@ -59,7 +59,7 @@ const proposalHandler: QualificationHandler = ({ payload, taskRef, repoRoot, dry
   { ...payload, taskRef, dryRun } as QualificationProposalRequest, { repoRoot }
 );
 
-async function taskQualification(args: string[] = []): Promise<void> {
+function taskQualification(args: string[] = []): void {
   const [taskRef, operation = ''] = args;
   const route = [
     { matches: internalHandlerRoute('task-qualification', 'proposal', operation), handler: proposalHandler },
@@ -81,7 +81,7 @@ async function taskQualification(args: string[] = []): Promise<void> {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) { fail('qualification input must be an object'); return; }
   const resolved = resolveTaskRef(taskRef);
   if (!resolved.ok) { fail(resolved.message, resolved.code); return; }
-  const result = await route.handler({ payload: payload as Record<string, unknown>, taskRef: resolved.taskId, repoRoot: resolved.repoRoot, dryRun: parsed.dryRun });
+  const result = route.handler({ payload: payload as Record<string, unknown>, taskRef: resolved.taskId, repoRoot: resolved.repoRoot, dryRun: parsed.dryRun });
   process.stdout.write(`${JSON.stringify(result)}\n`);
   if (result.status === 'failed') process.exitCode = 1;
 }

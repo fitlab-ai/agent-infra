@@ -73,7 +73,7 @@ function validateLedgerValues(kind: string, values: LedgerValues): string | null
   return null;
 }
 
-async function reportStageStatus(taskRef: string, stage: string): Promise<void> {
+function reportStageStatus(taskRef: string, stage: string): void {
   const resolved = resolveTaskRef(taskRef);
   if (!resolved.ok || resolved.state !== 'active') {
     const message = resolved.ok ? `task ${resolved.taskId} is ${resolved.state}, expected active` : resolved.message;
@@ -102,7 +102,7 @@ async function reportStageStatus(taskRef: string, stage: string): Promise<void> 
   }
 }
 
-async function taskLedger(args: string[] = []): Promise<void> {
+function taskLedger(args: string[] = []): void {
   if (!ensureInternalHandlerRoute('task-ledger', args)) return;
   if (args[0] === '--help' || args[0] === '-h') { process.stdout.write(USAGE); return; }
   const [taskRef, kind] = args;
@@ -126,12 +126,12 @@ async function taskLedger(args: string[] = []): Promise<void> {
   if (validationError) { usageFailure(validationError); return; }
   if (kind === 'stage-status') {
     if (!isReviewStage(String(values.stage))) { usageFailure(`stage-status requires a valid review stage`); return; }
-    await reportStageStatus(taskRef, String(values.stage));
+    reportStageStatus(taskRef, String(values.stage));
     return;
   }
   const lockResolved = resolveTaskRef(taskRef);
   if (!lockResolved.ok) { usageFailure(lockResolved.message); return; }
-  const result = await applyLedgerIntent(values as LedgerIntent);
+  const result = applyLedgerIntent(values as LedgerIntent);
   process.stdout.write(`${JSON.stringify(result)}\n`);
   if (result.status === 'failed') process.exitCode = 1;
 }

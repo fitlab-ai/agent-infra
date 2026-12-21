@@ -52,7 +52,7 @@ function recorder(calls: string[]): CommandRunner {
 }
 
 function collectedTranscript(value = 'visible demo output\n') {
-  return async () => ({ status: 'ok' as const, transcript: value, sha256: sha256Transcript(value) });
+  return () => new Promise<{ status: 'ok'; transcript: string; sha256: string }>(resolve => resolve({ status: 'ok', transcript: value, sha256: sha256Transcript(value) }));
 }
 
 function commit(root: string, message: string) {

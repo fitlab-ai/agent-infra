@@ -63,7 +63,7 @@ export const nativeAdapter: SandboxAdapter = {
     return null;
   },
 
-  async ensure(_config, _onMessage: OnMessage, { runOk, runSafe }) {
+  ensure(_config, _onMessage: OnMessage, { runOk, runSafe }) {
     if (!runOk('which', ['docker'], { stdio: ['ignore', 'pipe', 'pipe'] })) {
       throw new Error([
         'Docker is not installed.',

@@ -86,17 +86,17 @@ function options(
   return {
     repoRoot,
     metadataProvider: () => METADATA,
-    backfill: async () => platformResult('no-op') as any,
+    backfill: () => Promise.resolve(platformResult('no-op') as any),
     commentSync,
     verify,
-    issueSync: async () => platformResult('no-op', ({
+    issueSync: () => Promise.resolve(platformResult('no-op', ({
       capabilities: { authenticated: true, comment: true, triage: true, push: true, admin: false },
       issue: { identity: { kind: 'number', value: 42 }, body: 'Issue requirements', issueType: 'Task', fields: {} },
       operations: ['requirements', 'issue-type', 'fields'].map((name) => ({ name, status: 'no-op', reasonCode: null }))
-    }) as any) as any,
-    issueInspect: async () => platformResult('no-op', ({
+    }) as any) as any),
+    issueInspect: () => Promise.resolve(platformResult('no-op', ({
       issue: { identity: { kind: 'number', value: 42 }, body: 'Issue requirements', issueType: 'Task', fields: {} }
-    }) as any) as any
+    }) as any) as any)
   };
 }
 
@@ -107,8 +107,8 @@ test('finalization receipt is stored in the unique owning task directory', async
   try {
     const prepared = await prepareTaskFinalization(request, options(
       f.repoRoot,
-      async () => platformResult('no-op'),
-      async () => verification('pass')
+      () => Promise.resolve(platformResult('no-op')),
+      () => Promise.resolve(verification('pass'))
     ));
     const localPath = path.join(f.taskDir, '.task-finalization.json');
     assert.equal(prepared.status, 'prepared');
@@ -149,8 +149,8 @@ test('finalization keeps the task active while a deferred platform operation rem
     });
     let backfillCalled = false;
     const prepared = await prepareTaskFinalization(request, {
-      ...options(f.repoRoot, async () => platformResult('no-op'), async () => verification('pass')),
-      backfill: async () => { backfillCalled = true; return platformResult('no-op') as any; }
+      ...options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), () => Promise.resolve(verification('pass'))),
+      backfill: () => { backfillCalled = true; return Promise.resolve(platformResult('no-op') as any); }
     });
     assert.equal(prepared.status, 'failed');
     assert.equal(backfillCalled, false);
@@ -227,17 +227,17 @@ test('host finalization waits for completion backfill before lifecycle and repea
     ...deliveryStage
   })}\n`);
   const calls: string[] = [];
-  const backfill: NonNullable<TaskFinalizationOptions['backfill']> = async () => {
+  const backfill: NonNullable<TaskFinalizationOptions['backfill']> = () => {
     calls.push('backfill');
-    return platformResult('no-op') as any;
+    return Promise.resolve(platformResult('no-op') as any);
   };
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async (_taskRef, received) => {
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
     calls.push(received.kind);
-    return platformResult('no-op');
+    return Promise.resolve(platformResult('no-op'));
   };
   try {
-    const first = await applyTaskFinalization(request, { ...options(f.repoRoot, commentSync, async () => verification('pass')), backfill });
-    const replay = await applyTaskFinalization(request, { ...options(f.repoRoot, commentSync, async () => verification('pass')), backfill });
+    const first = await applyTaskFinalization(request, { ...options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))), backfill });
+    const replay = await applyTaskFinalization(request, { ...options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))), backfill });
     assert.equal(first.result, 'completed');
     assert.equal(replay.result, 'completed');
     assert.deepEqual(calls, ['backfill', 'summary', 'task']);
@@ -250,15 +250,15 @@ test('host finalization stops before lifecycle when completion backfill has no s
   const f = fixture();
   let commentCalls = 0;
   let verifyCalls = 0;
-  const backfill: NonNullable<TaskFinalizationOptions['backfill']> = async () => platformResult('blocked', {
+  const backfill: NonNullable<TaskFinalizationOptions['backfill']> = () => Promise.resolve(platformResult('blocked', {
     error: { code: 'BACKFILL_PENDING', message: 'accepted operation has no terminal result', retryable: true }
-  }) as any;
+  }) as any);
   try {
     const result = await applyTaskFinalization(request, {
       ...options(
         f.repoRoot,
-        async () => { commentCalls += 1; return platformResult('no-op'); },
-        async () => { verifyCalls += 1; return verification('pass'); }
+        () => { commentCalls += 1; return Promise.resolve(platformResult('no-op')); },
+        () => { verifyCalls += 1; return Promise.resolve(verification('pass')); }
       ),
       backfill
     });
@@ -279,18 +279,18 @@ test('finalization keeps the active task document unchanged when terminal commen
   const diskStates: string[] = [];
   const projectionStates: string[] = [];
   const taskProjections: string[] = [];
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async (_taskRef, received) => {
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
     commentCalls += 1;
     diskStates.push(fs.readFileSync(path.join(f.taskDir, 'task.md'), 'utf8').match(/^status: (.+)$/m)?.[1] ?? 'missing');
     if (received.kind === 'task' && received.taskProjection) {
       projectionStates.push(received.taskProjection.content.match(/^status: (.+)$/m)?.[1] ?? 'missing');
       taskProjections.push(received.taskProjection.content);
     }
-    return commentCalls === 1
+    return Promise.resolve(commentCalls === 1
       ? platformResult('blocked', { error: { code: 'NETWORK_ERROR', message: 'temporary', retryable: true } })
-      : platformResult('applied');
+      : platformResult('applied'));
   };
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => verification('pass');
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = () => Promise.resolve(verification('pass'));
   try {
     const failed = await applyTaskFinalization(request, options(f.repoRoot, commentSync, verify));
     assert.equal(failed.status, 'blocked');
@@ -313,8 +313,8 @@ test('finalization stops with the canonical task active when required Issue meta
   let lifecycleCalls = 0;
   try {
     const result = await prepareTaskFinalization(request, {
-      ...options(f.repoRoot, async () => platformResult('no-op'), async () => verification('pass')),
-      issueSync: async () => platformResult('blocked', { error: { code: 'NETWORK_TIMEOUT', message: 'Issue update timed out', retryable: true } }) as any,
+      ...options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), () => Promise.resolve(verification('pass'))),
+      issueSync: () => Promise.resolve(platformResult('blocked', { error: { code: 'NETWORK_TIMEOUT', message: 'Issue update timed out', retryable: true } }) as any),
       lifecycle: ((...args: Parameters<typeof applyTaskLifecycle>) => { lifecycleCalls += 1; return applyTaskLifecycle(...args); })
     });
     assert.equal(result.status, 'blocked');
@@ -331,23 +331,23 @@ test('finalization verifies required Issue metadata independently of in-label st
   const taskFile = path.join(f.taskDir, 'task.md');
   try {
     const prepared = await prepareTaskFinalization(request, {
-      ...options(f.repoRoot, async () => platformResult('no-op'), async () => verification('pass')),
-      issueSync: async (_task, syncOptions) => {
+      ...options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), () => Promise.resolve(verification('pass'))),
+      issueSync: (_task, syncOptions) => {
         assert.deepEqual(syncOptions, {
           agent: 'codex', cwd: f.repoRoot, requirements: true, issueType: true, fields: true, dependency: 'required'
         });
-        return platformResult('no-op', {
+        return Promise.resolve(platformResult('no-op', {
           capabilities: { authenticated: true, comment: true, triage: true, push: true, admin: false },
           issue: { identity: { kind: 'number', value: 42 }, body: 'Issue requirements', issueType: 'Task', fields: {}, labels: ['in: core'] },
           operations: [
             ...['requirements', 'issue-type', 'fields'].map((name) => ({ name, status: 'no-op', reasonCode: null })),
             { name: 'labels:in', status: 'applied', reasonCode: null, value: ['in: core'] }
           ]
-        } as any) as any;
+        } as any) as any);
       },
-      issueInspect: async () => platformResult('no-op', {
+      issueInspect: () => Promise.resolve(platformResult('no-op', {
         issue: { identity: { kind: 'number', value: 42 }, body: 'Issue requirements', issueType: 'Task', fields: {}, labels: [] }
-      } as any) as any
+      } as any) as any)
     });
     assert.equal(prepared.status, 'prepared');
     assert.equal(prepared.error, null);
@@ -364,20 +364,20 @@ test('final task comment uses the warning projection after summary recovery', as
   })}\n`);
   let summaryCalls = 0;
   const taskProjections: string[] = [];
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async (_taskRef, received) => {
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
     if (received.kind === 'task' && received.taskProjection) taskProjections.push(received.taskProjection.content);
     if (received.kind === 'summary') {
       summaryCalls += 1;
-      return summaryCalls === 1
+      return Promise.resolve(summaryCalls === 1
         ? platformResult('blocked', { error: { code: 'NETWORK_TIMEOUT', message: 'retry summary', retryable: true } })
-        : platformResult('applied');
+        : platformResult('applied'));
     }
-    return platformResult('applied');
+    return Promise.resolve(platformResult('applied'));
   };
   try {
-    const first = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, async () => verification('pass')));
+    const first = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))));
     assert.equal(first.status, 'blocked');
-    const second = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, async () => verification('pass')));
+    const second = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))));
     assert.equal(second.status, 'prepared');
     assert.equal(taskProjections.length, 1);
     assert.match(taskProjections[0]!, /NETWORK_TIMEOUT \| resolved/u);
@@ -390,14 +390,14 @@ test('host finalization skips the task comment when the Issue is not linked', as
   const f = fixture();
   fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify({ ...deliveryStage })}\n`);
   const calls: string[] = [];
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async (_taskRef, received) => {
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
     calls.push(received.kind);
-    return received.kind === 'task'
+    return Promise.resolve(received.kind === 'task'
       ? platformResult('no-op', { error: { code: 'ISSUE_NOT_LINKED', message: 'task has no linked Issue', retryable: false } })
-      : platformResult('applied');
+      : platformResult('applied'));
   };
   try {
-    const result = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, async () => verification('pass')));
+    const result = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))));
 
     assert.equal(result.status, 'prepared');
     assert.equal(result.taskComment?.status, 'skipped');
@@ -411,14 +411,14 @@ test('host finalization skips the task comment when the Issue is not linked', as
 test('host finalization records and returns an exception from task comment sync', async () => {
   const f = fixture();
   fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify({ ...deliveryStage })}\n`);
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async (_taskRef, received) => {
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
     if (received.kind === 'task') {
-      throw Object.assign(new Error('task comment transport failed'), { code: 'COMMENT_TRANSPORT', retryable: true });
+      return Promise.reject(Object.assign(new Error('task comment transport failed'), { code: 'COMMENT_TRANSPORT', retryable: true }));
     }
-    return platformResult('applied');
+    return Promise.resolve(platformResult('applied'));
   };
   try {
-    const result = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, async () => verification('pass')));
+    const result = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))));
     const receipt = readTaskFinalizationReceipt(f.repoRoot, TASK_ID);
 
     assert.equal(result.status, 'blocked');
@@ -435,16 +435,16 @@ test('host finalization does not mutate a receipt rebound during task comment sy
   const f = fixture();
   fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify({ ...deliveryStage })}\n`);
   let rebound: TaskFinalizationReceipt | undefined;
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async (_taskRef, received) => {
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
     if (received.kind === 'task') {
       rebound = bindTaskFinalizationReceipt(f.repoRoot, TASK_ID, {
         generation: 'new-owner', requestId: 'aaaaaaaaaaaaaaaa'
       });
     }
-    return platformResult('no-op');
+    return Promise.resolve(platformResult('no-op'));
   };
   try {
-    const result = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, async () => verification('pass')));
+    const result = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))));
     const stored = readTaskFinalizationReceipt(f.repoRoot, TASK_ID);
 
     assert.equal(result.status, 'blocked');
@@ -461,15 +461,15 @@ test('host finalization does not mutate a receipt rebound during task comment sy
 test('completed finalization does not replay lifecycle for a backfill warning', async () => {
   const f = fixture();
   let calls = 0;
-  const backfill: NonNullable<TaskFinalizationOptions['backfill']> = async () => {
+  const backfill: NonNullable<TaskFinalizationOptions['backfill']> = () => {
     calls += 1;
-    return calls === 1 ? platformResult('no-op') as any : platformResult('blocked', {
+    return Promise.resolve(calls === 1 ? platformResult('no-op') as any : platformResult('blocked', {
       error: { code: 'BACKFILL_PENDING', message: 'retry later', retryable: true }
-    }) as any;
+    }) as any);
   };
   try {
     await applyTaskFinalization(request, {
-      ...options(f.repoRoot, async () => platformResult('no-op'), async () => verification('pass')), backfill
+      ...options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), () => Promise.resolve(verification('pass'))), backfill
     });
     const receiptPath = path.join(taskWorkspaceRoot(f.repoRoot),  'completed', TASK_ID, '.task-finalization.json');
     const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8')) as TaskFinalizationReceipt;
@@ -479,7 +479,7 @@ test('completed finalization does not replay lifecycle for a backfill warning', 
     })}\n`);
 
     const retry = await applyTaskFinalization(request, {
-      ...options(f.repoRoot, async () => platformResult('no-op'), async () => verification('pass')), backfill
+      ...options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), () => Promise.resolve(verification('pass'))), backfill
     });
     assert.equal(retry.result, 'completed');
     assert.equal(retry.lifecycle, null);
@@ -491,9 +491,9 @@ test('completed finalization does not replay lifecycle for a backfill warning', 
 
 test('backfill retry preserves a resolved warning when the next receipt write fails', async (t) => {
   const f = fixture();
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async () => platformResult('no-op');
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
   try {
-    await applyTaskFinalization(request, options(f.repoRoot, commentSync, async () => verification('pass')));
+    await applyTaskFinalization(request, options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))));
     const receiptPath = path.join(taskWorkspaceRoot(f.repoRoot), 'completed', TASK_ID, '.task-finalization.json');
     const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8')) as TaskFinalizationReceipt;
     fs.writeFileSync(receiptPath, `${JSON.stringify({
@@ -502,15 +502,15 @@ test('backfill retry preserves a resolved warning when the next receipt write fa
     })}\n`);
     let writes = 0;
     const rename = fs.renameSync;
-    const backfill: NonNullable<TaskFinalizationOptions['backfill']> = async () => {
+    const backfill: NonNullable<TaskFinalizationOptions['backfill']> = () => {
       t.mock.method(fs, 'renameSync', (from: fs.PathLike, to: fs.PathLike) => {
         if (String(to) === receiptPath && ++writes === 2) throw Object.assign(new Error('receipt write failed'), { code: 'EIO' });
         return rename(from, to);
       });
-      return platformResult('applied', { changed: true }) as any;
+      return Promise.resolve(platformResult('applied', { changed: true }) as any);
     };
     const retry = await prepareTaskFinalization(request, {
-      ...options(f.repoRoot, commentSync, async () => verification('pass')), backfill
+      ...options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))), backfill
     });
     const stored = readTaskFinalizationReceipt(f.repoRoot, TASK_ID);
     assert.ok(writes >= 3);
@@ -530,13 +530,13 @@ test('completed finalization schedules backfill from an eligible task artifact w
     ...deliveryStage
   })}\n`);
   let backfillCalls = 0;
-  const backfill: NonNullable<TaskFinalizationOptions['backfill']> = async () => {
+  const backfill: NonNullable<TaskFinalizationOptions['backfill']> = () => {
     backfillCalls += 1;
-    return platformResult('no-op') as any;
+    return Promise.resolve(platformResult('no-op') as any);
   };
   try {
     await applyTaskFinalization(request, {
-      ...options(f.repoRoot, async () => platformResult('no-op'), async () => verification('pass')), backfill
+      ...options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), () => Promise.resolve(verification('pass'))), backfill
     });
     const taskMd = path.join(taskWorkspaceRoot(f.repoRoot),  'completed', TASK_ID, 'task.md');
     const content = fs.readFileSync(taskMd, 'utf8');
@@ -549,7 +549,7 @@ test('completed finalization schedules backfill from an eligible task artifact w
     ].join('\n')));
 
     const replay = await applyTaskFinalization(request, {
-      ...options(f.repoRoot, async () => platformResult('no-op'), async () => verification('pass')), backfill
+      ...options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), () => Promise.resolve(verification('pass'))), backfill
     });
     assert.equal(replay.status, 'completed');
     assert.equal(backfillCalls, 2);
@@ -565,13 +565,13 @@ test('completed finalization fails closed when an artifact warning references a 
   })}\n`);
   let backfillCalls = 0;
   let verifyCalls = 0;
-  const backfill: NonNullable<TaskFinalizationOptions['backfill']> = async () => {
+  const backfill: NonNullable<TaskFinalizationOptions['backfill']> = () => {
     backfillCalls += 1;
-    return platformResult('no-op') as any;
+    return Promise.resolve(platformResult('no-op') as any);
   };
   try {
     await applyTaskFinalization(request, {
-      ...options(f.repoRoot, async () => platformResult('no-op'), async () => { verifyCalls += 1; return verification('pass'); }), backfill
+      ...options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), () => { verifyCalls += 1; return Promise.resolve(verification('pass')); }), backfill
     });
     const taskDir = path.join(taskWorkspaceRoot(f.repoRoot),  'completed', TASK_ID);
     const taskMd = path.join(taskDir, 'task.md');
@@ -585,7 +585,7 @@ test('completed finalization fails closed when an artifact warning references a 
     ].join('\n')));
 
     const replay = await applyTaskFinalization(request, {
-      ...options(f.repoRoot, async () => platformResult('no-op'), async () => { verifyCalls += 1; return verification('pass'); }), backfill
+      ...options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), () => { verifyCalls += 1; return Promise.resolve(verification('pass')); }), backfill
     });
     assert.equal(replay.status, 'failed');
     assert.equal(replay.error?.code, 'ARTIFACT_TOPOLOGY_CONFLICT');
@@ -600,15 +600,15 @@ test('completed finalization fails closed when an artifact warning references a 
 test('completed finalization keeps deterministic backfill errors fail-closed', async () => {
   const f = fixture();
   let backfillCalls = 0;
-  const backfill: NonNullable<TaskFinalizationOptions['backfill']> = async () => {
+  const backfill: NonNullable<TaskFinalizationOptions['backfill']> = () => {
     backfillCalls += 1;
-    return backfillCalls === 1 ? platformResult('no-op') as any : platformResult('failed', {
+    return Promise.resolve(backfillCalls === 1 ? platformResult('no-op') as any : platformResult('failed', {
       error: { code: 'ARTIFACT_TOPOLOGY_CONFLICT', message: 'invalid topology', retryable: false }
-    }) as any;
+    }) as any);
   };
   try {
     await applyTaskFinalization(request, {
-      ...options(f.repoRoot, async () => platformResult('no-op'), async () => verification('pass')), backfill
+      ...options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), () => Promise.resolve(verification('pass'))), backfill
     });
     const receiptPath = path.join(taskWorkspaceRoot(f.repoRoot),  'completed', TASK_ID, '.task-finalization.json');
     const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8')) as TaskFinalizationReceipt;
@@ -618,7 +618,7 @@ test('completed finalization keeps deterministic backfill errors fail-closed', a
     })}\n`);
 
     const replay = await applyTaskFinalization(request, {
-      ...options(f.repoRoot, async () => platformResult('no-op'), async () => verification('pass')), backfill
+      ...options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), () => Promise.resolve(verification('pass'))), backfill
     });
     assert.equal(replay.status, 'failed');
     assert.equal(replay.result, 'failed');
@@ -631,8 +631,8 @@ test('completed finalization keeps deterministic backfill errors fail-closed', a
 
 test('host finalization receipt records the sandbox generation and request binding', async () => {
   const f = fixture();
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async () => platformResult('no-op');
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => verification('pass');
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = () => Promise.resolve(verification('pass'));
   const requestId = '0123456789abcdef0123456789abcdef';
   try {
     await applyTaskFinalization(request, {
@@ -650,8 +650,8 @@ test('host finalization receipt records the sandbox generation and request bindi
 test('host finalization rejects an inconsistent copied-back lifecycle journal without side effects', async () => {
   const f = fixture();
   const binding = { generation: 'sandbox-generation', requestId: '0123456789abcdef0123456789abcdef' };
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async () => platformResult('no-op');
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => verification('pass');
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = () => Promise.resolve(verification('pass'));
   try {
     assert.equal((await prepareTaskFinalization(request, options(f.repoRoot, commentSync, verify))).status, 'prepared');
     bindTaskFinalizationReceipt(f.repoRoot, TASK_ID, binding);
@@ -679,8 +679,8 @@ test('host finalization rejects an inconsistent copied-back lifecycle journal wi
 
 test('finalization commit applies a prepared receipt', async () => {
   const f = fixture();
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async () => platformResult('no-op');
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => verification('pass');
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = () => Promise.resolve(verification('pass'));
   try {
     assert.equal((await prepareTaskFinalization(request, options(f.repoRoot, commentSync, verify))).status, 'prepared');
     assert.equal((await commitPreparedTaskFinalization(request, options(f.repoRoot, commentSync, verify))).status, 'completed');
@@ -701,7 +701,7 @@ test('finalization resumes after asynchronous verification completes', async () 
   };
   let finalization: Promise<Awaited<ReturnType<typeof commitPreparedTaskFinalization>>> | undefined;
   try {
-    const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async () => platformResult('no-op');
+    const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
     assert.equal((await prepareTaskFinalization(request, options(f.repoRoot, commentSync, verify))).status, 'prepared');
     finalization = commitPreparedTaskFinalization(request, options(f.repoRoot, commentSync, verify));
     await verificationStarted;
@@ -720,8 +720,8 @@ test('finalization resumes after asynchronous verification completes', async () 
 test('host finalization rejects a journal that claims a retained short id was released', async () => {
   const f = fixture();
   const binding = { generation: 'sandbox-generation', requestId: '0123456789abcdef0123456789abcdef' };
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async () => platformResult('no-op');
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => verification('pass');
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = () => Promise.resolve(verification('pass'));
   try {
     assert.equal((await prepareTaskFinalization(request, options(f.repoRoot, commentSync, verify))).status, 'prepared');
     bindTaskFinalizationReceipt(f.repoRoot, TASK_ID, binding);
@@ -753,8 +753,8 @@ test('host resumes a pending canonical receipt with a new sandbox generation aft
   const host = fixture();
   const oldBinding = { generation: 'old-generation', requestId: '0123456789abcdef0123456789abcdef' };
   const newBinding = { generation: 'new-generation', requestId: 'fedcba9876543210fedcba9876543210' };
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async () => platformResult('no-op');
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => verification('pass');
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = () => Promise.resolve(verification('pass'));
   try {
     const prepared = await prepareTaskFinalization(request, {
       ...options(host.repoRoot, commentSync, verify), controlBinding: oldBinding
@@ -781,8 +781,8 @@ test('host resumes a pending canonical receipt with a new sandbox generation aft
 
 test('terminal host finalization ignores a conflicting sandbox binding', async () => {
   const f = fixture();
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async () => platformResult('no-op');
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => verification('pass');
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = () => Promise.resolve(verification('pass'));
   const firstBinding = { generation: 'sandbox-generation', requestId: '0123456789abcdef0123456789abcdef' };
   const conflictingBinding = { generation: 'other-generation', requestId: 'fedcba9876543210fedcba9876543210' };
   try {
@@ -799,19 +799,19 @@ test('host finalization uses the canonical root and makes a successful replay a 
   const f = fixture();
   let commentCalls = 0;
   let verifyCalls = 0;
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async (_taskRef, received) => {
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
     commentCalls += 1;
     assert.equal(received.cwd, f.repoRoot);
-    return platformResult(commentCalls === 1 ? 'applied' : 'no-op');
+    return Promise.resolve(platformResult(commentCalls === 1 ? 'applied' : 'no-op'));
   };
   const verificationEvents: string[] = [];
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async (received, receivedOptions) => {
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = (received, receivedOptions) => {
     verifyCalls += 1;
     verificationEvents.push(received.event);
     assert.equal(receivedOptions?.repoRoot, f.repoRoot);
     assert.equal(received.event, 'complete-task.completed');
     assert.deepEqual(receivedOptions, { repoRoot: f.repoRoot });
-    return verification('pass');
+    return Promise.resolve(verification('pass'));
   };
   try {
     const first = await applyTaskFinalization(request, options(f.repoRoot, commentSync, verify));
@@ -834,8 +834,8 @@ test('completion finalization tolerates a missing Issue requirements anchor', as
   const f = fixture();
   try {
     const configured: TaskFinalizationOptions = {
-      ...options(f.repoRoot, async () => platformResult('no-op'), async () => verification('pass')),
-      issueSync: async () => platformResult('no-op', ({
+      ...options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), () => Promise.resolve(verification('pass'))),
+      issueSync: () => Promise.resolve(platformResult('no-op', ({
         capabilities: { authenticated: true, comment: true, triage: true, push: true, admin: false },
         issue: { identity: { kind: 'number', value: 42 }, body: 'Issue requirements', issueType: 'Task', fields: {} },
         operations: [
@@ -843,7 +843,7 @@ test('completion finalization tolerates a missing Issue requirements anchor', as
           { name: 'issue-type', status: 'no-op', reasonCode: null },
           { name: 'fields', status: 'no-op', reasonCode: null }
         ]
-      }) as any) as any
+      }) as any) as any)
     };
     const result = await applyTaskFinalization(request, configured);
     assert.equal(result.status, 'completed');
@@ -857,8 +857,8 @@ test('completion finalization accepts push-required Issue metadata skips and sti
   const f = fixture();
   try {
     const configured: TaskFinalizationOptions = {
-      ...options(f.repoRoot, async () => platformResult('no-op'), async () => verification('pass')),
-      issueSync: async () => platformResult('no-op', ({
+      ...options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), () => Promise.resolve(verification('pass'))),
+      issueSync: () => Promise.resolve(platformResult('no-op', ({
         capabilities: { authenticated: true, comment: true, triage: true, push: false, admin: false },
         issue: { identity: { kind: 'number', value: 42 }, body: 'Issue requirements' },
         operations: [
@@ -866,10 +866,10 @@ test('completion finalization accepts push-required Issue metadata skips and sti
           { name: 'issue-type', status: 'skipped', reasonCode: 'PUSH_REQUIRED' },
           { name: 'fields', status: 'skipped', reasonCode: 'PUSH_REQUIRED' }
         ]
-      }) as any) as any,
-      issueInspect: async () => platformResult('no-op', ({
+      }) as any) as any),
+      issueInspect: () => Promise.resolve(platformResult('no-op', ({
         issue: { identity: { kind: 'number', value: 42 }, body: 'Issue requirements' }
-      }) as any) as any
+      }) as any) as any)
     };
     const result = await prepareTaskFinalization(request, configured);
     assert.equal(result.status, 'prepared');
@@ -883,8 +883,8 @@ test('completion finalization does not accept unsupported metadata skips without
   const f = fixture();
   try {
     const result = await prepareTaskFinalization(request, {
-      ...options(f.repoRoot, async () => platformResult('no-op'), async () => verification('pass')),
-      issueSync: async () => platformResult('no-op', ({
+      ...options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), () => Promise.resolve(verification('pass'))),
+      issueSync: () => Promise.resolve(platformResult('no-op', ({
         capabilities: { authenticated: true, comment: true, triage: false, push: false, admin: false },
         issue: { identity: { kind: 'number', value: 42 }, body: 'Issue requirements' },
         operations: [
@@ -892,7 +892,7 @@ test('completion finalization does not accept unsupported metadata skips without
           { name: 'issue-type', status: 'skipped', reasonCode: 'ISSUE_TYPES_UNSUPPORTED' },
           { name: 'fields', status: 'skipped', reasonCode: 'ISSUE_TYPES_UNSUPPORTED' }
         ]
-      }) as any) as any
+      }) as any) as any)
     });
     assert.equal(result.status, 'blocked');
     assert.equal(result.error?.code, 'ISSUE_TYPES_UNSUPPORTED');
@@ -905,13 +905,13 @@ test('host finalization does not report completion when the committed task fails
   const f = fixture();
   let verifyCalls = 0;
   const verificationEvents: string[] = [];
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async () => platformResult('no-op');
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async (received, receivedOptions) => {
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = (received, receivedOptions) => {
     verifyCalls += 1;
     verificationEvents.push(received.event);
     assert.equal(received.event, 'complete-task.completed');
     assert.deepEqual(receivedOptions, { repoRoot: f.repoRoot });
-    return verifyCalls === 1 ? verification('fail') : verification('pass');
+    return Promise.resolve(verifyCalls === 1 ? verification('fail') : verification('pass'));
   };
   try {
     const failed = await applyTaskFinalization(request, options(f.repoRoot, commentSync, verify));
@@ -958,7 +958,7 @@ test('host finalization runs the terminal gate against the completed task docume
     return verifyTaskEvent(received, receivedOptions);
   };
   try {
-    const result = await applyTaskFinalization(request, options(f.repoRoot, async () => platformResult('no-op'), verify));
+    const result = await applyTaskFinalization(request, options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), verify));
     const completedTask = fs.readFileSync(path.join(taskWorkspaceRoot(f.repoRoot),  'completed', TASK_ID, 'task.md'), 'utf8');
     assert.equal(result.status, 'completed');
     assert.deepEqual(verificationEvents, ['complete-task.completed']);
@@ -975,8 +975,8 @@ test('completion finalization keeps Issue identity confirmation fail-closed afte
   let lifecycleCalls = 0;
   try {
     const result = await prepareTaskFinalization(request, {
-      ...options(f.repoRoot, async () => platformResult('no-op'), async () => verification('pass')),
-      issueSync: async () => platformResult('no-op', ({
+      ...options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), () => Promise.resolve(verification('pass'))),
+      issueSync: () => Promise.resolve(platformResult('no-op', ({
         capabilities: { authenticated: true, comment: true, triage: true, push: true, admin: false },
         issue: { identity: { kind: 'number', value: 42 }, body: 'Issue requirements', issueType: 'Task', fields: {} },
         operations: [
@@ -984,10 +984,10 @@ test('completion finalization keeps Issue identity confirmation fail-closed afte
           { name: 'issue-type', status: 'no-op', reasonCode: null },
           { name: 'fields', status: 'no-op', reasonCode: null }
         ]
-      }) as any) as any,
-      issueInspect: async () => platformResult('no-op', ({
+      }) as any) as any),
+      issueInspect: () => Promise.resolve(platformResult('no-op', ({
         issue: { identity: { kind: 'number', value: 43 }, body: 'Issue requirements', issueType: 'Task', fields: {} }
-      }) as any) as any,
+      }) as any) as any),
       lifecycle: ((...args: Parameters<typeof applyTaskLifecycle>) => {
         lifecycleCalls += 1;
         return applyTaskLifecycle(...args);
@@ -1006,13 +1006,13 @@ test('completion finalization keeps Issue identity confirmation fail-closed afte
 test('host finalization keeps a blocked terminal gate pending for a completed task', async () => {
   const f = fixture();
   let verifyCalls = 0;
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async (received) => {
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = (received) => {
     verifyCalls += 1;
     assert.equal(received.event, 'complete-task.completed');
-    return verification(verifyCalls === 1 ? 'blocked' : 'pass');
+    return Promise.resolve(verification(verifyCalls === 1 ? 'blocked' : 'pass'));
   };
   try {
-    const result = await applyTaskFinalization(request, options(f.repoRoot, async () => platformResult('no-op'), verify));
+    const result = await applyTaskFinalization(request, options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), verify));
     const receipt = readTaskFinalizationReceipt(f.repoRoot, TASK_ID);
     assert.equal(result.status, 'blocked');
     assert.equal(result.result, 'blocked');
@@ -1035,15 +1035,15 @@ test('host finalization seals a staged summary after core verification and retai
   const kinds: string[] = [];
   const timeline: string[] = [];
   let verifyCalls = 0;
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async (_taskRef, received) => {
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
     kinds.push(received.kind);
     timeline.push(received.kind);
-    return platformResult('applied');
+    return Promise.resolve(platformResult('applied'));
   };
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => {
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = () => {
     verifyCalls += 1;
     timeline.push('verify');
-    return verification('pass');
+    return Promise.resolve(verification('pass'));
   };
   try {
     const result = await applyTaskFinalization(request, options(f.repoRoot, commentSync, verify));
@@ -1066,13 +1066,13 @@ test('host finalization skips terminal verification and summary when no recovery
   })}\n`);
   const kinds: string[] = [];
   let verifyCalls = 0;
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async (_taskRef, received) => {
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
     kinds.push(received.kind);
-    return platformResult('no-op');
+    return Promise.resolve(platformResult('no-op'));
   };
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => {
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = () => {
     verifyCalls += 1;
-    return verification('pass');
+    return Promise.resolve(verification('pass'));
   };
   try {
     assert.equal((await applyTaskFinalization(request, options(f.repoRoot, commentSync, verify))).status, 'completed');
@@ -1091,12 +1091,12 @@ test('host finalization records a terminal verification exception and recovers o
   })}\n`);
   let verifyCalls = 0;
   const verificationEvents: string[] = [];
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async () => platformResult('no-op');
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async (received) => {
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = (received) => {
     verifyCalls += 1;
     verificationEvents.push(received.event);
-    if (verifyCalls === 1) throw new Error('verification input unavailable');
-    return verification('pass');
+    if (verifyCalls === 1) return Promise.reject(new Error('verification input unavailable'));
+    return Promise.resolve(verification('pass'));
   };
   try {
     const first = await applyTaskFinalization(request, options(f.repoRoot, commentSync, verify));
@@ -1122,9 +1122,9 @@ test('host finalization records a terminal verification exception and recovers o
 test('host finalization re-runs the terminal gate after interruption at the lifecycle boundary', async () => {
   const f = fixture();
   const verificationEvents: string[] = [];
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async (received) => {
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = (received) => {
     verificationEvents.push(received.event);
-    return verification('pass');
+    return Promise.resolve(verification('pass'));
   };
   const receiptAtLifecycle: { value: TaskFinalizationReceipt | null } = { value: null };
   const lifecycle: NonNullable<TaskFinalizationOptions['lifecycle']> = (received, lifecycleOptions) => {
@@ -1136,14 +1136,14 @@ test('host finalization re-runs the terminal gate after interruption at the life
   };
   try {
     const interrupted = await applyTaskFinalization(request, {
-      ...options(f.repoRoot, async () => platformResult('no-op'), verify),
+      ...options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), verify),
       lifecycle
     });
     assert.equal(interrupted.status, 'failed');
     assert.equal(receiptAtLifecycle.value?.verification, 'pending');
     assert.equal(fs.existsSync(path.join(taskWorkspaceRoot(f.repoRoot),  'completed', TASK_ID)), true);
 
-    const recovered = await applyTaskFinalization(request, options(f.repoRoot, async () => platformResult('no-op'), verify));
+    const recovered = await applyTaskFinalization(request, options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), verify));
     const receipt = readTaskFinalizationReceipt(f.repoRoot, TASK_ID);
     assert.equal(recovered.result, 'completed');
     assert.equal(receipt?.lifecycle, 'done');
@@ -1157,16 +1157,16 @@ test('host finalization re-runs the terminal gate after interruption at the life
 test('host finalization keeps pending terminal verification failed when retry backfill throws', async () => {
   const f = fixture();
   let verifyCalls = 0;
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async (received) => {
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = (received) => {
     verifyCalls += 1;
     assert.equal(received.event, 'complete-task.completed');
-    return verifyCalls === 1 ? verification('fail') : verification('pass');
+    return Promise.resolve(verifyCalls === 1 ? verification('fail') : verification('pass'));
   };
   try {
-    const first = await applyTaskFinalization(request, options(f.repoRoot, async () => platformResult('no-op'), verify));
+    const first = await applyTaskFinalization(request, options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), verify));
     const blocked = await applyTaskFinalization(request, {
-      ...options(f.repoRoot, async () => platformResult('no-op'), verify),
-      backfill: async () => { throw new Error('backfill network unavailable'); }
+      ...options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), verify),
+      backfill: () => { return Promise.reject(new Error('backfill network unavailable')); }
     });
     const receipt = readTaskFinalizationReceipt(f.repoRoot, TASK_ID);
     assert.equal(first.result, 'failed');
@@ -1217,19 +1217,19 @@ test('host finalization reports lifecycle changes when verification and receipt 
   })}\n`);
   const comments: string[] = [];
   let verifyCalls = 0;
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async (_taskRef, received) => {
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
     comments.push(received.kind);
-    return platformResult('no-op');
+    return Promise.resolve(platformResult('no-op'));
   };
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => {
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = () => {
     verifyCalls += 1;
     if (verifyCalls === 1) {
       fs.chmodSync(receiptDirectory, 0o500);
       const error = new Error('terminal verification unavailable');
       Object.assign(error, { code: 'VERIFY_UNAVAILABLE', retryable: true });
-      throw error;
+      return Promise.reject(error);
     }
-    return verification('pass');
+    return Promise.resolve(verification('pass'));
   };
   try {
     const first = await applyTaskFinalization(request, options(f.repoRoot, commentSync, verify));
@@ -1260,17 +1260,17 @@ test('host finalization resolves a summary warning after a successful retry', as
   })}\n`);
   let summaryCalls = 0;
   const calls: string[] = [];
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async (_taskRef, received) => {
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
     calls.push(received.kind);
     if (received.kind === 'summary') {
       summaryCalls += 1;
-      return summaryCalls === 1
+      return Promise.resolve(summaryCalls === 1
         ? platformResult('blocked', { error: { code: 'NETWORK_ERROR', message: 'temporary', retryable: true } })
-        : platformResult('applied');
+        : platformResult('applied'));
     }
-    return platformResult(received.kind === 'task' ? 'applied' : 'no-op');
+    return Promise.resolve(platformResult(received.kind === 'task' ? 'applied' : 'no-op'));
   };
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => verification('pass');
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = () => Promise.resolve(verification('pass'));
   try {
     const first = await applyTaskFinalization(request, options(f.repoRoot, commentSync, verify));
     const second = await applyTaskFinalization(request, options(f.repoRoot, commentSync, verify));
@@ -1291,13 +1291,13 @@ test('host finalization revalidates canonical steps when the receipt is absent',
   const f = fixture();
   let commentCalls = 0;
   let verifyCalls = 0;
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async () => {
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => {
     commentCalls += 1;
-    return platformResult(commentCalls === 1 ? 'applied' : 'no-op');
+    return Promise.resolve(platformResult(commentCalls === 1 ? 'applied' : 'no-op'));
   };
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => {
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = () => {
     verifyCalls += 1;
-    return verification('pass');
+    return Promise.resolve(verification('pass'));
   };
   try {
     const first = await applyTaskFinalization(request, options(f.repoRoot, commentSync, verify));
@@ -1315,8 +1315,8 @@ test('host finalization revalidates canonical steps when the receipt is absent',
 
 test('host finalization rejects a current receipt that omits warningProjection', async () => {
   const f = fixture();
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async () => platformResult('no-op');
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => verification('pass');
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = () => Promise.resolve(verification('pass'));
   const receiptPath = path.join(taskWorkspaceRoot(f.repoRoot),  'completed', TASK_ID, '.task-finalization.json');
   try {
     const first = await applyTaskFinalization(request, options(f.repoRoot, commentSync, verify));
@@ -1337,15 +1337,15 @@ test('host finalization returns actionable verification gate failures and retrie
   let commentCalls = 0;
   const timeline: string[] = [];
   let verifyCalls = 0;
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async (_taskRef, received) => {
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
     commentCalls += 1;
     timeline.push(received.kind);
-    return platformResult(commentCalls === 1 ? 'applied' : 'no-op');
+    return Promise.resolve(platformResult(commentCalls === 1 ? 'applied' : 'no-op'));
   };
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => {
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = () => {
     verifyCalls += 1;
     timeline.push('verify');
-    return verification(verifyCalls === 1 ? 'fail' : 'pass');
+    return Promise.resolve(verification(verifyCalls === 1 ? 'fail' : 'pass'));
   };
   try {
     const failed = await applyTaskFinalization(request, options(f.repoRoot, commentSync, verify));
@@ -1371,21 +1371,21 @@ test('host finalization returns actionable verification gate failures and retrie
 test('host finalization supersedes an observed verification target without resolving unobserved targets', async () => {
   const f = fixture();
   let calls = 0;
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => {
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = () => {
     calls += 1;
-    return verificationChecks(calls === 1 ? 'blocked' : calls === 2 ? 'fail' : 'pass');
+    return Promise.resolve(verificationChecks(calls === 1 ? 'blocked' : calls === 2 ? 'fail' : 'pass'));
   };
   try {
-    await applyTaskFinalization(request, options(f.repoRoot, async () => platformResult('no-op'), verify));
+    await applyTaskFinalization(request, options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), verify));
     const blocked = readTaskFinalizationReceipt(f.repoRoot, TASK_ID)!;
     assert.equal(blocked.warnings.some((warning) => warning.target === 'artifact' && warning.code === 'CHECK_BLOCKED' && warning.status === 'open'), true);
 
-    await applyTaskFinalization(request, options(f.repoRoot, async () => platformResult('no-op'), verify));
+    await applyTaskFinalization(request, options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), verify));
     const failed = readTaskFinalizationReceipt(f.repoRoot, TASK_ID)!;
     assert.equal(failed.warnings.some((warning) => warning.target === 'artifact' && warning.code === 'CHECK_BLOCKED' && warning.status === 'resolved'), true);
     assert.equal(failed.warnings.some((warning) => warning.target === 'artifact' && warning.code === 'CHECK_FAILED' && warning.status === 'open'), true);
 
-    await applyTaskFinalization(request, options(f.repoRoot, async () => platformResult('no-op'), verify));
+    await applyTaskFinalization(request, options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), verify));
     const passed = readTaskFinalizationReceipt(f.repoRoot, TASK_ID)!;
     assert.equal(passed.warnings.some((warning) => warning.target === 'artifact' && warning.status === 'open'), false);
   } finally {
@@ -1397,15 +1397,15 @@ test('host finalization retries only the pending terminal steps after a comment 
   const f = fixture();
   let commentCalls = 0;
   let verifyCalls = 0;
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async () => {
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => {
     commentCalls += 1;
-    return commentCalls === 1
+    return Promise.resolve(commentCalls === 1
       ? platformResult('blocked', { error: { code: 'NETWORK_RETRY', message: 'temporary', retryable: true } })
-      : platformResult('no-op');
+      : platformResult('no-op'));
   };
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => {
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = () => {
     verifyCalls += 1;
-    return verification('pass');
+    return Promise.resolve(verification('pass'));
   };
   try {
     const first = await applyTaskFinalization(request, options(f.repoRoot, commentSync, verify));
@@ -1432,13 +1432,13 @@ test('host finalization projects every stable warning key for a step before reso
     ...deliveryStage
   })}\n`);
   let commentCalls = 0;
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async () => {
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => {
     commentCalls += 1;
-    if (commentCalls === 1) return platformResult('blocked', { error: { code: 'ERROR_A', message: 'first', retryable: true } });
-    if (commentCalls === 2) return platformResult('blocked', { error: { code: 'ERROR_B', message: 'second', retryable: true } });
-    return platformResult('no-op');
+    if (commentCalls === 1) return Promise.resolve(platformResult('blocked', { error: { code: 'ERROR_A', message: 'first', retryable: true } }));
+    if (commentCalls === 2) return Promise.resolve(platformResult('blocked', { error: { code: 'ERROR_B', message: 'second', retryable: true } }));
+    return Promise.resolve(platformResult('no-op'));
   };
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => verification('pass');
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = () => Promise.resolve(verification('pass'));
   try {
     await applyTaskFinalization(request, options(f.repoRoot, commentSync, verify));
     await applyTaskFinalization(request, options(f.repoRoot, commentSync, verify));
@@ -1454,10 +1454,10 @@ test('host finalization projects every stable warning key for a step before reso
 
 test('host finalization receipt mutations are lock-bound and scope-safe', async () => {
   const f = fixture();
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async () => platformResult('blocked', {
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('blocked', {
     error: { code: 'NETWORK_RETRY', message: 'temporary', retryable: true }
-  });
-  const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => verification('pass');
+  }));
+  const verify: NonNullable<TaskFinalizationOptions['verify']> = () => Promise.resolve(verification('pass'));
   const receiptPath = path.join(f.taskDir, '.task-finalization.json');
   try {
     await applyTaskFinalization(request, options(f.repoRoot, commentSync, verify));
@@ -1495,11 +1495,11 @@ test('host finalization receipt mutations are lock-bound and scope-safe', async 
 
 test('host finalization rejects capability mutations for active tasks', async () => {
   const f = fixture();
-  const preflight: NonNullable<TaskFinalizationOptions['preflight']> = async () => verification('fail');
+  const preflight: NonNullable<TaskFinalizationOptions['preflight']> = () => Promise.resolve(verification('fail'));
   const receiptPath = path.join(f.taskDir, '.task-finalization.json');
   try {
     await applyTaskFinalization(request, {
-      ...options(f.repoRoot, async () => platformResult('no-op'), async () => verification('pass')),
+      ...options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), () => Promise.resolve(verification('pass'))),
       preflight
     });
     const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8')) as TaskFinalizationReceipt;
@@ -1522,8 +1522,8 @@ test('broker commit fails closed on the short-id registry after sandbox preparat
 
   for (const [label, mutate] of mutations) {
     const f = fixture();
-    const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = async () => platformResult('no-op');
-    const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => verification('pass');
+    const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
+    const verify: NonNullable<TaskFinalizationOptions['verify']> = () => Promise.resolve(verification('pass'));
     const registryPath = path.join(taskWorkspaceRoot(f.repoRoot),  'active', '.short-ids.json');
     try {
       const first = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, verify));
@@ -1549,7 +1549,7 @@ test('finalization exposes missing activity log warnings on completion and repla
   try {
     const file = path.join(f.taskDir, 'task.md');
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/## Activity Log\n[\s\S]*?(?=\n## |$)/u, ''));
-    const o = options(f.repoRoot, async () => platformResult('no-op'), async () => verification('pass'));
+    const o = options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), () => Promise.resolve(verification('pass')));
     const done = await applyTaskFinalization(request, o);
     assert.equal(done.status, 'completed');
     assert.ok(done.warnings.some((warning) => warning.code === 'ACTIVITY_LOG_UNAVAILABLE'));
@@ -1563,11 +1563,11 @@ test('finalization exposes missing activity log warnings on completion and repla
 test('finalization forwards diagnostics from successful verification', async () => {
   const f = fixture();
   try {
-    const verify: NonNullable<TaskFinalizationOptions['verify']> = async () => {
+    const verify: NonNullable<TaskFinalizationOptions['verify']> = () => {
       const result = verification('pass');
-      return { ...result, invocations: [{ ...result.invocations[0]!, payload: { checks: [{ checkId: 'activity-log', status: 'pass', warnings: ['Activity Log contains malformed entries'] }] } }] };
+      return Promise.resolve({ ...result, invocations: [{ ...result.invocations[0]!, payload: { checks: [{ checkId: 'activity-log', status: 'pass', warnings: ['Activity Log contains malformed entries'] }] } }] });
     };
-    const result = await applyTaskFinalization(request, options(f.repoRoot, async () => platformResult('no-op'), verify));
+    const result = await applyTaskFinalization(request, options(f.repoRoot, () => Promise.resolve(platformResult('no-op')), verify));
     assert.equal(result.status, 'completed');
     assert.ok(result.warnings.some((warning) => warning.step === 'verification' && warning.target === 'activity-log' && warning.message === 'Activity Log contains malformed entries'));
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }

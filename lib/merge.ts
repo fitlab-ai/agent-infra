@@ -1034,7 +1034,7 @@ function printReport(report: MergeReport): void {
   process.stdout.write(`${lines.join('\n')}\n`);
 }
 
-async function cmdMerge(args: string[]): Promise<void> {
+function cmdMerge(args: string[]): void {
   const sourcePath = args[0];
   if (!sourcePath) {
     throw new Error('Usage: ai merge <source-path>');

@@ -218,7 +218,7 @@ export function formatCredentialSyncStatus(
 const claudeCodeCredentialPreflightHook: AgentClientSandboxHook = {
   id: 'claude-code-credential-preflight',
   phase: 'prepare',
-  run: async ({ create }) => {
+  run: ({ create }) => {
     const { hostHome, hostEnv, project, resolvedTools } = requireCreateContext(
       create,
       'claude-code-credential-preflight'
@@ -254,7 +254,7 @@ const claudeCodeCredentialPreflightHook: AgentClientSandboxHook = {
 const claudeCodeBeforeContainerCreateHook: AgentClientSandboxHook = {
   id: 'claude-code-before-container-create',
   phase: 'before-container-create',
-  run: async ({ create }) => {
+  run: ({ create }) => {
     const { hostHome, resolvedTools } = requireCreateContext(
       create,
       'claude-code-before-container-create'
@@ -271,7 +271,7 @@ const claudeCodeBeforeContainerCreateHook: AgentClientSandboxHook = {
 const claudeCodeBeforeEnterHook: AgentClientSandboxHook = {
   id: 'claude-code-before-enter',
   phase: 'before-enter',
-  run: async ({ enter }) => {
+  run: ({ enter }) => {
     const { hostHome, hostEnv } = requireEnterContext(enter, 'claude-code-before-enter');
     try {
       validateClaudeCredentialsEnvOverride(hostEnv);
