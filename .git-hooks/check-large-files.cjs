@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 
-const fs = require("node:fs");
-const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const MAX_BLOB_BYTES = 1024 * 1024;
@@ -24,13 +22,22 @@ function runGit(args, options = {}) {
 }
 
 function readAllowlist(repositoryRoot) {
-  const allowlistPath = path.join(repositoryRoot, ALLOWLIST_FILE);
-  if (!fs.existsSync(allowlistPath)) {
+  const entries = runGit(["ls-files", "--stage", "-z", "--", ALLOWLIST_FILE], {
+    cwd: repositoryRoot
+  }).split("\0").filter((entry) => entry.slice(entry.indexOf("\t") + 1) === ALLOWLIST_FILE);
+
+  if (entries.length === 0) {
     return new Set();
   }
 
+  const match = entries.length === 1 && /^(?:100644|100755|120000) ([0-9a-f]+) 0\t/.exec(entries[0]);
+  if (!match) {
+    process.stderr.write(`Cannot read ${ALLOWLIST_FILE} from the index; resolve its index entry before committing.\n`);
+    process.exit(1);
+  }
+
   return new Set(
-    fs.readFileSync(allowlistPath, "utf8")
+    runGit(["cat-file", "blob", match[1]], { cwd: repositoryRoot })
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter((line) => line.length > 0 && !line.startsWith("#"))
