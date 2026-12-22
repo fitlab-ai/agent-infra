@@ -11,7 +11,7 @@ import {
 } from '../../../lib/sandbox/control/identity-sentinel.ts';
 import { createTempDir, onPlatforms } from '../../helpers.ts';
 
-test('identity sentinel has only non-sensitive topology fields and a stable digest', () => {
+void test('identity sentinel has only non-sensitive topology fields and a stable digest', () => {
   const sentinel = createSandboxControlIdentitySentinel({
     mode: 'task-bound',
     taskId: 'TASK-20260904-002407',
@@ -24,7 +24,7 @@ test('identity sentinel has only non-sensitive topology fields and a stable dige
   assert.equal(identityDigest(sentinel), identityDigest({ ...sentinel }));
 });
 
-test('identity sentinel is written atomically and host validation distinguishes missing and conflicts', onPlatforms('linux', 'darwin'), () => {
+void test('identity sentinel is written atomically and host validation distinguishes missing and conflicts', onPlatforms('linux', 'darwin'), () => {
   const root = createTempDir('sandbox-identity-sentinel-');
   const publicStatusDir = path.join(root, 'public');
   try {

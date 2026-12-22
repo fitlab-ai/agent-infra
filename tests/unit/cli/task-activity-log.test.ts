@@ -11,7 +11,7 @@ function md(heading: string, body: string): string {
   return `---\nid: TASK-20260101-000001\n---\n# 任务\n\n${heading}\n\n${body}\n`;
 }
 
-test('activity inspection preserves source order, body and malformed-entry diagnostics', () => {
+void test('activity inspection preserves source order, body and malformed-entry diagnostics', () => {
   const later = '- 2026-09-09 17:00:00+00:00 — **Later** by codex — done';
   const earlier = '- 2026-09-09 16:00:00+00:00 — **Earlier** by codex — done';
   const body = [later, '```', '- example', '```', '- malformed', earlier].join('\n');
@@ -21,7 +21,7 @@ test('activity inspection preserves source order, body and malformed-entry diagn
   assert.deepEqual(inspected.invalidEntries, ['- malformed']);
 });
 
-test('parses a Chinese activity log section with multiple entries', () => {
+void test('parses a Chinese activity log section with multiple entries', () => {
   const content = md(
     ZH,
     [
@@ -41,7 +41,7 @@ test('parses a Chinese activity log section with multiple entries', () => {
   assert.equal(entries[1]!.agent, 'codex');
 });
 
-test('locates the section language-agnostically (English heading)', () => {
+void test('locates the section language-agnostically (English heading)', () => {
   const content = md(EN, '- 2026-06-16 15:06:43+08:00 — **Create Task** by claude — body');
   const { sectionFound, entries } = parseActivityLog(content);
   assert.equal(sectionFound, true);
@@ -49,7 +49,7 @@ test('locates the section language-agnostically (English heading)', () => {
   assert.equal(entries[0]!.step, 'Create Task');
 });
 
-test('keeps a note that itself contains the arrow and the em-dash separator', () => {
+void test('keeps a note that itself contains the arrow and the em-dash separator', () => {
   const content = md(
     ZH,
     [
@@ -68,7 +68,7 @@ test('keeps a note that itself contains the arrow and the em-dash separator', ()
   assert.equal(restored.note, 'Restored from Issue #419 — 5 artifacts');
 });
 
-test('sorts entries ascending by timestamp regardless of file order', () => {
+void test('sorts entries ascending by timestamp regardless of file order', () => {
   const content = md(
     ZH,
     [
@@ -84,7 +84,7 @@ test('sorts entries ascending by timestamp regardless of file order', () => {
   );
 });
 
-test('is a stable sort for equal timestamps (preserves original order)', () => {
+void test('is a stable sort for equal timestamps (preserves original order)', () => {
   const content = md(
     ZH,
     [
@@ -99,7 +99,7 @@ test('is a stable sort for equal timestamps (preserves original order)', () => {
   );
 });
 
-test('skips blank, prose and malformed lines inside the section', () => {
+void test('skips blank, prose and malformed lines inside the section', () => {
   const content = md(
     ZH,
     [
@@ -116,7 +116,7 @@ test('skips blank, prose and malformed lines inside the section', () => {
   assert.equal(entries[0]!.step, 'Valid');
 });
 
-test('does not read entries past the next H2 boundary', () => {
+void test('does not read entries past the next H2 boundary', () => {
   const content =
     `---\nid: x\n---\n# 任务\n\n${ZH}\n\n` +
     '- 2026-06-16 09:00:00+08:00 — **InLog** by claude — yes\n\n' +
@@ -127,14 +127,14 @@ test('does not read entries past the next H2 boundary', () => {
   assert.equal(entries[0]!.step, 'InLog');
 });
 
-test('reports sectionFound=false when no activity log heading exists', () => {
+void test('reports sectionFound=false when no activity log heading exists', () => {
   const content = `---\nid: x\n---\n# 任务\n\n## 描述\n\nno log here\n`;
   const { sectionFound, entries } = parseActivityLog(content);
   assert.equal(sectionFound, false);
   assert.equal(entries.length, 0);
 });
 
-test('distinguishes a present-but-empty section (no valid entries)', () => {
+void test('distinguishes a present-but-empty section (no valid entries)', () => {
   const content = `---\nid: x\n---\n# 任务\n\n${ZH}\n\n## 完成检查清单\n\n- [ ] item\n`;
   const { sectionFound, entries } = parseActivityLog(content);
   assert.equal(sectionFound, true);
@@ -148,7 +148,7 @@ function entry(time: string, step: string, agent = 'claude', note = 'n'): Entry 
   return { time, step, agent, note };
 }
 
-test('pairEntries renders legacy done-only entries as standalone rows', () => {
+void test('pairEntries renders legacy done-only entries as standalone rows', () => {
   const rows = pairEntries([
     entry('2026-06-16 09:00:00+08:00', 'Create Task', 'claude', 'created'),
     entry('2026-06-16 10:00:00+08:00', 'Analyze Task (Round 1)', 'codex', 'done')
@@ -166,7 +166,7 @@ test('pairEntries renders legacy done-only entries as standalone rows', () => {
   assert.equal(rows[1]!.done, '2026-06-16 10:00:00+08:00');
 });
 
-test('startedBackedRows keeps only rows with current lifecycle start evidence', () => {
+void test('startedBackedRows keeps only rows with current lifecycle start evidence', () => {
   const rows = pairEntries([
     entry('2026-06-16 09:00:00+08:00', 'Analyze Task (Round 1)', 'codex', 'legacy done'),
     entry('2026-06-16 10:00:00+08:00', 'Plan Task (Round 1) [started]', 'codex', 'started'),
@@ -181,7 +181,7 @@ test('startedBackedRows keeps only rows with current lifecycle start evidence', 
   assert.equal(rows.length, 3);
 });
 
-test('pairEntries keeps a started-only step in flight (no done timestamp)', () => {
+void test('pairEntries keeps a started-only step in flight (no done timestamp)', () => {
   const rows = pairEntries([
     entry('2026-06-16 09:00:00+08:00', 'Code Task (Round 1) [started]', 'claude', 'started')
   ]);
@@ -192,7 +192,7 @@ test('pairEntries keeps a started-only step in flight (no done timestamp)', () =
   assert.equal(rows[0]!.note, 'started');
 });
 
-test('pairEntries folds a started+done pair onto one row', () => {
+void test('pairEntries folds a started+done pair onto one row', () => {
   const rows = pairEntries([
     entry('2026-06-16 09:00:00+08:00', 'Plan Task (Round 1) [started]', 'claude', 'started'),
     entry('2026-06-16 09:30:00+08:00', 'Plan Task (Round 1)', 'claude', 'Plan completed → plan.md')
@@ -207,7 +207,7 @@ test('pairEntries folds a started+done pair onto one row', () => {
   });
 });
 
-test('pairEntries closes a structured Commit attempt with its aborted terminal row', () => {
+void test('pairEntries closes a structured Commit attempt with its aborted terminal row', () => {
   const rows = pairEntries([
     entry(
       '2026-06-16 09:00:00+08:00',
@@ -229,7 +229,7 @@ test('pairEntries closes a structured Commit attempt with its aborted terminal r
   assert.equal(rows[0]!.note, 'aborted; attempt=attempt-0001; code=BEGIN_FAILED');
 });
 
-test('pairEntries pairs each Round independently', () => {
+void test('pairEntries pairs each Round independently', () => {
   const rows = pairEntries([
     entry('2026-06-16 09:00:00+08:00', 'Analyze Task (Round 1) [started]'),
     entry('2026-06-16 09:10:00+08:00', 'Analyze Task (Round 1)'),
@@ -242,7 +242,7 @@ test('pairEntries pairs each Round independently', () => {
   assert.ok(rows.every((r) => r.started && r.done));
 });
 
-test('pairEntries pairs repeated same-base steps FIFO', () => {
+void test('pairEntries pairs repeated same-base steps FIFO', () => {
   const rows = pairEntries([
     entry('2026-06-16 09:00:00+08:00', 'Commit [started]'),
     entry('2026-06-16 09:05:00+08:00', 'Commit', 'claude', 'first'),
@@ -259,7 +259,7 @@ test('pairEntries pairs repeated same-base steps FIFO', () => {
   );
 });
 
-test('pairEntries renders an unpaired done (no open started) as a done-only row', () => {
+void test('pairEntries renders an unpaired done (no open started) as a done-only row', () => {
   const rows = pairEntries([
     entry('2026-06-16 09:00:00+08:00', 'Review Code (Round 1) [started]'),
     entry('2026-06-16 09:30:00+08:00', 'Code Task (Round 1)', 'claude', 'orphan done')

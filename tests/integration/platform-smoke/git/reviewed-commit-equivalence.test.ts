@@ -45,7 +45,7 @@ function resolve(root: string, reviewed: string, rewritten: string, localHead = 
   });
 }
 
-test("accepts a single-parent local recommit with the reviewed tree", () => {
+void test("accepts a single-parent local recommit with the reviewed tree", () => {
   const f = fixture();
   try {
     const rewritten = writeCommit(f.root, { "protected.txt": "base\nreviewed\n" }, "rewritten");
@@ -59,7 +59,7 @@ test("accepts a single-parent local recommit with the reviewed tree", () => {
   }
 });
 
-test("accepts equal protected content when only an excluded path differs", () => {
+void test("accepts equal protected content when only an excluded path differs", () => {
   const f = fixture();
   try {
     const rewritten = writeCommit(f.root, {
@@ -80,7 +80,7 @@ test("accepts equal protected content when only an excluded path differs", () =>
   }
 });
 
-test("fails closed for changed protected content", () => {
+void test("fails closed for changed protected content", () => {
   const f = fixture();
   try {
     const rewritten = writeCommit(f.root, { "protected.txt": "base\ndifferent\n" }, "different rewrite");
@@ -92,7 +92,7 @@ test("fails closed for changed protected content", () => {
   }
 });
 
-test("fails closed for a merge candidate", () => {
+void test("fails closed for a merge candidate", () => {
   const merged = fixture();
   try {
     writeCommit(merged.root, { "protected.txt": "base\nreviewed\n" }, "rewritten");
@@ -109,7 +109,7 @@ test("fails closed for a merge candidate", () => {
   }
 });
 
-test("fails closed when the rewrite candidate is outside HEAD history", () => {
+void test("fails closed when the rewrite candidate is outside HEAD history", () => {
   const f = fixture();
   try {
     const rewritten = writeCommit(f.root, { "protected.txt": "base\nreviewed\n" }, "rewritten");
@@ -123,7 +123,7 @@ test("fails closed when the rewrite candidate is outside HEAD history", () => {
   }
 });
 
-test("fails when protected paths change after the equivalent rewrite", () => {
+void test("fails when protected paths change after the equivalent rewrite", () => {
   const f = fixture();
   try {
     const rewritten = writeCommit(f.root, { "protected.txt": "base\nreviewed\n" }, "rewritten");
@@ -136,7 +136,7 @@ test("fails when protected paths change after the equivalent rewrite", () => {
   }
 });
 
-test("blocks when a required commit object is missing", () => {
+void test("blocks when a required commit object is missing", () => {
   const f = fixture();
   try {
     const result = resolve(f.root, f.reviewed, "f".repeat(40));

@@ -8,7 +8,7 @@ function result(status: number | null, stdout: string, stderr = ''): any {
   return { status, signal: status === null ? 'SIGTERM' : null, stdout, stderr, pid: 1, output: [] };
 }
 
-test('exact discovery uses only the full-ID, untruncated machine-readable selector', () => {
+void test('exact discovery uses only the full-ID, untruncated machine-readable selector', () => {
   const args = buildExactContainerListArgs(id);
 
   assert.deepEqual(args, [
@@ -18,7 +18,7 @@ test('exact discovery uses only the full-ID, untruncated machine-readable select
   assert.equal(args.some((arg) => /status|label|limit/i.test(arg)), false);
 });
 
-test('exact empty output is the only absence proof', () => {
+void test('exact empty output is the only absence proof', () => {
   const calls: string[][] = [];
   const observed = discoverExactContainer('native', id, {
     probe: (_cmd, args) => {
@@ -31,7 +31,7 @@ test('exact empty output is the only absence proof', () => {
   assert.equal(calls.length, 1);
 });
 
-test('a matching full ID is inspected before it is reported as present', () => {
+void test('a matching full ID is inspected before it is reported as present', () => {
   const calls: string[][] = [];
   const observed = discoverExactContainer('native', id, {
     probe: (_cmd, args) => {
@@ -56,7 +56,7 @@ test('a matching full ID is inspected before it is reported as present', () => {
   assert.deepEqual(calls[1], ['container', 'inspect', '--format', '{{json .}}', id]);
 });
 
-test('transport errors remain unknown even when stderr says no such container', () => {
+void test('transport errors remain unknown even when stderr says no such container', () => {
   const observed = discoverExactContainer('native', id, {
     probe: () => result(1, '', 'Error: No such container: old-name')
   });
@@ -65,7 +65,7 @@ test('transport errors remain unknown even when stderr says no such container', 
   assert.match(observed.reason, /exit|transport|failed/i);
 });
 
-test('short, mismatched, and malformed rows fail closed', () => {
+void test('short, mismatched, and malformed rows fail closed', () => {
   const conflict = discoverExactContainer('native', id, {
     probe: (_cmd, args) => result(0, args[1] === 'ls' ? `${'b'.repeat(64)}\n` : '')
   });
@@ -79,7 +79,7 @@ test('short, mismatched, and malformed rows fail closed', () => {
   }
 });
 
-test('exact discovery does not treat a zero status with a process error as absence or identity', () => {
+void test('exact discovery does not treat a zero status with a process error as absence or identity', () => {
   for (const errorAt of ['list', 'inspect']) {
     const observed = discoverExactContainer('native', id, {
       probe: (_cmd, args) => {

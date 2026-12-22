@@ -1038,7 +1038,7 @@ void test('sandbox broker uses configured idle heartbeat and parked binding back
 });
 
 for (const missing of [false, true]) {
-  test(`sandbox broker retains records and backs off after ${missing ? 'an absent' : 'an unknown'} heartbeat`, async () => {
+  void test(`sandbox broker retains records and backs off after ${missing ? 'an absent' : 'an unknown'} heartbeat`, async () => {
     const root = createTempDir('agent-infra-control-heartbeat-unknown-');
     const controller = new AbortController();
     let heartbeatQueries = 0;
@@ -1526,7 +1526,7 @@ void test('broker recovery cleans up a normally published large-output terminal'
 });
 
 for (const scenario of ['owned', 'lost', 'throws', 'completed'] as const) {
-  test(`broker exit handles an active execution: ${scenario}`, async () => {
+  void test(`broker exit handles an active execution: ${scenario}`, async () => {
     const root = createTempDir('agent-infra-active-exit-');
     const requestId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
     const controller = new AbortController();
@@ -1825,7 +1825,7 @@ void test('sandbox-local complete rejects mismatched mounted task, root id, or g
 });
 
 for (const shortIdLength of [2, 3]) {
-test(`sandbox control broker enforces task binding with short-id width ${shortIdLength}`, async () => {
+void test(`sandbox control broker enforces task binding with short-id width ${shortIdLength}`, async () => {
   const internalCliPath = path.resolve('bin/internal-cli.ts');
   const root = createTempDir('agent-infra-control-roundtrip-');
   const channelDir = path.join(root, 'channel');

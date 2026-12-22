@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { commitPushDecision } from '../../../lib/task/commit-policy.ts';
 
-test('commit caller always skips push on main and master', () => {
+void test('commit caller always skips push on main and master', () => {
   for (const branch of ['main', 'master']) {
     const decision = commitPushDecision({ branch }, `origin:refs/heads/${branch}`);
     assert.equal(decision.shouldPush, false);

@@ -81,7 +81,7 @@ This directory is the runtime workspace for multi-AI collaboration. All contents
 - Templates and workflow definitions belong in \`.agents/\`, not here.
 `;
 
-test("syncTemplates creates runtime workspace states and retires only provably official files", async () => {
+void test("syncTemplates creates runtime workspace states and retires only provably official files", async () => {
   const tmpDir = createTempDir("ai-collab-runtime-workspace-");
   try {
     const { templateRoot } = createTemplateInstall(tmpDir);
@@ -119,7 +119,7 @@ test("syncTemplates creates runtime workspace states and retires only provably o
   }
 });
 
-test("syncTemplates retires a recorded-baseline file and protects one that drifted from it", async () => {
+void test("syncTemplates retires a recorded-baseline file and protects one that drifted from it", async () => {
   const tmpDir = createTempDir("ai-collab-retired-baseline-");
   try {
     const { templateRoot } = createTemplateInstall(tmpDir);
@@ -154,7 +154,7 @@ test("syncTemplates retires a recorded-baseline file and protects one that drift
   }
 });
 
-test("syncTemplates retires generated Trae skill mirrors and preserves local files", async () => {
+void test("syncTemplates retires generated Trae skill mirrors and preserves local files", async () => {
   const tmpDir = createTempDir("agent-infra-retired-trae-skills-");
   try {
     const { templateRoot } = createTemplateInstall(tmpDir);
@@ -210,7 +210,7 @@ test("syncTemplates retires generated Trae skill mirrors and preserves local fil
   }
 });
 
-test("syncTemplates does not traverse a retired managed directory symlink", onPlatforms("linux", "darwin"), async () => {
+void test("syncTemplates does not traverse a retired managed directory symlink", onPlatforms("linux", "darwin"), async () => {
   const tmpDir = createTempDir("agent-infra-retired-symlink-");
   try {
     const { templateRoot } = createTemplateInstall(tmpDir);
@@ -236,7 +236,7 @@ test("syncTemplates does not traverse a retired managed directory symlink", onPl
   }
 });
 
-test("syncTemplates rejects a symbolic-link runtime workspace before template writes", onPlatforms("linux", "darwin"), async () => {
+void test("syncTemplates rejects a symbolic-link runtime workspace before template writes", onPlatforms("linux", "darwin"), async () => {
   const tmpDir = createTempDir("ai-collab-runtime-workspace-link-");
   try {
     const { templateRoot } = createTemplateInstall(tmpDir);
@@ -258,7 +258,7 @@ test("syncTemplates rejects a symbolic-link runtime workspace before template wr
   }
 });
 
-test("syncTemplates uses PATH templates even in an agent-infra project and removes legacy templateSource", async () => {
+void test("syncTemplates uses PATH templates even in an agent-infra project and removes legacy templateSource", async () => {
   const originalExecSync = childProcess.execSync;
   const originalPlatform = Object.getOwnPropertyDescriptor(process, "platform");
   const tmpDir = createTempDir("ai-collab-sync-");
@@ -376,7 +376,7 @@ test("syncTemplates uses PATH templates even in an agent-infra project and remov
   }
 });
 
-test("syncTemplates resolves Windows npm wrappers via .cmd launchers", async () => {
+void test("syncTemplates resolves Windows npm wrappers via .cmd launchers", async () => {
   const originalExecSync = childProcess.execSync;
   const originalPlatform = Object.getOwnPropertyDescriptor(process, "platform");
   const tmpDir = createTempDir("ai-collab-sync-win32-");
@@ -431,7 +431,7 @@ test("syncTemplates resolves Windows npm wrappers via .cmd launchers", async () 
   }
 });
 
-test("guarded managed files use persisted three-way baselines", async () => {
+void test("guarded managed files use persisted three-way baselines", async () => {
   const tmpDir = createTempDir("ai-collab-guarded-managed-");
 
   try {
@@ -511,7 +511,7 @@ test("guarded managed files use persisted three-way baselines", async () => {
   }
 });
 
-test("agent-infra package lookup failure is diagnostic and does not install into the project", async () => {
+void test("agent-infra package lookup failure is diagnostic and does not install into the project", async () => {
   const originalExecSync = childProcess.execSync;
   const tmpDir = createTempDir("ai-collab-package-missing-");
 
@@ -543,7 +543,7 @@ test("agent-infra package lookup failure is diagnostic and does not install into
   }
 });
 
-test("syncTemplates persists the exact prerelease template version idempotently", async () => {
+void test("syncTemplates persists the exact prerelease template version idempotently", async () => {
   const tmpDir = createTempDir("ai-collab-sync-installer-version-");
   const templatePackageVersion = "9.8.7-alpha.6";
   const expectedTemplateVersion = `v${templatePackageVersion}`;
@@ -582,7 +582,7 @@ test("syncTemplates persists the exact prerelease template version idempotently"
   }
 });
 
-test("syncTemplates rejects client ids in sandbox.tools.ids without rewriting config", async () => {
+void test("syncTemplates rejects client ids in sandbox.tools.ids without rewriting config", async () => {
   const tmpDir = createTempDir("ai-collab-sync-sandbox-tools-");
 
   try {
@@ -616,7 +616,7 @@ test("syncTemplates rejects client ids in sandbox.tools.ids without rewriting co
   }
 });
 
-test("syncTemplates rejects unsupported sandbox tool shapes without rewriting config", async () => {
+void test("syncTemplates rejects unsupported sandbox tool shapes without rewriting config", async () => {
   for (const [sandbox, expectedPath] of [
     [{ tools: ["agent-infra", "codex"] }, "sandbox.tools"],
     [{ tools: { ids: ["agent-infra"], definitions: {} }, customTools: [] }, "sandbox.customTools"]
@@ -656,7 +656,7 @@ test("syncTemplates rejects unsupported sandbox tool shapes without rewriting co
   }
 });
 
-test("syncTemplates preserves canonical client selection and non-client sandbox tools", async () => {
+void test("syncTemplates preserves canonical client selection and non-client sandbox tools", async () => {
   const tmpDir = createTempDir("ai-collab-sync-sandbox-custom-tools-");
 
   try {
@@ -701,7 +701,7 @@ test("syncTemplates preserves canonical client selection and non-client sandbox 
   }
 });
 
-test("syncTemplates prefers platform-specific variants and composes with zh-CN localization", async () => {
+void test("syncTemplates prefers platform-specific variants and composes with zh-CN localization", async () => {
   const tmpDir = createTempDir("ai-collab-sync-platform-");
 
   try {
@@ -736,7 +736,7 @@ test("syncTemplates prefers platform-specific variants and composes with zh-CN l
   }
 });
 
-test("syncTemplates selects JSON language variants for managed config files", async () => {
+void test("syncTemplates selects JSON language variants for managed config files", async () => {
   const tmpDir = createTempDir("ai-collab-sync-json-lang-");
 
   try {
@@ -806,7 +806,7 @@ test("syncTemplates selects JSON language variants for managed config files", as
   }
 });
 
-test("syncTemplates includes external-only files for managed directories", async () => {
+void test("syncTemplates includes external-only files for managed directories", async () => {
   const tmpDir = createTempDir("ai-collab-sync-template-source-dir-");
 
   try {
@@ -854,7 +854,7 @@ test("syncTemplates includes external-only files for managed directories", async
   }
 });
 
-test("syncTemplates keeps built-ins authoritative and lets later external template sources override earlier sources", async () => {
+void test("syncTemplates keeps built-ins authoritative and lets later external template sources override earlier sources", async () => {
   const tmpDir = createTempDir("ai-collab-sync-template-source-priority-");
 
   try {
@@ -922,7 +922,7 @@ test("syncTemplates keeps built-ins authoritative and lets later external templa
   }
 });
 
-test("syncTemplates ignores external platform variants when a built-in variant already exists", async () => {
+void test("syncTemplates ignores external platform variants when a built-in variant already exists", async () => {
   const tmpDir = createTempDir("ai-collab-sync-template-source-builtin-variant-");
 
   try {
@@ -968,7 +968,7 @@ test("syncTemplates ignores external platform variants when a built-in variant a
   }
 });
 
-test("syncTemplates selects platform and language variants from external template sources", async () => {
+void test("syncTemplates selects platform and language variants from external template sources", async () => {
   const tmpDir = createTempDir("ai-collab-sync-template-source-variant-");
 
   try {
@@ -1007,7 +1007,7 @@ test("syncTemplates selects platform and language variants from external templat
   }
 });
 
-test("syncTemplates reports invalid external template sources and keeps built-in behavior", async () => {
+void test("syncTemplates reports invalid external template sources and keeps built-in behavior", async () => {
   const tmpDir = createTempDir("ai-collab-sync-template-source-invalid-");
 
   try {
@@ -1054,7 +1054,7 @@ test("syncTemplates reports invalid external template sources and keeps built-in
   }
 });
 
-test("syncTemplates removes stale managed files but preserves merged and ejected files", async () => {
+void test("syncTemplates removes stale managed files but preserves merged and ejected files", async () => {
   const tmpDir = createTempDir("ai-collab-sync-cleanup-");
 
   try {
@@ -1109,7 +1109,7 @@ test("syncTemplates removes stale managed files but preserves merged and ejected
   }
 });
 
-test("syncTemplates keeps an ejected entry that has no template source under a managed directory wildcard", async () => {
+void test("syncTemplates keeps an ejected entry that has no template source under a managed directory wildcard", async () => {
   const tmpDir = createTempDir("ai-collab-sync-project-only-ejected-");
 
   try {
@@ -1146,7 +1146,7 @@ test("syncTemplates keeps an ejected entry that has no template source under a m
   }
 });
 
-test("syncTemplates removes unregistered managed skills using client baselines", async () => {
+void test("syncTemplates removes unregistered managed skills using client baselines", async () => {
   const tmpDir = createTempDir("ai-collab-unregistered-managed-skill-");
 
   try {
@@ -1240,7 +1240,7 @@ test("syncTemplates removes unregistered managed skills using client baselines",
   }
 });
 
-test("syncTemplates respects directory-level managed exclusions for stale skill assets", async () => {
+void test("syncTemplates respects directory-level managed exclusions for stale skill assets", async () => {
   const tmpDir = createTempDir("ai-collab-stale-skill-directory-exclusions-");
   try {
     const { templateRoot } = createTemplateInstall(tmpDir);
@@ -1287,7 +1287,7 @@ test("syncTemplates respects directory-level managed exclusions for stale skill 
   }
 });
 
-test("syncTemplates preserves stale files that match merged glob patterns", async () => {
+void test("syncTemplates preserves stale files that match merged glob patterns", async () => {
   const tmpDir = createTempDir("ai-collab-sync-glob-");
 
   try {
@@ -1324,7 +1324,7 @@ test("syncTemplates preserves stale files that match merged glob patterns", asyn
   }
 });
 
-test("syncTemplates syncs the managed shared hook as a single file", async () => {
+void test("syncTemplates syncs the managed shared hook as a single file", async () => {
   const tmpDir = createTempDir("ai-collab-sync-github-hook-");
 
   try {
@@ -1407,7 +1407,7 @@ test("syncTemplates syncs the managed shared hook as a single file", async () =>
   }
 });
 
-test("syncTemplates reports shared pre-commit as a merged pending file", async () => {
+void test("syncTemplates reports shared pre-commit as a merged pending file", async () => {
   const tmpDir = createTempDir("ai-collab-sync-github-pre-commit-");
 
   try {
@@ -1447,7 +1447,7 @@ test("syncTemplates reports shared pre-commit as a merged pending file", async (
   }
 });
 
-test("syncTemplates preserves project testing discipline as a merged file", async () => {
+void test("syncTemplates preserves project testing discipline as a merged file", async () => {
   const tmpDir = createTempDir("ai-collab-sync-testing-discipline-");
 
   try {
@@ -1495,7 +1495,7 @@ test("syncTemplates preserves project testing discipline as a merged file", asyn
   }
 });
 
-test("registered local skills read linked metadata and retain command baselines when sources are unavailable", onPlatforms("linux", "darwin"), async () => {
+void test("registered local skills read linked metadata and retain command baselines when sources are unavailable", onPlatforms("linux", "darwin"), async () => {
   const tmpDir = createTempDir("ai-collab-skill-link-");
   try {
     const projectRoot = path.join(tmpDir, "project");
@@ -1557,7 +1557,7 @@ test("registered local skills read linked metadata and retain command baselines 
   }
 });
 
-test("registered local skills preserve an occupied managed project skill target", async () => {
+void test("registered local skills preserve an occupied managed project skill target", async () => {
   const tmpDir = createTempDir("ai-collab-skill-link-conflict-");
   try {
     const projectRoot = path.join(tmpDir, "project");
@@ -1589,7 +1589,7 @@ test("registered local skills preserve an occupied managed project skill target"
   }
 });
 
-test("registered project skill with missing metadata preserves registration and existing copies", async () => {
+void test("registered project skill with missing metadata preserves registration and existing copies", async () => {
   const tmpDir = createTempDir("ai-collab-project-skill-unavailable-");
   try {
     const projectRoot = path.join(tmpDir, "project");
@@ -1617,7 +1617,7 @@ test("registered project skill with missing metadata preserves registration and 
   }
 });
 
-test("registered project skill target symlink is rejected before its metadata is read", onPlatforms("linux", "darwin"), async () => {
+void test("registered project skill target symlink is rejected before its metadata is read", onPlatforms("linux", "darwin"), async () => {
   const tmpDir = createTempDir("ai-collab-project-skill-symlink-");
   const realReadFileSync = fs.readFileSync;
   try {
@@ -1650,7 +1650,7 @@ test("registered project skill target symlink is rejected before its metadata is
   }
 });
 
-test("syncTemplates ignores unregistered source candidates and keeps built-ins authoritative", async () => {
+void test("syncTemplates ignores unregistered source candidates and keeps built-ins authoritative", async () => {
   const tmpDir = createTempDir("ai-collab-unregistered-skill-");
   try {
     const projectRoot = path.join(tmpDir, "project");

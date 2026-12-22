@@ -11,7 +11,7 @@ import type { GitHubClient } from '../../../../lib/platform/providers/github-cli
 import { buildBoundFact, encodePrDeliveryFact } from '../../../../lib/task/pr-delivery-fact.ts';
 import { createTempDir } from '../../../helpers.ts';
 
-test('required checks classify terminal and non-terminal states', () => {
+void test('required checks classify terminal and non-terminal states', () => {
   assert.equal(classifyRequiredChecks([]).state, 'no-required');
   assert.equal(classifyRequiredChecks([{ name: 'build', bucket: 'pass' }]).state, 'passed');
   assert.equal(classifyRequiredChecks([{ name: 'build', bucket: 'fail' }]).state, 'failed');
@@ -19,7 +19,7 @@ test('required checks classify terminal and non-terminal states', () => {
   assert.equal(classifyRequiredChecks([{ name: 'build', bucket: 'cancel' }]).state, 'cancelled');
 });
 
-test('PR readiness watcher reaches injected deadline and preserves the observed head', async () => {
+void test('PR readiness watcher reaches injected deadline and preserves the observed head', async () => {
   const root = createTempDir('pr-readiness-watch-');
   const taskId = 'TASK-20260101-000001';
   try {
@@ -67,7 +67,7 @@ return Promise.resolve();
   }
 });
 
-test('PR readiness watcher returns a cancelled terminal state for an aborted signal', async () => {
+void test('PR readiness watcher returns a cancelled terminal state for an aborted signal', async () => {
   const controller = new AbortController();
   controller.abort();
   const output = await watchPullRequestReadiness('TASK-20260101-000001', {
@@ -78,7 +78,7 @@ test('PR readiness watcher returns a cancelled terminal state for an aborted sig
   assert.equal(output.error?.code, 'PR_READINESS_CANCELLED');
 });
 
-test('PR readiness requires both terminal checks and explicit mergeability for one head', () => {
+void test('PR readiness requires both terminal checks and explicit mergeability for one head', () => {
   const checks = { state: 'passed' as const, required: [{ name: 'build', bucket: 'pass' as const }] };
   assert.deepEqual(classifyPullRequestReadiness({ headSha: 'a'.repeat(40), mergeability: 'conflicting', checks }), {
     state: 'conflicting', headSha: 'a'.repeat(40)
@@ -95,11 +95,11 @@ test('PR readiness requires both terminal checks and explicit mergeability for o
   }).state, 'checks-failed');
 });
 
-test('run identity prefers validated details URLs and exact unique fallback', () => {
+void test('run identity prefers validated details URLs and exact unique fallback', () => {
   assert.deepEqual(parseRunJobIdentity('https://github.com/o/r/actions/runs/42/job/99'), { runId: 42, jobId: 99 });
 });
 
-test('check logs retry API responses that require explicit escape-sequence output', () => {
+void test('check logs retry API responses that require explicit escape-sequence output', () => {
   const calls: string[][] = [];
   const client = {
     text(args: string[]) {

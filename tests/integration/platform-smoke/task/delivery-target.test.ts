@@ -13,7 +13,7 @@ import { classifyDeliveryState } from '../../../../lib/task/delivery.ts';
 import { extractReviewTargetHead, extractReviewedHead } from '../../../../lib/task/review-fingerprint.ts';
 import { createTempDir } from '../../../helpers.ts';
 
-test('delivery target binding prefers explicit values only before a task is bound', () => {
+void test('delivery target binding prefers explicit values only before a task is bound', () => {
   const result = bindDeliveryTarget({
     defaults: { remote: 'origin', baseRef: 'main' },
     explicit: { remote: 'upstream', baseRef: 'release/next' }
@@ -21,7 +21,7 @@ test('delivery target binding prefers explicit values only before a task is boun
   assert.deepEqual(result, { ok: true, value: { remote: 'upstream', baseRef: 'release/next' } });
 });
 
-test('delivery target binding rejects changes after a task is bound', () => {
+void test('delivery target binding rejects changes after a task is bound', () => {
   const remoteConflict = bindDeliveryTarget({
     defaults: { remote: 'origin', baseRef: 'main' },
     existing: { remote: 'origin', baseRef: 'main' },
@@ -39,7 +39,7 @@ test('delivery target binding rejects changes after a task is bound', () => {
   if (!result.ok) assert.equal(result.code, 'DELIVERY_TARGET_CONFLICT');
 });
 
-test('delivery defaults require an explicit project configuration', () => {
+void test('delivery defaults require an explicit project configuration', () => {
   const root = createTempDir('delivery-target-config-');
   try {
     fs.mkdirSync(path.join(root, '.agents'), { recursive: true });
@@ -52,7 +52,7 @@ test('delivery defaults require an explicit project configuration', () => {
   }
 });
 
-test('delivery target validators reject ambiguous refs and accept nested branch refs', () => {
+void test('delivery target validators reject ambiguous refs and accept nested branch refs', () => {
   assert.equal(validateRemote('origin'), true);
   assert.equal(validateRemote('https://example.test/repo'), false);
   assert.equal(validateBaseRef('release/2026'), true);
@@ -60,7 +60,7 @@ test('delivery target validators reject ambiguous refs and accept nested branch 
   assert.equal(validateBaseRef('refs/heads/main'), false);
 });
 
-test('delivery classifies only the last delivered remote head as safely replaceable', () => {
+void test('delivery classifies only the last delivered remote head as safely replaceable', () => {
   const local = 'a'.repeat(40);
   assert.deepEqual(classifyDeliveryState(local, null, null), { state: 'absent', shouldPush: true });
   assert.deepEqual(classifyDeliveryState(local, local, null), { state: 'same', shouldPush: false });
@@ -68,7 +68,7 @@ test('delivery classifies only the last delivered remote head as safely replacea
   assert.deepEqual(classifyDeliveryState(local, 'c'.repeat(40), 'b'.repeat(40)), { state: 'unknown-drift', shouldPush: false });
 });
 
-test('review evidence exposes immutable target and reviewed heads separately', () => {
+void test('review evidence exposes immutable target and reviewed heads separately', () => {
   const content = [
     '**审查目标提交**：`' + 'a'.repeat(40) + '`',
     '**审查差异基线**：`' + 'b'.repeat(40) + '`',

@@ -22,7 +22,7 @@ function hookContext(home: string, toolDir: string, hostEnv: NodeJS.ProcessEnv =
   };
 }
 
-test('OpenCode adapter declares its single-volume XDG, install, credential, and recovery contract', () => {
+void test('OpenCode adapter declares its single-volume XDG, install, credential, and recovery contract', () => {
   const adapter = getAgentClientAdapter('opencode');
   const tool = adapter.sandbox.createTool({ home: '/host/home', project: 'demo' });
 
@@ -47,7 +47,7 @@ test('OpenCode adapter declares its single-volume XDG, install, credential, and 
   );
 });
 
-test('OpenCode hook uses host XDG config and ignores the tool root config', async () => {
+void test('OpenCode hook uses host XDG config and ignores the tool root config', async () => {
   const root = createTempDir('opencode-adapter-');
   const home = path.join(root, 'home');
   const toolDir = path.join(root, 'tool');
@@ -73,7 +73,7 @@ test('OpenCode hook uses host XDG config and ignores the tool root config', asyn
   assert.ok(fs.existsSync(path.join(toolDir, 'opencode.json')));
 });
 
-test('OpenCode hook preserves canonical config and safely ignores invalid host inputs', async () => {
+void test('OpenCode hook preserves canonical config and safely ignores invalid host inputs', async () => {
   const root = createTempDir('opencode-adapter-invalid-');
   const home = path.join(root, 'home');
   const toolDir = path.join(root, 'tool');

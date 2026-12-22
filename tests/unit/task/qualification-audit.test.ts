@@ -31,7 +31,7 @@ function taskContent(): string {
 `;
 }
 
-test('qualification selects visible inputs and retains H3 precedence with either EOL', () => {
+void test('qualification selects visible inputs and retains H3 precedence with either EOL', () => {
   for (const eol of ['\n', '\r\n']) {
     const example = '````md\n' + taskContent().replaceAll('C-1', 'C-99') + '\n```\n## 约束\nstill fenced\n````\n';
     const visible = taskContent().replaceAll('## ', '### ');
@@ -45,7 +45,7 @@ test('qualification selects visible inputs and retains H3 precedence with either
   }
 });
 
-test('qualification treats fenced-only inputs and tables as examples', () => {
+void test('qualification treats fenced-only inputs and tables as examples', () => {
   for (const content of [
     '```md\n' + taskContent() + '\n```\n',
     taskContent().replace(/(\| constraint_id[\s\S]*?)\n\n##/, '~~~md\n$1\n~~~\n\n##').replace(/(\| candidate_id[\s\S]*)$/, '~~~md\n$1\n~~~\n'),
@@ -57,14 +57,14 @@ test('qualification treats fenced-only inputs and tables as examples', () => {
   }
 });
 
-test('qualification selects real H2 constraints after a fenced example', () => {
+void test('qualification selects real H2 constraints after a fenced example', () => {
   const example = '```md\n' + taskContent().replaceAll('C-1', 'C-99') + '\n```\n';
   const parsed = parseTaskQualification(example + taskContent());
   assert.ok(parsed.ok);
   assert.deepEqual(parsed.qualification.constraints.map(row => row.constraintId), ['C-1', 'C-2']);
 });
 
-test('qualification projection preserves ordinary digests and fenced input bytes', () => {
+void test('qualification projection preserves ordinary digests and fenced input bytes', () => {
   const expected = createHash('sha256').update(JSON.stringify('# Task')).digest('hex');
   assert.equal(nonConstraintInputDigest(taskContent()), expected);
   assert.equal(nonConstraintInputDigest(taskContent().replaceAll('\n', '\r\n')), expected);
@@ -74,7 +74,7 @@ test('qualification projection preserves ordinary digests and fenced input bytes
   assert.notEqual(nonConstraintInputDigest(content), nonConstraintInputDigest(content.replace('example input', 'changed input')));
 });
 
-test('qualification audits ignore fenced siblings and reject changed real input', () => {
+void test('qualification audits ignore fenced siblings and reject changed real input', () => {
   const built = buildQualificationAudit(taskContent());
   assert.ok(built.ok);
   const real = '## Qualification Audit\n\n' + renderQualificationAudit(built.audit);
@@ -86,7 +86,7 @@ test('qualification audits ignore fenced siblings and reject changed real input'
   assert.equal(parseQualificationAudit(outside).ok, false);
 });
 
-test('qualification projection is canonical and binds confirmed evidence', () => {
+void test('qualification projection is canonical and binds confirmed evidence', () => {
   const parsed = parseTaskQualification(taskContent());
   assert.equal(parsed.ok, true);
   if (!parsed.ok) return;
@@ -96,7 +96,7 @@ test('qualification projection is canonical and binds confirmed evidence', () =>
   assert.equal(parsed.qualification.constraints[0]?.digest, constraintDigest(parsed.qualification.constraints[0]!));
 });
 
-test('qualification audit round-trips and rejects stale or unknown dependencies', () => {
+void test('qualification audit round-trips and rejects stale or unknown dependencies', () => {
   const parsed = parseTaskQualification(taskContent());
   assert.equal(parsed.ok, true);
   if (!parsed.ok) return;
@@ -120,7 +120,7 @@ test('qualification audit round-trips and rejects stale or unknown dependencies'
   if (!invalid.ok) assert.equal(invalid.code, 'QUALIFICATION_CONSTRAINT_DIGEST_MISMATCH');
 });
 
-test('qualification audit accepts review audit heading aliases', () => {
+void test('qualification audit accepts review audit heading aliases', () => {
   const built = buildQualificationAudit(taskContent());
   assert.equal(built.ok, true);
   if (!built.ok) return;
@@ -133,7 +133,7 @@ test('qualification audit accepts review audit heading aliases', () => {
   }
 });
 
-test('qualification audit rejects candidate snapshots that diverge from task input', () => {
+void test('qualification audit rejects candidate snapshots that diverge from task input', () => {
   const built = buildQualificationAudit(taskContent());
   assert.equal(built.ok, true);
   if (!built.ok) return;
@@ -144,7 +144,7 @@ test('qualification audit rejects candidate snapshots that diverge from task inp
   if (!result.ok) assert.equal(result.code, 'QUALIFICATION_CANDIDATE_MISMATCH');
 });
 
-test('old relation-table audits are rejected and absent audits remain optional', () => {
+void test('old relation-table audits are rejected and absent audits remain optional', () => {
   const built = buildQualificationAudit(taskContent());
   assert.equal(built.ok, true);
   if (!built.ok) return;
@@ -153,13 +153,13 @@ test('old relation-table audits are rejected and absent audits remain optional',
   assert.equal(validateQualificationAudit(taskContent(), '# Artifact\n').ok, true);
 });
 
-test('legacy task input remains explicitly unconfigured until migrated', () => {
+void test('legacy task input remains explicitly unconfigured until migrated', () => {
   const parsed = parseTaskQualification('# Task\n\n## 约束\n\n- a legacy constraint\n');
   assert.equal(parsed.ok, true);
   if (parsed.ok) assert.equal(parsed.qualification.present, false);
 });
 
-test('prose in both task input sections remains unconfigured', () => {
+void test('prose in both task input sections remains unconfigured', () => {
   const content = '# Task\n\n## 任务输入\n\n### 约束\n\n- Keep host ownership.\n\n### 候选与否决方案\n\n- Use finalization receipts.\n';
   const parsed = parseTaskQualification(content);
   assert.equal(parsed.ok, true);
@@ -167,14 +167,14 @@ test('prose in both task input sections remains unconfigured', () => {
   assert.equal(validateQualificationAudit(content, '# Review\n').ok, true);
 });
 
-test('partially configured qualification tables fail closed', () => {
+void test('partially configured qualification tables fail closed', () => {
   const content = taskContent().replace(/\| candidate_id[\s\S]*$/, '- Use the existing writer.\n');
   const parsed = parseTaskQualification(content);
   assert.equal(parsed.ok, false);
   if (!parsed.ok) assert.equal(parsed.code, 'QUALIFICATION_TASK_CONTRACT_INVALID');
 });
 
-test('non-constraint projection ignores mutable task frontmatter', () => {
+void test('non-constraint projection ignores mutable task frontmatter', () => {
   const content = `---
 id: TASK-20260101-000001
 status: active

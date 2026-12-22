@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { createTempDir, filePath } from '../../helpers.ts';
 
-test('status mount preloader maps Windows task paths and preserves filesystem arguments', (t) => {
+void test('status mount preloader maps Windows task paths and preserves filesystem arguments', (t) => {
   const root = createTempDir('task-workspace-preloader-');
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const script = `

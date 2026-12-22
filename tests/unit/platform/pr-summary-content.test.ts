@@ -11,7 +11,7 @@ const content = {
   risks: 'Risks are documented in the implementation report.'
 };
 
-test('PR summary structure accepts truthful not-yet-run states and zero counts', () => {
+void test('PR summary structure accepts truthful not-yet-run states and zero counts', () => {
   assert.deepEqual(parsePrSummaryContent(content), content);
   const rendered = renderPrSummaryContent(content);
   assert.match(rendered, /not-started/);
@@ -20,14 +20,14 @@ test('PR summary structure accepts truthful not-yet-run states and zero counts',
   assert.match(rendered, /canonical-pr-change-report/);
 });
 
-test('PR manual-validation renderer preserves none and unavailable states', () => {
+void test('PR manual-validation renderer preserves none and unavailable states', () => {
   const none = renderPrSummaryContent({ ...content, manualValidation: { state: 'none', detail: 'The canonical task facts mark manual validation as not applicable.' } });
   const unavailable = renderPrSummaryContent({ ...content, manualValidation: { state: 'unavailable', detail: 'The existing validation source could not be read.' } });
   assert.match(none, /### ✅ 无需人工校验[\s\S]*?状态：none/u);
   assert.match(unavailable, /### ⚠️ 人工校验状态不可用[\s\S]*?状态：unavailable/u);
 });
 
-test('PR manual-validation renderer distinguishes required, pending, passed, none, and unobserved states', () => {
+void test('PR manual-validation renderer distinguishes required, pending, passed, none, and unobserved states', () => {
   const required = renderPrSummaryContent({ ...content, manualValidation: { state: 'required', detail: '在生产环境完成权限校验。' } });
   const pending = renderPrSummaryContent({ ...content, manualValidation: { state: 'pending', detail: '人工验证尚待执行。' } });
   const passed = renderPrSummaryContent({ ...content, manualValidation: { state: 'passed', detail: '人工验证已有有效凭据。' } });
@@ -45,7 +45,7 @@ test('PR manual-validation renderer distinguishes required, pending, passed, non
   assert.equal(notObserved.includes('[[manual-validation-receipt]]'), false);
 });
 
-test('PR summary structure rejects missing or invalid fields', () => {
+void test('PR summary structure rejects missing or invalid fields', () => {
   assert.throws(() => parsePrSummaryContent({ ...content, risks: ' ' }), /risks/);
   assert.throws(() => parsePrSummaryContent({ ...content, humanDecisions: { open: -1, resolved: 0, detail: 'x' } }), /non-negative/);
   assert.throws(() => parsePrSummaryContent({ ...content, tests: { state: 'pending' } }), /tests.detail/u);

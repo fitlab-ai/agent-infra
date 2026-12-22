@@ -10,7 +10,7 @@ import { enumerateAllTaskDirs } from '../../../lib/task/resolve-ref.ts';
 import type { GitHubClient } from '../../../lib/platform/providers/github-client.ts';
 import { createTempDir } from '../../helpers.ts';
 
-test('GitHub commit projection retains the approved nested commit metadata', () => {
+void test('GitHub commit projection retains the approved nested commit metadata', () => {
   const projected = projectGitHubItem({
     sha: 'commit-sha',
     parents: [{ sha: 'parent-sha', url: 'ignored' }],
@@ -33,7 +33,7 @@ test('GitHub commit projection retains the approved nested commit metadata', () 
   });
 });
 
-test('GitHub timeline projection preserves event semantics and stable actor identity', () => {
+void test('GitHub timeline projection preserves event semantics and stable actor identity', () => {
   assert.deepEqual(projectGitHubTimelineItem({
     id: 7,
     event: 'renamed',
@@ -51,13 +51,13 @@ test('GitHub timeline projection preserves event semantics and stable actor iden
   });
 });
 
-test('privacy inspection rejects common cloud and messaging credentials', () => {
+void test('privacy inspection rejects common cloud and messaging credentials', () => {
   assert.equal(inspectPrivacy('AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE').state, 'excluded-sensitive');
   const slackWebhook = `https://hooks.slack.com/services/${'T00000000'}/${'B00000000'}/${'X'.repeat(24)}`;
   assert.equal(inspectPrivacy(slackWebhook).state, 'excluded-sensitive');
 });
 
-test('all-state enumeration includes the dated archive', () => {
+void test('all-state enumeration includes the dated archive', () => {
   const root = createTempDir('process-data-sources-');
   const ids = ['TASK-20260101-000001', 'TASK-20260101-000002', 'TASK-20260101-000003', 'TASK-20260101-000004'];
   const dirs = [
@@ -75,7 +75,7 @@ test('all-state enumeration includes the dated archive', () => {
   assert.deepEqual(enumerateAllTaskDirs(root).map((task) => task.taskId), ids);
 });
 
-test('GitHub boundary rereads W minus one second and accepts the inclusive W item', () => {
+void test('GitHub boundary rereads W minus one second and accepts the inclusive W item', () => {
   const calls: string[] = [];
   const client: GitHubClient = {
     version: () => ({ ok: true, value: '2.80.0' }),
@@ -115,7 +115,7 @@ test('GitHub boundary rereads W minus one second and accepts the inclusive W ite
   assert.equal(result.value.objects.some((object) => object.role === 'resource' && object.resourceIdentity === 'issue:1'), true);
 });
 
-test('GitHub boundary uses issue and pull numbers for all child routes', () => {
+void test('GitHub boundary uses issue and pull numbers for all child routes', () => {
   const calls: string[] = [];
   const metadata = (value: unknown, url: string) => ({
     ok: true as const,
@@ -153,7 +153,7 @@ test('GitHub boundary uses issue and pull numbers for all child routes', () => {
   assert.equal(calls.some((url) => url.includes('/pulls/202/')), false);
 });
 
-test('GitHub boundary keeps an issue-view PR as page evidence and uses the pull view as canonical', () => {
+void test('GitHub boundary keeps an issue-view PR as page evidence and uses the pull view as canonical', () => {
   const metadata = (value: unknown, url: string) => ({
     ok: true as const,
     value: { value, metadata: { status: 200, requestUrl: `https://api.github.com/${url}`, date: 'Thu, 20 Aug 2026 00:00:01 GMT', links: [] } }
@@ -186,7 +186,7 @@ test('GitHub boundary keeps an issue-view PR as page evidence and uses the pull 
   assert.equal(result.value.objects.some((object) => object.role === 'page-evidence' && object.endpoint?.includes('/issues?')), true);
 });
 
-test('GitHub timeline fallback identities include their parent issue number', () => {
+void test('GitHub timeline fallback identities include their parent issue number', () => {
   const metadata = (value: unknown, url: string) => ({
     ok: true as const,
     value: { value, metadata: { status: 200, requestUrl: `https://api.github.com/${url}`, date: 'Thu, 20 Aug 2026 00:00:01 GMT', links: [] } }
@@ -214,7 +214,7 @@ test('GitHub timeline fallback identities include their parent issue number', ()
   assert.deepEqual(new Set(timelines.map((object) => object.parentIdentity)), new Set(['issue:1', 'issue:2']));
 });
 
-test('GitHub pull commit collection fails closed at the documented endpoint limit', () => {
+void test('GitHub pull commit collection fails closed at the documented endpoint limit', () => {
   const metadata = (value: unknown, url: string) => ({
     ok: true as const,
     value: { value, metadata: { status: 200, requestUrl: `https://api.github.com/${url}`, date: 'Thu, 20 Aug 2026 00:00:01 GMT', links: [] } }

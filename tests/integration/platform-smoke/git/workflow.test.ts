@@ -43,7 +43,7 @@ function resetIgnoredSnapshot(root: string): void {
   execFileSync('git', ['reset', '-q', 'HEAD', '--', 'ignored/file.txt', '.gitignore'], { cwd: root });
 }
 
-test('commitExplicitPaths commits only explicitly selected paths', () => {
+void test('commitExplicitPaths commits only explicitly selected paths', () => {
   const root = fixture();
   fs.writeFileSync(path.join(root, 'tracked.txt'), 'two\n');
   fs.writeFileSync(path.join(root, 'unrelated.txt'), 'leave me\n');
@@ -53,7 +53,7 @@ test('commitExplicitPaths commits only explicitly selected paths', () => {
   assert.match(execFileSync('git', ['status', '--short'], { cwd: root, encoding: 'utf8' }), /unrelated\.txt/);
 });
 
-test('previewCommitTree computes the checkpoint tree without mutating the real index', () => {
+void test('previewCommitTree computes the checkpoint tree without mutating the real index', () => {
   const root = fixture();
   fs.writeFileSync(path.join(root, 'tracked.txt'), 'two\n');
   const head = gitOutput(root, ['rev-parse', 'HEAD']);
@@ -65,7 +65,7 @@ test('previewCommitTree computes the checkpoint tree without mutating the real i
   assert.equal(gitOutput(root, ['diff', '--cached', '--quiet']), '');
 });
 
-test('commitExplicitPaths handles clean and modified tracked files under a newly ignored parent', () => {
+void test('commitExplicitPaths handles clean and modified tracked files under a newly ignored parent', () => {
   for (const state of ['clean', 'modified'] as const) {
     const root = ignoredTrackedFixture();
     if (state === 'modified') fs.writeFileSync(path.join(root, 'ignored', 'file.txt'), 'two\n');
@@ -86,7 +86,7 @@ test('commitExplicitPaths handles clean and modified tracked files under a newly
   }
 });
 
-test('commitExplicitPaths stages a tracked deletion under a newly ignored parent', () => {
+void test('commitExplicitPaths stages a tracked deletion under a newly ignored parent', () => {
   const root = ignoredTrackedFixture();
   fs.rmSync(path.join(root, 'ignored', 'file.txt'));
   const { head, tree } = stageIgnoredSnapshot(root);
@@ -105,7 +105,7 @@ test('commitExplicitPaths stages a tracked deletion under a newly ignored parent
   assert.equal(gitOutput(root, ['show', '--pretty=', '--name-status', 'HEAD']), 'A\t.gitignore\nD\tignored/file.txt');
 });
 
-test('commitExplicitPaths accepts an already staged deletion under an ignored parent', () => {
+void test('commitExplicitPaths accepts an already staged deletion under an ignored parent', () => {
   const root = ignoredTrackedFixture();
   fs.rmSync(path.join(root, 'ignored', 'file.txt'));
   const { head, tree } = stageIgnoredSnapshot(root);
@@ -122,7 +122,7 @@ test('commitExplicitPaths accepts an already staged deletion under an ignored pa
   assert.equal(gitOutput(root, ['rev-parse', 'HEAD^{tree}']), tree);
 });
 
-test('commitExplicitPaths rejects a recreated ignored file after its deletion was staged', () => {
+void test('commitExplicitPaths rejects a recreated ignored file after its deletion was staged', () => {
   const root = ignoredTrackedFixture();
   fs.rmSync(path.join(root, 'ignored', 'file.txt'));
   const { head } = stageIgnoredSnapshot(root);
@@ -139,7 +139,7 @@ test('commitExplicitPaths rejects a recreated ignored file after its deletion wa
   assert.equal(gitOutput(root, ['rev-parse', 'HEAD']), head);
 });
 
-test('commitExplicitPaths keeps invalid paths and expected tree mismatches fail closed', () => {
+void test('commitExplicitPaths keeps invalid paths and expected tree mismatches fail closed', () => {
   const invalidRoot = fixture();
   const invalidHead = gitOutput(invalidRoot, ['rev-parse', 'HEAD']);
   const invalid = commitExplicitPaths({ cwd: invalidRoot, paths: ['missing.txt'], message: 'fix: missing path' });
@@ -161,13 +161,13 @@ test('commitExplicitPaths keeps invalid paths and expected tree mismatches fail 
   assert.equal(gitOutput(mismatchRoot, ['rev-parse', 'HEAD']), mismatchHead);
 });
 
-test('commitExplicitPaths rejects escaping and sensitive paths', () => {
+void test('commitExplicitPaths rejects escaping and sensitive paths', () => {
   const root = fixture();
   assert.equal(commitExplicitPaths({ cwd: root, paths: ['../outside'], message: 'x' }).status, 'failed');
   assert.equal(commitExplicitPaths({ cwd: root, paths: ['.env'], message: 'x' }).status, 'failed');
 });
 
-test('commitExplicitPaths refuses to include unrelated pre-staged changes', () => {
+void test('commitExplicitPaths refuses to include unrelated pre-staged changes', () => {
   const root = fixture();
   fs.writeFileSync(path.join(root, 'tracked.txt'), 'two\n');
   fs.writeFileSync(path.join(root, 'other.txt'), 'other\n');
@@ -179,7 +179,7 @@ test('commitExplicitPaths refuses to include unrelated pre-staged changes', () =
   assert.equal(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), before);
 });
 
-test('inspect and push expose recoverable per-ref outcomes', () => {
+void test('inspect and push expose recoverable per-ref outcomes', () => {
   const root = fixture();
   assert.equal(inspectGitWorkflow(root).status, 'no-op');
   const calls: string[][] = [];
@@ -208,7 +208,7 @@ test('inspect and push expose recoverable per-ref outcomes', () => {
   assert.deepEqual(calls.filter((call) => call[0] === 'ls-remote'), [['ls-remote', '--exit-code', 'origin', 'refs/heads/main']]);
 });
 
-test('pushGitRefs warns when the verified remote SHA differs from the expected head', () => {
+void test('pushGitRefs warns when the verified remote SHA differs from the expected head', () => {
   const expected = 'a'.repeat(40);
   const actual = 'b'.repeat(40);
   const result = pushGitRefs({ cwd: '/repo', remote: 'origin', refs: ['refs/heads/feature'], expectedSha: expected }, (args) => {
@@ -223,7 +223,7 @@ test('pushGitRefs warns when the verified remote SHA differs from the expected h
   assert.match(result.operations[0]?.message ?? '', new RegExp(`expected ${expected}`));
 });
 
-test('pushRebasedBranch uses an exact lease after validating local and remote identities', () => {
+void test('pushRebasedBranch uses an exact lease after validating local and remote identities', () => {
   const oldHead = 'a'.repeat(40);
   const newHead = 'b'.repeat(40);
   const baseHead = 'c'.repeat(40);
@@ -252,7 +252,7 @@ test('pushRebasedBranch uses an exact lease after validating local and remote id
   ]);
 });
 
-test('pushRebasedBranch rejects stale remote facts without pushing', () => {
+void test('pushRebasedBranch rejects stale remote facts without pushing', () => {
   const oldHead = 'a'.repeat(40);
   const newHead = 'b'.repeat(40);
   const baseHead = 'c'.repeat(40);
@@ -273,7 +273,7 @@ test('pushRebasedBranch rejects stale remote facts without pushing', () => {
   assert.equal(calls.some((call) => call[0] === 'push'), false);
 });
 
-test('pushRebasedBranch rejects an active rebase directory', () => {
+void test('pushRebasedBranch rejects an active rebase directory', () => {
   const root = fixture();
   const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
   const branch = execFileSync('git', ['branch', '--show-current'], { cwd: root, encoding: 'utf8' }).trim();
@@ -292,7 +292,7 @@ test('pushRebasedBranch rejects an active rebase directory', () => {
   assert.equal(result.error?.code, 'GIT_LOCAL_STATE_UNSAFE');
 });
 
-test('pushRebasedBranch fails closed at every local, base, ancestry, push, and verification boundary', () => {
+void test('pushRebasedBranch fails closed at every local, base, ancestry, push, and verification boundary', () => {
   const oldHead = 'a'.repeat(40);
   const newHead = 'b'.repeat(40);
   const baseHead = 'c'.repeat(40);

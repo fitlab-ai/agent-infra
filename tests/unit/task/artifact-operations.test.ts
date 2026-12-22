@@ -12,7 +12,7 @@ import {
   inspectArtifactStructure
 } from '../../../lib/task/artifact-operations.ts';
 import { createTempDir } from '../../helpers.ts';
-test('artifact initialization creates each requested workflow skeleton', () => {
+void test('artifact initialization creates each requested workflow skeleton', () => {
   const root = createTempDir('artifact-init-qualification-');
   const taskId = 'TASK-20260101-000001';
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -44,7 +44,7 @@ qualification_input_relations: not-json
   }
 });
 
-test('structure inspection retains fence diagnostics and ignores fenced headings', () => {
+void test('structure inspection retains fence diagnostics and ignores fenced headings', () => {
   const schema = getArtifactSchema('plan')!;
   const filled = renderArtifactSkeleton({ taskId: 'TASK-20260101-000001', family: 'plan', artifact: 'plan.md' })
     .replaceAll('<!-- artifact-slot:empty -->', 'body');
@@ -63,7 +63,7 @@ test('structure inspection retains fence diagnostics and ignores fenced headings
   }
 });
 
-test('structure inspection reports punctuation and missing sections without proposing mutations', () => {
+void test('structure inspection reports punctuation and missing sections without proposing mutations', () => {
   const schema = getArtifactSchema('plan')!;
   const valid = renderArtifactSkeleton({ taskId: 'TASK-20260101-000001', family: 'plan', artifact: 'plan.md' })
     .replaceAll('<!-- artifact-slot:empty -->', '内容');
@@ -76,7 +76,7 @@ test('structure inspection reports punctuation and missing sections without prop
   assert.equal(result.diagnostics.some((item) => item.code === 'ARTIFACT_MISSING_SECTION'), true);
 });
 
-test('structure inspection fails closed for empty sections and reordered sections', () => {
+void test('structure inspection fails closed for empty sections and reordered sections', () => {
   const schema = getArtifactSchema('plan')!;
   const valid = renderArtifactSkeleton({ taskId: 'TASK-20260101-000001', family: 'plan', artifact: 'plan.md' })
     .replaceAll('<!-- artifact-slot:empty -->', '内容');
@@ -93,7 +93,7 @@ test('structure inspection fails closed for empty sections and reordered section
   assert.ok(order.diagnostics.some((item) => item.code === 'ARTIFACT_SECTION_ORDER_INVALID'));
 });
 
-test('structure inspection reports trailing punctuation for all registered families', () => {
+void test('structure inspection reports trailing punctuation for all registered families', () => {
   const families = ['analysis', 'review-analysis', 'plan', 'review-plan', 'code', 'review-code'] as const;
 
   for (const family of families) {
@@ -115,7 +115,7 @@ test('structure inspection reports trailing punctuation for all registered famil
   }
 });
 
-test('structure inspection preserves mixed heading and marker diagnostic order and source lines', () => {
+void test('structure inspection preserves mixed heading and marker diagnostic order and source lines', () => {
   const planSchema = getArtifactSchema('plan')!;
   const schema = { ...planSchema, sections: planSchema.sections.slice(0, 2) };
   const content = [
@@ -139,7 +139,7 @@ test('structure inspection preserves mixed heading and marker diagnostic order a
   ]);
 });
 
-test('shared artifact contract enforces localized review patterns from the schema registry', () => {
+void test('shared artifact contract enforces localized review patterns from the schema registry', () => {
   for (const locale of ['zh-CN', 'en'] as const) {
     const content = renderArtifactSkeleton({
       taskId: 'TASK-20260101-000001',

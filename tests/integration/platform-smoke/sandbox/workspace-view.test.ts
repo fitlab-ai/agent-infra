@@ -20,7 +20,7 @@ import { sandboxCoreBindMounts } from '../../../../lib/sandbox/mounts.ts';
 import { resolveSandboxTarget } from '../../../../lib/sandbox/workspace-identity.ts';
 import { createTempDir, assertModeBits, onPlatforms } from '../../../helpers.ts';
 
-test('workspace view state paths use the isolated runtime state allowlist', () => {
+void test('workspace view state paths use the isolated runtime state allowlist', () => {
   assert.deepEqual(sandboxWorkspaceViewStatePaths('/views/current'), [
     { state: 'active', hostPath: path.join('/views/current', 'active') },
     { state: 'completed', hostPath: path.join('/views/current', 'completed') },
@@ -29,7 +29,7 @@ test('workspace view state paths use the isolated runtime state allowlist', () =
   ]);
 });
 
-test('task-bound view contains only the scoped registry', () => {
+void test('task-bound view contains only the scoped registry', () => {
   const root = createTempDir('sandbox-view-');
   const view = materializeSandboxWorkspaceView({
     base: root,
@@ -46,7 +46,7 @@ test('task-bound view contains only the scoped registry', () => {
   );
 });
 
-test('branch-only view is stable and exposes an empty registry', () => {
+void test('branch-only view is stable and exposes an empty registry', () => {
   const root = createTempDir('sandbox-view-');
   const view = materializeSandboxWorkspaceView({
     base: root,
@@ -58,7 +58,7 @@ test('branch-only view is stable and exposes an empty registry', () => {
   assert.equal(fs.readFileSync(path.join(view.root, 'active', '.short-ids.json'), 'utf8'), '{"version":1,"ids":{}}\n');
 });
 
-test('task-bound control paths use a stable project and full-task control root', () => {
+void test('task-bound control paths use a stable project and full-task control root', () => {
   const root = createTempDir('sandbox-task-runtime-root-');
   const taskId = 'TASK-20261006-010203';
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -82,7 +82,7 @@ test('task-bound control paths use a stable project and full-task control root',
   }).root, control.root);
 });
 
-test('branch-only control paths retain their existing container identity layout', () => {
+void test('branch-only control paths retain their existing container identity layout', () => {
   const root = createTempDir('sandbox-branch-control-root-');
   const control = sandboxControlPaths({
     base: path.join(root, 'controls'), project: 'p', container: 'p-dev-feature',
@@ -92,7 +92,7 @@ test('branch-only control paths retain their existing container identity layout'
   assert.equal(control.root, path.join(root, 'controls', 'p', 'p-dev-feature', digest));
 });
 
-test('task-bound control materialization rejects a symlinked managed-root ancestor', () => {
+void test('task-bound control materialization rejects a symlinked managed-root ancestor', () => {
   const root = createTempDir('sandbox-control-root-link-');
   const base = path.join(root, 'controls');
   const outside = path.join(root, 'outside');
@@ -105,7 +105,7 @@ test('task-bound control materialization rejects a symlinked managed-root ancest
   }), /symbolic link/u);
 });
 
-test('workspace mount targets are created by the host with private permissions', () => {
+void test('workspace mount targets are created by the host with private permissions', () => {
   const root = createTempDir('sandbox-workspace-target-');
   const workspace = taskWorkspaceRoot(root);
   prepareSandboxWorkspaceMountTargets(root);
@@ -120,7 +120,7 @@ test('workspace mount targets are created by the host with private permissions',
   assert.equal(resolveSandboxTarget('feature/empty', root).workspace.mode, 'branch-only');
 });
 
-test('workspace mount targets preserve existing runtime content on repeat', () => {
+void test('workspace mount targets preserve existing runtime content on repeat', () => {
   const root = createTempDir('sandbox-workspace-target-repeat-');
   const workspace = taskWorkspaceRoot(root);
   prepareSandboxWorkspaceMountTargets(root);
@@ -134,7 +134,7 @@ test('workspace mount targets preserve existing runtime content on repeat', () =
   assert.equal(fs.readFileSync(sentinel, 'utf8'), 'preserve\n');
 });
 
-test('task-bound sandboxes bind only their completed task directory writable', () => {
+void test('task-bound sandboxes bind only their completed task directory writable', () => {
   const root = createTempDir('sandbox-completed-target-');
   const repoRoot = path.join(root, 'repo');
   const worktree = path.join(root, 'worktree');
@@ -160,7 +160,7 @@ test('task-bound sandboxes bind only their completed task directory writable', (
   assert.deepEqual(fs.readdirSync(completedSource), []);
 });
 
-test('workspace mount targets reject symbolic-link destinations', () => {
+void test('workspace mount targets reject symbolic-link destinations', () => {
   const root = createTempDir('sandbox-workspace-target-link-');
   const outside = createTempDir('sandbox-workspace-target-outside-');
   fs.mkdirSync(path.join(root, '.agents'), { recursive: true });
@@ -170,7 +170,7 @@ test('workspace mount targets reject symbolic-link destinations', () => {
   assert.throws(() => prepareSandboxWorkspaceMountTargets(root), /must not contain a symbolic link/);
 });
 
-test('workspace mount target rejects symbolic-link ancestors', () => {
+void test('workspace mount target rejects symbolic-link ancestors', () => {
   const root = createTempDir('sandbox-workspace-ancestor-link-');
   const home = path.join(root, 'home');
   const outside = createTempDir('sandbox-workspace-ancestor-outside-');
@@ -196,7 +196,7 @@ test('workspace mount target rejects symbolic-link ancestors', () => {
   assert.match(child.stderr, /must not contain a symbolic link/);
 });
 
-test('task sources reject symlinks before they become writable mounts', () => {
+void test('task sources reject symlinks before they become writable mounts', () => {
   const root = createTempDir('sandbox-source-');
   const active = path.join(taskWorkspaceRoot(root),  'active');
   const outside = path.join(root, 'outside');
@@ -206,7 +206,7 @@ test('task sources reject symlinks before they become writable mounts', () => {
   assert.throws(() => assertSandboxTaskSource(root, 'TASK-20260809-010203'), /SOURCE_INVALID/);
 });
 
-test('control materialization rotates token and generation and creates isolated status paths', onPlatforms('linux', 'darwin'), () => {
+void test('control materialization rotates token and generation and creates isolated status paths', onPlatforms('linux', 'darwin'), () => {
   const root = createTempDir('sandbox-control-view-');
   const repoRoot = path.join(root, 'repo');
   fs.mkdirSync(repoRoot);

@@ -18,7 +18,7 @@ function initFixtureRepository(repoRoot: string): void {
   execFileSync('git', ['init', '-q'], { cwd: repoRoot });
 }
 
-test('task-workspace resolve returns the shared host root and isolated container root', () => {
+void test('task-workspace resolve returns the shared host root and isolated container root', () => {
   const fixture = createTaskWorkspaceFixture('task-workspace-cli-');
   initFixtureRepository(fixture.repoRoot);
   const host = run(fixture.repoRoot, ['resolve', '--boundary', 'host']);

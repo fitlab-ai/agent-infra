@@ -659,7 +659,7 @@ const implementSyncCases = [
 ];
 
 for (const c of implementSyncCases) {
-  test(c.name, () => withTempRoot("agent-infra-platform-sync-", async (tempRoot) => {
+  void test(c.name, () => withTempRoot("agent-infra-platform-sync-", async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     const taskContent = buildTaskContent({ platform_issue_identity: '\'{"kind":"number","value":65}\'', ...c.taskOverrides });
     const artifactContent = loadFixture("valid-code.md");
@@ -889,7 +889,7 @@ const issueFieldCases = [
 ];
 
 for (const c of issueFieldCases) {
-  test(c.name, async () => withTempRoot("agent-infra-platform-sync-issue-fields-", async (tempRoot) => {
+  void test(c.name, async () => withTempRoot("agent-infra-platform-sync-issue-fields-", async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     write(path.join(ctx.taskDir, "task.md"), buildTaskContent(c.taskOverrides));
     writeJson(ctx.issuePath, buildIssuePayload());
@@ -1048,7 +1048,7 @@ const createPrCases = [
 ];
 
 for (const c of createPrCases) {
-  test(c.name, () => withTempRoot("agent-infra-platform-sync-pr-", async (tempRoot) => {
+  void test(c.name, () => withTempRoot("agent-infra-platform-sync-pr-", async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     const changedPath = "changedPath" in c ? c.changedPath : undefined;
     if (changedPath) {
@@ -1232,7 +1232,7 @@ const commitCases = [
 ];
 
 for (const c of commitCases) {
-  test(c.name, () => withTempRoot("agent-infra-platform-sync-commit-", async (tempRoot) => {
+  void test(c.name, () => withTempRoot("agent-infra-platform-sync-commit-", async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     const headSha = c.setupHead ? createHeadCommit(tempRoot) : "";
     write(path.join(ctx.taskDir, "task.md"), buildTaskContent({
@@ -1394,7 +1394,7 @@ const retryCases = [
 ];
 
 for (const c of retryCases) {
-  test(c.name, () => withTempRoot(c.prefix, async (tempRoot) => {
+  void test(c.name, () => withTempRoot(c.prefix, async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     const counterPath = path.join(tempRoot, "transient.count");
     const taskContent = buildTaskContent({ platform_issue_identity: '\'{"kind":"number","value":65}\'' });
@@ -1452,7 +1452,7 @@ for (const issuePayload of [
   buildIssuePayload({ state: "CLOSED", labels: [{ name: "priority: high" }] }),
   buildIssuePayload({ state: "OPEN", labels: [{ name: "status: in-progress" }] })
 ]) {
-  test(`platform-sync accepts lifecycle status state for ${issuePayload.state.toLowerCase()} issues`, async () => (
+  void test(`platform-sync accepts lifecycle status state for ${issuePayload.state.toLowerCase()} issues`, async () => (
     withTempRoot("agent-infra-platform-sync-valid-status-", async (tempRoot) => {
       const ctx = setupPlatformSyncEnv(tempRoot);
       write(path.join(ctx.taskDir, "task.md"), buildTaskContent({ platform_issue_identity: '\'{"kind":"number","value":65}\'' }));

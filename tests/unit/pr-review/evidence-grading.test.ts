@@ -70,7 +70,7 @@ function lowRisk(overrides: Partial<RiskFactors> = {}): RiskFactors {
 
 // --- Host resolution (PL-4, AN-6) ---
 
-test('resolveHostFromCandidates collapses zero/one/many into none/unique/ambiguous', () => {
+void test('resolveHostFromCandidates collapses zero/one/many into none/unique/ambiguous', () => {
   assert.deepEqual(resolveHostFromCandidates([]), { kind: 'none' });
 
   const single: HostCandidate = {
@@ -92,7 +92,7 @@ test('resolveHostFromCandidates collapses zero/one/many into none/unique/ambiguo
   });
 });
 
-test('extractClosingIssueNumbers parses Closes/Fixes lists with case and separator variants', () => {
+void test('extractClosingIssueNumbers parses Closes/Fixes lists with case and separator variants', () => {
   assert.deepEqual(extractClosingIssueNumbers('Closes #1'), [1]);
   assert.deepEqual(extractClosingIssueNumbers('Fixes: #2, #3'), [2, 3]);
   assert.deepEqual(extractClosingIssueNumbers('fixes #4 #5'), [4, 5]);
@@ -102,7 +102,7 @@ test('extractClosingIssueNumbers parses Closes/Fixes lists with case and separat
   assert.deepEqual(extractClosingIssueNumbers(''), []);
 });
 
-test('collectHostCandidates scans active tasks and prioritizes verified fact identity hits', () => {
+void test('collectHostCandidates scans active tasks and prioritizes verified fact identity hits', () => {
   const { repoRoot: root } = createTaskWorkspaceFixture('evidence-host-');
   try {
     const active = path.join(taskWorkspaceRoot(root),  'active');
@@ -130,7 +130,7 @@ test('collectHostCandidates scans active tasks and prioritizes verified fact ide
   }
 });
 
-test('collectHostCandidates tolerates a missing workspace root', () => {
+void test('collectHostCandidates tolerates a missing workspace root', () => {
   const { repoRoot: root } = createTaskWorkspaceFixture('evidence-empty-');
   try {
     assert.deepEqual(collectHostCandidates({ prNumber: 42, closingIssues: [7], workspaceRoot: root }), []);
@@ -139,7 +139,7 @@ test('collectHostCandidates tolerates a missing workspace root', () => {
   }
 });
 
-test('deriveTaskIssueMatches mechanically derives the S1(a) trust factor from resolved data', () => {
+void test('deriveTaskIssueMatches mechanically derives the S1(a) trust factor from resolved data', () => {
   // unique host whose bound issue identity is among the PR closing issues -> trusted
   assert.equal(deriveTaskIssueMatches(UNIQUE_HOST, [7, 9]), true);
   assert.equal(deriveTaskIssueMatches(UNIQUE_HOST, [9]), false);
@@ -151,7 +151,7 @@ test('deriveTaskIssueMatches mechanically derives the S1(a) trust factor from re
 
 // --- Interception behaviour (PL-4, AN-6): ambiguous host fails closed ---
 
-test('classifyScenario and decide reject an ambiguous host', () => {
+void test('classifyScenario and decide reject an ambiguous host', () => {
   assert.throws(() => classifyScenario(AMBIGUOUS_HOST, fullPresence(), head()), HostResolutionError);
   assert.throws(
     () => decide({ host: AMBIGUOUS_HOST, presence: fullPresence(), head: head(), riskFactors: lowRisk() }),
@@ -161,36 +161,36 @@ test('classifyScenario and decide reject an ambiguous host', () => {
 
 // --- S1/S2/S3 classification (PL-3/PL-5/PL-9) ---
 
-test('classifyScenario returns S1 for a fully trusted aligned review', () => {
+void test('classifyScenario returns S1 for a fully trusted aligned review', () => {
   assert.equal(classifyScenario(UNIQUE_HOST, fullPresence(), head()), 'S1');
 });
 
-test('classifyScenario returns S2 when review-analysis is missing (PL-3)', () => {
+void test('classifyScenario returns S2 when review-analysis is missing (PL-3)', () => {
   assert.equal(classifyScenario(UNIQUE_HOST, fullPresence({ hasReviewAnalysis: false }), head()), 'S2');
 });
 
-test('classifyScenario returns S2 when review-plan is missing (PL-3)', () => {
+void test('classifyScenario returns S2 when review-plan is missing (PL-3)', () => {
   assert.equal(classifyScenario(UNIQUE_HOST, fullPresence({ hasReviewPlan: false }), head()), 'S2');
 });
 
-test('classifyScenario returns S2 when taskIssueMatches is false (S1(a) untrusted)', () => {
+void test('classifyScenario returns S2 when taskIssueMatches is false (S1(a) untrusted)', () => {
   assert.equal(classifyScenario(UNIQUE_HOST, fullPresence(), head({ taskIssueMatches: false })), 'S2');
 });
 
-test('classifyScenario returns S2 when the prior head drifted', () => {
+void test('classifyScenario returns S2 when the prior head drifted', () => {
   assert.equal(classifyScenario(UNIQUE_HOST, fullPresence(), head({ priorHeadSha: 'b'.repeat(40) })), 'S2');
 });
 
-test('classifyScenario returns S2 when there is no prior pr-review (first review, AN-7)', () => {
+void test('classifyScenario returns S2 when there is no prior pr-review (first review, AN-7)', () => {
   const presence = fullPresence({ hasPriorPrReview: false });
   assert.equal(classifyScenario(UNIQUE_HOST, presence, head({ priorHeadSha: null })), 'S2');
 });
 
-test('classifyScenario returns S3 for a missing host', () => {
+void test('classifyScenario returns S3 for a missing host', () => {
   assert.equal(classifyScenario(NONE_HOST, fullPresence(), head()), 'S3');
 });
 
-test('classifyScenario returns S3 for a task with no lifecycle artifacts and no prior review', () => {
+void test('classifyScenario returns S3 for a task with no lifecycle artifacts and no prior review', () => {
   const presence = {
     hasAnalysis: false, hasPlan: false, hasCode: false,
     hasReviewAnalysis: false, hasReviewPlan: false, hasReviewCode: false, hasPriorPrReview: false
@@ -198,7 +198,7 @@ test('classifyScenario returns S3 for a task with no lifecycle artifacts and no 
   assert.equal(classifyScenario(UNIQUE_HOST, presence, head()), 'S3');
 });
 
-test('classifyScenario returns S2 for a task with only review-code (PL-5)', () => {
+void test('classifyScenario returns S2 for a task with only review-code (PL-5)', () => {
   const presence = {
     hasAnalysis: false, hasPlan: false, hasCode: false,
     hasReviewAnalysis: false, hasReviewPlan: false, hasReviewCode: true, hasPriorPrReview: false
@@ -206,7 +206,7 @@ test('classifyScenario returns S2 for a task with only review-code (PL-5)', () =
   assert.equal(classifyScenario(UNIQUE_HOST, presence, head()), 'S2');
 });
 
-test('classifyScenario returns S2 for a task with only review-analysis (PL-9)', () => {
+void test('classifyScenario returns S2 for a task with only review-analysis (PL-9)', () => {
   const presence = {
     hasAnalysis: false, hasPlan: false, hasCode: false,
     hasReviewAnalysis: true, hasReviewPlan: false, hasReviewCode: false, hasPriorPrReview: false
@@ -214,7 +214,7 @@ test('classifyScenario returns S2 for a task with only review-analysis (PL-9)', 
   assert.equal(classifyScenario(UNIQUE_HOST, presence, head()), 'S2');
 });
 
-test('classifyScenario returns S2 for a task with only review-plan (PL-9)', () => {
+void test('classifyScenario returns S2 for a task with only review-plan (PL-9)', () => {
   const presence = {
     hasAnalysis: false, hasPlan: false, hasCode: false,
     hasReviewAnalysis: false, hasReviewPlan: true, hasReviewCode: false, hasPriorPrReview: false
@@ -224,7 +224,7 @@ test('classifyScenario returns S2 for a task with only review-plan (PL-9)', () =
 
 // --- Freshness and alignment (AN-7) ---
 
-test('evaluateHead is n/a on first review and stale/misaligned on drift', () => {
+void test('evaluateHead is n/a on first review and stale/misaligned on drift', () => {
   assert.deepEqual(evaluateHead(head({ priorHeadSha: null })), { freshness: 'n/a', alignment: 'n/a' });
   assert.deepEqual(evaluateHead(head({ priorHeadSha: 'a'.repeat(40) })), { freshness: 'fresh', alignment: 'aligned' });
   assert.deepEqual(evaluateHead(head({ priorHeadSha: 'b'.repeat(40) })), { freshness: 'stale', alignment: 'misaligned' });
@@ -233,14 +233,14 @@ test('evaluateHead is n/a on first review and stale/misaligned on drift', () => 
 
 // --- Risk grading (AN-5: pure evidence, no identity) ---
 
-test('gradeRisk elevates priority factors first and ignores identity fields', () => {
+void test('gradeRisk elevates priority factors first and ignores identity fields', () => {
   assert.equal(gradeRisk(lowRisk({ sensitivity: 'HIGH' })), 'HIGH');
   assert.equal(gradeRisk(lowRisk({ sourceCredibility: 'HIGH' })), 'HIGH');
   assert.equal(gradeRisk(lowRisk({ changeSize: 'HIGH' })), 'MEDIUM');
   assert.equal(gradeRisk(lowRisk()), 'LOW');
 });
 
-test('RiskFactors input has exactly the six pure-evidence factors (no identity)', () => {
+void test('RiskFactors input has exactly the six pure-evidence factors (no identity)', () => {
   assert.deepEqual(
     Object.keys(lowRisk()).sort(),
     ['changeSize', 'recoveryImpact', 'sensitivity', 'sourceCredibility', 'structural', 'testCoverage'].sort()
@@ -249,7 +249,7 @@ test('RiskFactors input has exactly the six pure-evidence factors (no identity)'
 
 // --- Mode selection matrix (AN-7) ---
 
-test('selectMode follows the S1/S2/S3 matrix with audit fallback', () => {
+void test('selectMode follows the S1/S2/S3 matrix with audit fallback', () => {
   assert.equal(selectMode('S3', 'n/a', 'n/a', 'LOW'), 'reconstruct');
   assert.equal(selectMode('S2', 'stale', 'misaligned', 'HIGH'), 'audit');
   assert.equal(selectMode('S1', 'fresh', 'aligned', 'LOW'), 'verify');
@@ -261,7 +261,7 @@ test('selectMode follows the S1/S2/S3 matrix with audit fallback', () => {
 
 // --- decide pipeline ---
 
-test('decide produces a traceable first-review audit decision for a full task', () => {
+void test('decide produces a traceable first-review audit decision for a full task', () => {
   const presence = fullPresence({ hasPriorPrReview: false });
   const record = decide({ host: UNIQUE_HOST, presence, head: head({ priorHeadSha: null }), riskFactors: lowRisk() });
   assert.equal(record.scenario, 'S2');
@@ -271,7 +271,7 @@ test('decide produces a traceable first-review audit decision for a full task', 
   assert.ok(record.reason.includes('mode audit'));
 });
 
-test('decide produces verify for a trusted aligned repeat review at low risk', () => {
+void test('decide produces verify for a trusted aligned repeat review at low risk', () => {
   const record = decide({ host: UNIQUE_HOST, presence: fullPresence(), head: head(), riskFactors: lowRisk() });
   assert.equal(record.scenario, 'S1');
   assert.equal(record.mode, 'verify');
@@ -279,7 +279,7 @@ test('decide produces verify for a trusted aligned repeat review at low risk', (
   assert.equal(record.risk, 'LOW');
 });
 
-test('decide produces reconstruct for a host-less PR', () => {
+void test('decide produces reconstruct for a host-less PR', () => {
   const presence = fullPresence({ hasPriorPrReview: false });
   const record = decide({ host: NONE_HOST, presence, head: head({ priorHeadSha: null }), riskFactors: lowRisk() });
   assert.equal(record.scenario, 'S3');

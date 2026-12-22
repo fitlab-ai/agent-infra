@@ -19,7 +19,7 @@ const identity = {
   base: { repository: 'acme/widgets', ref: 'main', sha: 'b'.repeat(40) }
 };
 
-test('PR delivery fact round-trips each legal state', () => {
+void test('PR delivery fact round-trips each legal state', () => {
   const facts = [
     buildUnboundFact(),
     buildSkippedFact('2026-09-01T00:00:00.000Z'),
@@ -34,7 +34,7 @@ test('PR delivery fact round-trips each legal state', () => {
   for (const fact of facts) assert.deepEqual(decodePrDeliveryFact(encodePrDeliveryFact(fact)), fact);
 });
 
-test('v1 delivery facts fail closed at the read boundary', () => {
+void test('v1 delivery facts fail closed at the read boundary', () => {
   const legacyFact = { version: 1, state: 'unbound', reason: 'initial' };
   for (const representation of [legacyFact, JSON.stringify(legacyFact)]) {
     assert.throws(
@@ -50,7 +50,7 @@ test('v1 delivery facts fail closed at the read boundary', () => {
   if (read.status === 'invalid') assert.equal(read.error.code, 'PLATFORM_IDENTITY_LEGACY_UNSUPPORTED');
 });
 
-test('PR delivery fact rejects state-specific omissions and call-level fields', () => {
+void test('PR delivery fact rejects state-specific omissions and call-level fields', () => {
   const valid = buildBoundFact({
     identity,
     source: 'reused',
@@ -71,7 +71,7 @@ test('PR delivery fact rejects state-specific omissions and call-level fields', 
   })), /PR_DELIVERY_FACT_INVALID/);
 });
 
-test('each binding source has its matching durable provenance', () => {
+void test('each binding source has its matching durable provenance', () => {
   for (const source of ['created', 'reused', 'explicit-bind', 'external-unique', 'external-explicit'] as const) {
     const fact = buildBoundFact({
       identity,
@@ -86,14 +86,14 @@ test('each binding source has its matching durable provenance', () => {
   }
 });
 
-test('fact accessor distinguishes missing, valid, and invalid frontmatter values', () => {
+void test('fact accessor distinguishes missing, valid, and invalid frontmatter values', () => {
   assert.deepEqual(readPrDeliveryFact({}), { status: 'missing', fact: null });
   const fact = buildUnboundFact();
   assert.deepEqual(readPrDeliveryFact({ pr_delivery_fact: encodePrDeliveryFact(fact) }), { status: 'valid', fact });
   assert.equal(readPrDeliveryFact({ pr_delivery_fact: '{invalid' }).status, 'invalid');
 });
 
-test('bound provenance remains stable across a later no-op result', () => {
+void test('bound provenance remains stable across a later no-op result', () => {
   const fact = buildBoundFact({
     identity,
     source: 'created',
@@ -106,7 +106,7 @@ test('bound provenance remains stable across a later no-op result', () => {
   assert.equal(fact.provenance.establishedBy, 'create-post');
 });
 
-test('fact mutation stores one JSON scalar', () => {
+void test('fact mutation stores one JSON scalar', () => {
   const mutation = factFrontmatterMutation(buildUnboundFact());
   assert.equal(typeof mutation.set.pr_delivery_fact, 'string');
   assert.deepEqual(JSON.parse(mutation.set.pr_delivery_fact), { version: 2, state: 'unbound', reason: 'initial' });

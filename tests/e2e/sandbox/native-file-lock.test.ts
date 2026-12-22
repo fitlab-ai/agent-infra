@@ -8,7 +8,7 @@ import { acquireSandboxResourceLock } from '../../../lib/sandbox/control/native-
 import { createTempDir, filePath } from '../../helpers.ts';
 
 for (const termination of ['release', 'kill'] as const) {
-  test(`native lock excludes other processes and recovers after ${termination}`, { timeout: 15_000 }, async (t) => {
+  void test(`native lock excludes other processes and recovers after ${termination}`, { timeout: 15_000 }, async (t) => {
     const home = createTempDir('sandbox-lock-process-');
     const moduleUrl = pathToFileURL(filePath('dist/lib/sandbox/control/native-file-lock.js')).href;
     const child = spawn(process.execPath, ['--input-type=module', '-e', `

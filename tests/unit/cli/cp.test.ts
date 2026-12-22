@@ -41,7 +41,7 @@ function successResult(): SpawnResult {
   return { status: 0, stdout: "", stderr: "" };
 }
 
-test("runCommand sends input to stdin and captures stdout and stderr", () => {
+void test("runCommand sends input to stdin and captures stdout and stderr", () => {
   // Intentionally spawns the Node runtime to verify the real stdin/stderr boundary, not the project CLI.
   const result = runCommand(process.execPath, [
     "-e",
@@ -53,7 +53,7 @@ test("runCommand sends input to stdin and captures stdout and stderr", () => {
   assert.equal(result.stderr, "ERR_PROBE");
 });
 
-test("help flags return usage before parsing or spawning", () => {
+void test("help flags return usage before parsing or spawning", () => {
   for (const helpArg of ["--help", "-h", "help"]) {
     const output = outputDeps();
     let spawnCount = 0;
@@ -72,7 +72,7 @@ test("help flags return usage before parsing or spawning", () => {
   }
 });
 
-test("missing alias returns usage", () => {
+void test("missing alias returns usage", () => {
   const output = outputDeps();
   const code = cmdCp([], output);
 
@@ -80,7 +80,7 @@ test("missing alias returns usage", () => {
   assert.match(output.stderr.join(""), /^Usage: ai cp <ssh-alias>/);
 });
 
-test("dash-leading alias is rejected before spawning", () => {
+void test("dash-leading alias is rejected before spawning", () => {
   const output = outputDeps();
   let spawnCount = 0;
   const code = cmdCp(["--", "-rf"], {
@@ -96,7 +96,7 @@ test("dash-leading alias is rejected before spawning", () => {
   assert.equal(spawnCount, 0);
 });
 
-test("non-darwin sender is rejected before spawning", () => {
+void test("non-darwin sender is rejected before spawning", () => {
   const output = outputDeps();
   let spawnCount = 0;
   const code = cmdCp(["mini"], {
@@ -113,7 +113,7 @@ test("non-darwin sender is rejected before spawning", () => {
   assert.equal(spawnCount, 0);
 });
 
-test("empty clipboard image is reported before spawning", () => {
+void test("empty clipboard image is reported before spawning", () => {
   const output = outputDeps();
   let spawnCount = 0;
   const code = cmdCp(["mini"], {
@@ -131,7 +131,7 @@ test("empty clipboard image is reported before spawning", () => {
   assert.equal(spawnCount, 0);
 });
 
-test("happy path uploads png, sets remote clipboard, and cleans up", () => {
+void test("happy path uploads png, sets remote clipboard, and cleans up", () => {
   const output = outputDeps();
   const calls: SpawnCall[] = [];
   const removed: string[] = [];
@@ -173,7 +173,7 @@ test("happy path uploads png, sets remote clipboard, and cleans up", () => {
   assert.match(output.stdout.join(""), /copied clipboard image to mini/);
 });
 
-test("scp failure reports captured stderr and only local cleanup runs", () => {
+void test("scp failure reports captured stderr and only local cleanup runs", () => {
   const output = outputDeps();
   const calls: SpawnCall[] = [];
   const removed: string[] = [];
@@ -203,7 +203,7 @@ test("scp failure reports captured stderr and only local cleanup runs", () => {
   assert.deepEqual(removed, ["/tmp/agent-infra-cp-local"]);
 });
 
-test("remote clipboard failure reports captured stderr and runs remote cleanup", () => {
+void test("remote clipboard failure reports captured stderr and runs remote cleanup", () => {
   const output = outputDeps();
   const calls: SpawnCall[] = [];
   const removed: string[] = [];
@@ -238,7 +238,7 @@ test("remote clipboard failure reports captured stderr and runs remote cleanup",
   assert.deepEqual(removed, ["/tmp/agent-infra-cp-local"]);
 });
 
-test("linux remote flow verifies the receiver before uploading and preserves the pending path", () => {
+void test("linux remote flow verifies the receiver before uploading and preserves the pending path", () => {
   const output = outputDeps();
   const calls: SpawnCall[] = [];
   const code = cmdCp(["cloud"], {
@@ -265,7 +265,7 @@ test("linux remote flow verifies the receiver before uploading and preserves the
   assert.match(output.stdout.join(""), /uploaded clipboard image to cloud;.*Ctrl\+V/);
 });
 
-test("linux receiver capability failure stops before upload and cleans local files", () => {
+void test("linux receiver capability failure stops before upload and cleans local files", () => {
   const output = outputDeps();
   const calls: SpawnCall[] = [];
   const removed: string[] = [];

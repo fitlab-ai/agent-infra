@@ -10,7 +10,7 @@ const localVerifyPath = ".agents/skills/restore-task/config/verify.json";
 const templateVerifyPath = "templates/.agents/skills/restore-task/config/verify.json";
 const localClaudeCommandPath = ".claude/commands/restore-task.md";
 
-test("restore-task skill files exist with valid frontmatter", () => {
+void test("restore-task skill files exist with valid frontmatter", () => {
   [localSkillPath, templateSkillPath, templateSkillZhPath].forEach((relativePath) => {
     assert.ok(exists(relativePath), `${relativePath} should exist`);
     const frontmatter = parseFrontmatter(relativePath);
@@ -21,7 +21,7 @@ test("restore-task skill files exist with valid frontmatter", () => {
   });
 });
 
-test("restore-task verify configs declare the expected checks", () => {
+void test("restore-task verify configs declare the expected checks", () => {
   [localVerifyPath, templateVerifyPath].forEach((relativePath) => {
     assert.ok(exists(relativePath), `${relativePath} should exist`);
     const verify = JSON.parse(read(relativePath));
@@ -37,12 +37,12 @@ test("restore-task verify configs declare the expected checks", () => {
   });
 });
 
-test("restore-task Claude command exists", () => {
+void test("restore-task Claude command exists", () => {
   assert.ok(exists(localClaudeCommandPath), `${localClaudeCommandPath} should exist`);
   assert.match(read(localClaudeCommandPath), /\/restore-task <issue-token> \[task-id\]/);
 });
 
-test("restore-task stem mapping includes pr-review artifacts and keeps the Issue-only contract", () => {
+void test("restore-task stem mapping includes pr-review artifacts and keeps the Issue-only contract", () => {
   [localSkillPath, templateSkillPath, templateSkillZhPath].forEach((relativePath) => {
     const content = read(relativePath);
     assert.match(content, /`pr-review` \/ `pr-review-r\{N\}`/,

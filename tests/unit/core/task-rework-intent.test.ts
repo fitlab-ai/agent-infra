@@ -10,7 +10,7 @@ import {
   type ReworkIntent
 } from '../../../lib/task/rework-intent.ts';
 
-test('rework intent round-trips and duplicate identity is idempotent', () => {
+void test('rework intent round-trips and duplicate identity is idempotent', () => {
   const intent: ReworkIntent = {
     intentId: 'RI-1', findingId: 'PL-1', sourceArtifact: 'review-plan.md',
     sourceSha256: 'a'.repeat(64), target: 'plan', status: 'pending',
@@ -25,7 +25,7 @@ test('rework intent round-trips and duplicate identity is idempotent', () => {
   assert.deepEqual(upsertReworkIntent(parsed.intents, intent), { changed: false, intents: [intent] });
 });
 
-test('conflicting rework intent identity fails closed', () => {
+void test('conflicting rework intent identity fails closed', () => {
   const existing: ReworkIntent = {
     intentId: 'RI-1', findingId: 'PL-1', sourceArtifact: 'review-plan.md',
     sourceSha256: 'a'.repeat(64), target: 'plan', status: 'pending',
@@ -38,7 +38,7 @@ test('conflicting rework intent identity fails closed', () => {
   );
 });
 
-test('rework intents consume on matching target input and supersede on source replacement', () => {
+void test('rework intents consume on matching target input and supersede on source replacement', () => {
   const intent: ReworkIntent = {
     intentId: 'RI-1', findingId: 'PL-1', sourceArtifact: 'review-plan.md',
     sourceSha256: 'a'.repeat(64), target: 'plan', status: 'pending',

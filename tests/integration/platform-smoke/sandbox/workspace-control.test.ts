@@ -78,7 +78,7 @@ const manifest: SandboxControlManifest = {
   runtimeDir: '/runtime'
 };
 
-test('sandbox result evidence is strict, durable, and metadata-only', () => {
+void test('sandbox result evidence is strict, durable, and metadata-only', () => {
   const root = createTempDir('sandbox-result-evidence-');
   const boundManifest = {
     ...manifest,
@@ -110,7 +110,7 @@ test('sandbox result evidence is strict, durable, and metadata-only', () => {
   );
 });
 
-test('sandbox payload and reservation records enforce generation accounting and output redaction', () => {
+void test('sandbox payload and reservation records enforce generation accounting and output redaction', () => {
   const root = createTempDir('sandbox-capacity-');
   const boundManifest = {
     ...manifest,
@@ -149,7 +149,7 @@ test('sandbox payload and reservation records enforce generation accounting and 
   }
 });
 
-test('sandbox terminal publication redacts output before durable write', () => {
+void test('sandbox terminal publication redacts output before durable write', () => {
   const root = createTempDir('sandbox-terminal-redaction-');
   const boundManifest = {
     ...manifest,
@@ -172,7 +172,7 @@ test('sandbox terminal publication redacts output before durable write', () => {
   }
 });
 
-test('sandbox terminal duplicate is accepted only after strict read-back', () => {
+void test('sandbox terminal duplicate is accepted only after strict read-back', () => {
   const root = createTempDir('sandbox-terminal-duplicate-');
   const boundManifest = {
     ...manifest,
@@ -200,7 +200,7 @@ test('sandbox terminal duplicate is accepted only after strict read-back', () =>
   }
 });
 
-test('sandbox terminal size includes the persisted newline at the exact boundary', () => {
+void test('sandbox terminal size includes the persisted newline at the exact boundary', () => {
   const root = createTempDir('sandbox-terminal-boundary-');
   const boundManifest = {
     ...manifest,
@@ -226,7 +226,7 @@ test('sandbox terminal size includes the persisted newline at the exact boundary
   }
 });
 
-test('sandbox generation quota counts retained records once and rejects byte overflow after restart scan', () => {
+void test('sandbox generation quota counts retained records once and rejects byte overflow after restart scan', () => {
   const root = createTempDir('sandbox-generation-quota-');
   const boundManifest = {
     ...manifest,
@@ -281,7 +281,7 @@ test('sandbox generation quota counts retained records once and rejects byte ove
   }
 });
 
-test('sandbox executor authority revalidates the gate-bound broker owner and handoff lease', () => {
+void test('sandbox executor authority revalidates the gate-bound broker owner and handoff lease', () => {
   const root = createTempDir('sandbox-executor-authority-');
   const publicStatusDir = path.join(root, 'public');
   fs.mkdirSync(publicStatusDir);
@@ -328,7 +328,7 @@ test('sandbox executor authority revalidates the gate-bound broker owner and han
   }
 });
 
-test('TypeScript control entries retain explicit strip-types startup', () => {
+void test('TypeScript control entries retain explicit strip-types startup', () => {
   assert.deepEqual(nodeEntryArgs('/repo/bin/internal-cli.ts', ['sandbox-control', 'serve']), [
     '--experimental-strip-types', '--no-warnings', '/repo/bin/internal-cli.ts', 'sandbox-control', 'serve'
   ]);
@@ -337,7 +337,7 @@ test('TypeScript control entries retain explicit strip-types startup', () => {
   ]);
 });
 
-test('control requests are restricted to allowed lifecycle operations and rebound to the manifest task', () => {
+void test('control requests are restricted to allowed lifecycle operations and rebound to the manifest task', () => {
   const request = validateSandboxControlRequest({
     version: 5,
     id: '12345678-1234-1234-1234-123456789abc',
@@ -359,7 +359,7 @@ test('control requests are restricted to allowed lifecycle operations and reboun
   );
 });
 
-test('control protocol rejects unsupported request versions', () => {
+void test('control protocol rejects unsupported request versions', () => {
   const request = {
     version: 5,
     id: '12345678-1234-1234-1234-123456789abc',
@@ -370,7 +370,7 @@ test('control protocol rejects unsupported request versions', () => {
   assert.equal(validateSandboxControlRequest(request, manifest).family, 'task-lifecycle');
 });
 
-test('branch-only sandboxes fail closed while typed request schema remains usable', () => {
+void test('branch-only sandboxes fail closed while typed request schema remains usable', () => {
   const request = {
     version: 5,
     id: '12345678-1234-1234-1234-123456789abc',
@@ -384,7 +384,7 @@ test('branch-only sandboxes fail closed while typed request schema remains usabl
   assert.equal(validateSandboxControlRequest(request, manifest).family, 'task-lifecycle');
 });
 
-test('control broker strips mixed-case sandbox authority from child environments', () => {
+void test('control broker strips mixed-case sandbox authority from child environments', () => {
   assert.deepEqual(sandboxControlSafeEnv({
     agent_infra_control_token: 'live-token',
     Agent_Infra_Control_Dir: 'live-channel',
@@ -398,7 +398,7 @@ test('control broker strips mixed-case sandbox authority from child environments
   });
 });
 
-test('task-create is authorized in both sandbox modes without task rebinding', () => {
+void test('task-create is authorized in both sandbox modes without task rebinding', () => {
   const candidate = {
     version: 1,
     idempotencyKey: '12345678-1234-4123-8123-123456789abc',
@@ -426,7 +426,7 @@ test('task-create is authorized in both sandbox modes without task rebinding', (
   }
 });
 
-test('task-create executor preserves request identity when the host service throws', async () => {
+void test('task-create executor preserves request identity when the host service throws', async () => {
   const requestId = '12345678-1234-4234-8234-123456789abc';
   const request = validateSandboxControlRequest({
     version: 5,
@@ -460,7 +460,7 @@ test('task-create executor preserves request identity when the host service thro
   assert.equal(JSON.parse(result.stdout).error.code, 'TASK_CREATE_TEST_ESCAPED_EXCEPTION');
 });
 
-test('task-create executor preserves accepted terminal status when the host service returns a qualification failure', async () => {
+void test('task-create executor preserves accepted terminal status when the host service returns a qualification failure', async () => {
   const root = createTempDir('task-create-terminal-failure-');
   const requestId = '12345678-1234-4234-8234-123456789abc';
   const taskTemplateDir = path.join(root, '.agents', 'templates');
@@ -526,7 +526,7 @@ test('task-create executor preserves accepted terminal status when the host serv
   }
 });
 
-test('control broker ownership is acquired exclusively', onPlatforms('linux', 'darwin'), async () => {
+void test('control broker ownership is acquired exclusively', onPlatforms('linux', 'darwin'), async () => {
   const root = createTempDir('agent-infra-control-owner-');
   fs.writeFileSync(path.join(root, 'source.txt'), 'base\n');
   const git = (args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -564,7 +564,7 @@ test('control broker ownership is acquired exclusively', onPlatforms('linux', 'd
   }
 });
 
-test('control broker rejects manifests missing required fields', async () => {
+void test('control broker rejects manifests missing required fields', async () => {
   const root = createTempDir('agent-infra-control-invalid-manifest-');
   const manifestPath = path.join(root, 'manifest.json');
   fs.writeFileSync(manifestPath, `${JSON.stringify({ ...manifest, worktreeRoot: undefined })}\n`);
@@ -578,7 +578,7 @@ test('control broker rejects manifests missing required fields', async () => {
   }
 });
 
-test('manifest writer persists control directory names and reader resolves them from each manifest root', () => {
+void test('manifest writer persists control directory names and reader resolves them from each manifest root', () => {
   const firstRoot = createTempDir('agent-infra-control-manifest-root-a-');
   const secondRoot = createTempDir('agent-infra-control-manifest-root-b-');
   const directoryNames = {
@@ -627,7 +627,7 @@ test('manifest writer persists control directory names and reader resolves them 
   }
 });
 
-test('manifest reader rejects absolute, traversing, and symbolic-link control paths for every field', onPlatforms('linux', 'darwin'), () => {
+void test('manifest reader rejects absolute, traversing, and symbolic-link control paths for every field', onPlatforms('linux', 'darwin'), () => {
   const fields = ['channelDir', 'publicStatusDir', 'processingDir', 'runtimeDir'] as const;
   const names = { channelDir: 'channel', publicStatusDir: 'public', processingDir: 'processing', runtimeDir: 'runtime' } as const;
   for (const field of fields) {
@@ -655,7 +655,7 @@ test('manifest reader rejects absolute, traversing, and symbolic-link control pa
   }
 });
 
-test('manifest reader rejects fields outside the current structure', () => {
+void test('manifest reader rejects fields outside the current structure', () => {
   const root = createTempDir('agent-infra-control-extra-field-');
   const manifestPath = path.join(root, 'manifest.json');
   const stored = {
@@ -683,7 +683,7 @@ test('manifest reader rejects fields outside the current structure', () => {
   }
 });
 
-test('replacement owner lookup failures fail closed instead of reclaiming the lease', () => {
+void test('replacement owner lookup failures fail closed instead of reclaiming the lease', () => {
   const root = createTempDir('agent-infra-control-owner-unknown-');
   const lease = acquireSandboxControlReplacement(root);
   try {
@@ -697,7 +697,7 @@ test('replacement owner lookup failures fail closed instead of reclaiming the le
   }
 });
 
-test('replacement cutover restores the previous root after materialization failure', async () => {
+void test('replacement cutover restores the previous root after materialization failure', async () => {
   const root = createTempDir('agent-infra-control-recovery-');
   const manifestPath = path.join(root, 'manifest.json');
   const oldManifest = {
@@ -727,7 +727,7 @@ test('replacement cutover restores the previous root after materialization failu
   }
 });
 
-test('replacement recovery restores a root that disappeared after the snapshot was prepared', async () => {
+void test('replacement recovery restores a root that disappeared after the snapshot was prepared', async () => {
   const root = createTempDir('agent-infra-control-recovery-window-');
   const manifestPath = path.join(root, 'manifest.json');
   const oldManifest = {
@@ -757,7 +757,7 @@ test('replacement recovery restores a root that disappeared after the snapshot w
   }
 });
 
-test('control quiesce fails closed when broker identity is unknown', async () => {
+void test('control quiesce fails closed when broker identity is unknown', async () => {
   const root = createTempDir('agent-infra-control-quiesce-unknown-');
   const controlManifest = {
     ...manifest,
@@ -791,7 +791,7 @@ test('control quiesce fails closed when broker identity is unknown', async () =>
   }
 });
 
-test('cutover snapshot detects replaced generation evidence before materialization', () => {
+void test('cutover snapshot detects replaced generation evidence before materialization', () => {
   const root = createTempDir('agent-infra-control-snapshot-');
   try {
     const snapshot = captureSandboxControlCutoverSnapshot(root);
@@ -802,7 +802,7 @@ test('cutover snapshot detects replaced generation evidence before materializati
   }
 });
 
-test('typed control request is independent of source generation and request age', () => {
+void test('typed control request is independent of source generation and request age', () => {
   const request = {
     version: 5,
     id: '12345678-1234-1234-1234-123456789abc',
@@ -812,7 +812,7 @@ test('typed control request is independent of source generation and request age'
   assert.equal(validateSandboxControlRequest(request, manifest).family, 'task-lifecycle');
 });
 
-test('pre-acceptance state errors expose the explicit retry contract', () => {
+void test('pre-acceptance state errors expose the explicit retry contract', () => {
   for (const code of [
     'SANDBOX_CONTROL_BUSY',
     'SANDBOX_CONTROL_HANDOFF_ACTIVE',
@@ -824,7 +824,7 @@ test('pre-acceptance state errors expose the explicit retry contract', () => {
   assert.equal(controlError(new Error('SANDBOX_CONTROL_RESULT_UNKNOWN')).retryable, false);
 });
 
-test('control audit rotates at its fixed bound without recording manifest authority', () => {
+void test('control audit rotates at its fixed bound without recording manifest authority', () => {
   const root = createTempDir('agent-infra-control-audit-');
   const auditManifest = {
     ...manifest,
@@ -846,7 +846,7 @@ test('control audit rotates at its fixed bound without recording manifest author
   }
 });
 
-test('active lease read returns a matching unexpired lease and rejects the expiry boundary', () => {
+void test('active lease read returns a matching unexpired lease and rejects the expiry boundary', () => {
   const root = createTempDir('agent-infra-control-active-lease-');
   const leaseManifest = {
     ...manifest,
@@ -876,7 +876,7 @@ test('active lease read returns a matching unexpired lease and rejects the expir
   }
 });
 
-test('stale lease cleanup removes only a matching expired lease', () => {
+void test('stale lease cleanup removes only a matching expired lease', () => {
   const root = createTempDir('agent-infra-control-lease-');
   const leaseManifest = {
     ...manifest,
@@ -922,7 +922,7 @@ test('stale lease cleanup removes only a matching expired lease', () => {
   }
 });
 
-test('stale lease cleanup retains evidence when owner identity is unknown', () => {
+void test('stale lease cleanup retains evidence when owner identity is unknown', () => {
   const root = createTempDir('agent-infra-control-lease-unknown-');
   const leaseManifest = {
     ...manifest,
@@ -954,7 +954,7 @@ test('stale lease cleanup retains evidence when owner identity is unknown', () =
   }
 });
 
-test('execution termination fails closed when child identity is unknown', () => {
+void test('execution termination fails closed when child identity is unknown', () => {
   assert.throws(
     () => terminateSandboxControlExecution({
       version: 2,

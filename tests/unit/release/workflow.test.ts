@@ -30,7 +30,7 @@ const facts = (overrides: Partial<ReleaseFacts> = {}): ReleaseFacts => ({
   ...overrides
 });
 
-test('release phase is derived only from observable facts', () => {
+void test('release phase is derived only from observable facts', () => {
   assert.equal(deriveReleasePhase(facts()), 'unprepared');
   assert.equal(deriveReleasePhase(facts({ localTag: true })), 'prepared');
   assert.equal(deriveReleasePhase(facts({ localTagAncestor: true })), 'prepared');
@@ -44,7 +44,7 @@ test('release phase is derived only from observable facts', () => {
   assert.equal(deriveReleasePhase(facts({ localTagAncestor: true, post: { ...prepared, published: true } })), 'complete');
 });
 
-test('post confirmation is deterministic and only available for a clean post HEAD', () => {
+void test('post confirmation is deterministic and only available for a clean post HEAD', () => {
   const post = postFacts({
     commit: 'a'.repeat(40),
     isHead: true,
@@ -65,7 +65,7 @@ test('post confirmation is deterministic and only available for a clean post HEA
   assert.equal(createPostConfirmation('1.2.3', { ...post, staged: ['staged.txt'] }), null);
 });
 
-test('post confirmation digest changes when any authorized fact changes', () => {
+void test('post confirmation digest changes when any authorized fact changes', () => {
   const post = postFacts({
     commit: 'a'.repeat(40),
     isHead: true,

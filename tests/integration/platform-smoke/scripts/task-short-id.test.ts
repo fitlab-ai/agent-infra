@@ -7,7 +7,7 @@ import { createTempDir, taskWorkspaceProject, taskWorkspaceRoot } from "../../..
 
 const TEMPLATES_SKILLS = path.resolve(process.cwd(), "templates/.agents/skills");
 
-test("all direct alloc-class SKILLs invoke task-short-id.js alloc inside execution steps", () => {
+void test("all direct alloc-class SKILLs invoke task-short-id.js alloc inside execution steps", () => {
   const skills = ["import-issue", "import-codescan", "import-dependabot"];
   for (const skill of skills) {
     for (const lang of ["en", "zh-CN"]) {
@@ -22,7 +22,7 @@ test("all direct alloc-class SKILLs invoke task-short-id.js alloc inside executi
   }
 });
 
-test("migrated lifecycle SKILL templates invoke their typed completion command", () => {
+void test("migrated lifecycle SKILL templates invoke their typed completion command", () => {
   const intents = {
     "complete-task": "complete",
     "cancel-task": "cancel",
@@ -41,7 +41,7 @@ test("migrated lifecycle SKILL templates invoke their typed completion command",
   }
 });
 
-test("migrated runtime SKILLs invoke the same typed completion intents as templates", () => {
+void test("migrated runtime SKILLs invoke the same typed completion intents as templates", () => {
   const intents = {
     "complete-task": "complete", "cancel-task": "cancel", "block-task": "block",
     "close-codescan": "close-codescan", "close-dependabot": "close-dependabot", "restore-task": "restore"
@@ -53,7 +53,7 @@ test("migrated runtime SKILLs invoke the same typed completion intents as templa
   }
 });
 
-test("restore-task templates declare restore through lifecycle", () => {
+void test("restore-task templates declare restore through lifecycle", () => {
   for (const lang of ["en", "zh-CN"]) {
     const file = path.join(TEMPLATES_SKILLS, "restore-task", `SKILL.${lang}.md`);
     const content = fs.readFileSync(file, "utf8");
@@ -101,7 +101,7 @@ function runInternal(args: string[], cwd: string): SpawnSyncReturns<string> {
   });
 }
 
-test("internal task-short-id keeps option failure order and output channels", () => {
+void test("internal task-short-id keeps option failure order and output channels", () => {
   const tmp = mkTmp();
   const active = path.join(tmp, "active");
   const result = runInternal([
@@ -118,7 +118,7 @@ test("internal task-short-id keeps option failure order and output channels", ()
   assert.equal(result.stderr, "Usage: agent-infra-internal task-short-id <alloc|release|resolve|list> [argument] [--active-dir <path>] [--short-id-length <N>] [--verify]\n");
 });
 
-test("internal list --verify uses the custom active directory", () => {
+void test("internal list --verify uses the custom active directory", () => {
   const tmp = mkTmp();
   const active = path.join(tmp, "custom-active");
   fs.mkdirSync(active, { recursive: true });
@@ -143,7 +143,7 @@ function runW2(args: string[]): SpawnSyncReturns<string> {
   return run([...args, "--short-id-length", "2"]);
 }
 
-test("alloc and release reuse minimal free integer (shortIdLength=1)", () => {
+void test("alloc and release reuse minimal free integer (shortIdLength=1)", () => {
   const tmp = mkTmp();
   const active = path.join(tmp, "active");
   fs.mkdirSync(active, { recursive: true });
@@ -167,7 +167,7 @@ test("alloc and release reuse minimal free integer (shortIdLength=1)", () => {
   assert.equal(r4.stdout.trim(), "1");
 });
 
-test("alloc and release with default shortIdLength=2 emit zero-padded short ids", () => {
+void test("alloc and release with default shortIdLength=2 emit zero-padded short ids", () => {
   const tmp = mkTmp();
   const active = path.join(tmp, "active");
   fs.mkdirSync(active, { recursive: true });
@@ -206,7 +206,7 @@ test("alloc and release with default shortIdLength=2 emit zero-padded short ids"
   assert.equal(bareHit.stdout.trim(), "TASK-20260101-000001");
 });
 
-test("release is idempotent (exit 0 when no entry; m-1)", () => {
+void test("release is idempotent (exit 0 when no entry; m-1)", () => {
   const tmp = mkTmp();
   const active = path.join(tmp, "active");
   fs.mkdirSync(active, { recursive: true });
@@ -216,7 +216,7 @@ test("release is idempotent (exit 0 when no entry; m-1)", () => {
   assert.equal(r.status, 0, `stderr=${r.stderr}`);
 });
 
-test("resolve returns task id on hit; error on miss (shortIdLength=1)", () => {
+void test("resolve returns task id on hit; error on miss (shortIdLength=1)", () => {
   const tmp = mkTmp();
   const active = path.join(tmp, "active");
   fs.mkdirSync(active, { recursive: true });
@@ -232,7 +232,7 @@ test("resolve returns task id on hit; error on miss (shortIdLength=1)", () => {
   assert.match(miss.stderr, /not found/);
 });
 
-test("resolve rejects reserved key, over capacity, malformed input", () => {
+void test("resolve rejects reserved key, over capacity, malformed input", () => {
   const tmp = mkTmp();
   const active = path.join(tmp, "active");
   fs.mkdirSync(active, { recursive: true });
@@ -271,7 +271,7 @@ test("resolve rejects reserved key, over capacity, malformed input", () => {
   assert.match(okFormat.stderr, /invalid short id format/);
 });
 
-test("explicit alloc rejects when width is exhausted (shortIdLength=1)", () => {
+void test("explicit alloc rejects when width is exhausted (shortIdLength=1)", () => {
   const tmp = mkTmp();
   const active = path.join(tmp, "active");
   fs.mkdirSync(active, { recursive: true });
@@ -293,7 +293,7 @@ test("explicit alloc rejects when width is exhausted (shortIdLength=1)", () => {
   assert.equal(Object.keys(registry.ids).length, 9);
 });
 
-test("list --verify is strictly read-only (R3 B-1)", () => {
+void test("list --verify is strictly read-only (R3 B-1)", () => {
   const tmp = mkTmp();
   const active = path.join(tmp, "active");
   fs.mkdirSync(active, { recursive: true });
@@ -310,7 +310,7 @@ test("list --verify is strictly read-only (R3 B-1)", () => {
   assert.equal(fs.existsSync(path.join(active, ".short-ids.json")), false);
 });
 
-test("list --verify exits 0 with empty stdout when active dir and registry agree", () => {
+void test("list --verify exits 0 with empty stdout when active dir and registry agree", () => {
   const tmp = mkTmp();
   const active = path.join(tmp, "active");
   fs.mkdirSync(active, { recursive: true });
@@ -327,7 +327,7 @@ test("list --verify exits 0 with empty stdout when active dir and registry agree
   assert.equal(r.stdout, "", "consistent verify must emit empty stdout");
 });
 
-test("list --verify reports missing_in_registry and orphans_in_registry diffs", () => {
+void test("list --verify reports missing_in_registry and orphans_in_registry diffs", () => {
   const tmp = mkTmp();
   const active = path.join(tmp, "active");
   fs.mkdirSync(active, { recursive: true });
@@ -350,7 +350,7 @@ test("list --verify reports missing_in_registry and orphans_in_registry diffs", 
   });
 });
 
-test("resolve returns the task id for a registry hit without touching task.md", () => {
+void test("resolve returns the task id for a registry hit without touching task.md", () => {
   const tmp = mkTmp();
   const active = path.join(tmp, "active");
   fs.mkdirSync(active, { recursive: true });
@@ -369,7 +369,7 @@ test("resolve returns the task id for a registry hit without touching task.md", 
   assert.equal(fs.readFileSync(taskMd, "utf8"), before);
 });
 
-test("cold-start case C (duplicate registry keys) → exit 2", () => {
+void test("cold-start case C (duplicate registry keys) → exit 2", () => {
   const tmp = mkTmp();
   const active = path.join(tmp, "active");
   fs.mkdirSync(active, { recursive: true });
@@ -385,7 +385,7 @@ test("cold-start case C (duplicate registry keys) → exit 2", () => {
   assert.match(r.stderr, /duplicate registry entries/);
 });
 
-test("stale entries are cleaned automatically (B4)", () => {
+void test("stale entries are cleaned automatically (B4)", () => {
   const tmp = mkTmp();
   const active = path.join(tmp, "active");
   fs.mkdirSync(active, { recursive: true });
@@ -408,7 +408,7 @@ test("stale entries are cleaned automatically (B4)", () => {
   assert.deepEqual(list.ids, { "1": "TASK-20250107-000001" });
 });
 
-test("allocation and verification preserve a completed task short id until cleanup", () => {
+void test("allocation and verification preserve a completed task short id until cleanup", () => {
   const tmp = mkTmp();
   const active = path.join(tmp, "active");
   const completed = path.join(tmp, "completed");
@@ -437,7 +437,7 @@ test("allocation and verification preserve a completed task short id until clean
   });
 });
 
-test("alloc rejects a task id not in active without touching state (R5 B-1)", () => {
+void test("alloc rejects a task id not in active without touching state (R5 B-1)", () => {
   const tmp = mkTmp();
   const active = path.join(tmp, "active");
   fs.mkdirSync(active, { recursive: true });
@@ -456,7 +456,7 @@ test("alloc rejects a task id not in active without touching state (R5 B-1)", ()
   assert.equal(fs.existsSync(path.join(active, ".short-ids.json")), false);
 });
 
-test("default width is 2 even without --short-id-length flag and without task.shortIdLength in .airc.json (R4 B-1)", () => {
+void test("default width is 2 even without --short-id-length flag and without task.shortIdLength in .airc.json (R4 B-1)", () => {
   // Simulate a project that upgraded but hasn't backfilled task.shortIdLength
   // into .agents/.airc.json yet. The script must still allocate / resolve with
   // the default 2-digit zero-padded form (matching lib/defaults.json).
@@ -498,7 +498,7 @@ test("default width is 2 even without --short-id-length flag and without task.sh
   assert.match(overWidth.stderr, /exceeds shortIdLength=2 capacity/);
 });
 
-test("short-id-only lifecycle SKILLs reference the centralized task-short-id rule doc (U-2)", () => {
+void test("short-id-only lifecycle SKILLs reference the centralized task-short-id rule doc (U-2)", () => {
   const skills = [
     "create-task", "import-issue", "import-codescan", "import-dependabot",
     "close-codescan", "close-dependabot", "restore-task"

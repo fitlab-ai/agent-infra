@@ -8,7 +8,7 @@ import { inspectRequiredChecks } from '../../../lib/platform/pr-checks.ts';
 import { buildBoundFact, encodePrDeliveryFact } from '../../../lib/task/pr-delivery-fact.ts';
 import { createTempDir, filePath } from '../../helpers.ts';
 
-test('external provider checks preserve status classification and snapshot fields', async () => {
+void test('external provider checks preserve status classification and snapshot fields', async () => {
   const root = createTempDir('provider-checks-');
   const taskId = 'TASK-20260101-000001';
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);

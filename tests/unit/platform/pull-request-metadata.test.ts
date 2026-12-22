@@ -5,7 +5,7 @@ import { ensureClosingReference, planPullRequestMetadata } from '../../../lib/pl
 
 const capabilities = { authenticated: true, comment: true, triage: true, push: true, admin: false };
 
-test('PR metadata planner converges labels, assignees and milestone deterministically', () => {
+void test('PR metadata planner converges labels, assignees and milestone deterministically', () => {
   const planned = planPullRequestMetadata({
     pullRequest: { labels: ['old', 'in: stale'], assignees: [], milestone: null, body: 'Body' },
     issue: { labels: ['type: enhancement', 'in: cli', 'status: in-progress'], assignees: ['codex'], milestone: '0.8.7' },
@@ -22,7 +22,7 @@ test('PR metadata planner converges labels, assignees and milestone deterministi
   ]);
 });
 
-test('PR metadata planner does not copy Issue in labels when no PR target is supplied', () => {
+void test('PR metadata planner does not copy Issue in labels when no PR target is supplied', () => {
   const planned = planPullRequestMetadata({
     pullRequest: { labels: ['in: pr'], assignees: [], milestone: null, body: '' },
     issue: { labels: ['in: issue'], assignees: [], milestone: null },
@@ -35,7 +35,7 @@ test('PR metadata planner does not copy Issue in labels when no PR target is sup
   });
 });
 
-test('PR metadata planner preserves permission-bound state and closing references are idempotent', () => {
+void test('PR metadata planner preserves permission-bound state and closing references are idempotent', () => {
   const body = 'Details\n\nFixes #7';
   assert.equal(ensureClosingReference(body, 7), body);
   const planned = planPullRequestMetadata({

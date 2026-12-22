@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { computeInLabels, taskTypeLabel } from '../../../lib/platform/metadata-labels.ts';
 
-test('shared metadata labels normalize task types and configured path matches', () => {
+void test('shared metadata labels normalize task types and configured path matches', () => {
   assert.equal(taskTypeLabel('bugfix'), 'type: bug');
   assert.equal(taskTypeLabel('refactor'), 'type: enhancement');
   assert.equal(taskTypeLabel('unknown'), null);
@@ -14,7 +14,7 @@ test('shared metadata labels normalize task types and configured path matches', 
   ), ['in: cli', 'in: templates']);
 });
 
-test('configured path matches stop at directory boundaries', () => {
+void test('configured path matches stop at directory boundaries', () => {
   assert.deepEqual(computeInLabels(
     ['library/README.md'],
     { lib: ['lib/'], library: ['lib'] },

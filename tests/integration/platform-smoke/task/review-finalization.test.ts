@@ -162,7 +162,7 @@ id: ${TASK_ID}
   return { root, dir, artifactPath };
 }
 
-test('review summary parser distinguishes canonical placeholders and numeric counts', () => {
+void test('review summary parser distinguishes canonical placeholders and numeric counts', () => {
   const placeholders = parseReviewSummary(`## Review Summary
 
 - **Overall Verdict**: Approved
@@ -189,7 +189,7 @@ test('review summary parser distinguishes canonical placeholders and numeric cou
   }
 });
 
-test('official review template samples finalize for every stage and locale', () => {
+void test('official review template samples finalize for every stage and locale', () => {
   assert.equal(TEMPLATE_CASES.length, 6);
 
   for (const { stage, family, locale, relativePath } of TEMPLATE_CASES) {
@@ -227,7 +227,7 @@ test('official review template samples finalize for every stage and locale', () 
   }
 });
 
-test('review preflight seals every review family before ledger writes', () => {
+void test('review preflight seals every review family before ledger writes', () => {
   for (const { stage, family, locale, relativePath } of TEMPLATE_CASES) {
     const artifact = `${family}.md`;
     const fixture = officialTemplateDomainFixture(
@@ -248,7 +248,7 @@ test('review preflight seals every review family before ledger writes', () => {
   }
 });
 
-test('canonical verdict rejects approved non-zero findings and unresolved placeholders', () => {
+void test('canonical verdict rejects approved non-zero findings and unresolved placeholders', () => {
   assert.deepEqual(
     resolveCanonicalVerdict({ verdict: 'Approved', counts: { blocker: 1, major: 0, minor: 0 }, manualValidation: 0, countState: 'numeric' }),
     {
@@ -263,7 +263,7 @@ test('canonical verdict rejects approved non-zero findings and unresolved placeh
   if (!pending.ok) assert.equal(pending.code, 'REVIEW_FINDING_COUNTS_NOT_FINALIZED');
 });
 
-test('path verdict resolver preserves artifact and summary diagnostics', () => {
+void test('path verdict resolver preserves artifact and summary diagnostics', () => {
   const root = createTempDir('review-verdict-');
   try {
     const missing = parseVerdict(path.join(root, 'missing.md'));
@@ -283,7 +283,7 @@ test('path verdict resolver preserves artifact and summary diagnostics', () => {
   }
 });
 
-test('review summary finalization replaces only the canonical summary tokens', () => {
+void test('review summary finalization replaces only the canonical summary tokens', () => {
   const content = `# Review
 
 ## Review Summary
@@ -305,7 +305,7 @@ test('review summary finalization replaces only the canonical summary tokens', (
   }
 });
 
-test('review finalization revalidates a done-only current review artifact', () => {
+void test('review finalization revalidates a done-only current review artifact', () => {
   const f = domainFixture();
   const taskPath = path.join(f.dir, 'task.md');
   const taskContent = fs.readFileSync(taskPath, 'utf8').replace(
@@ -325,7 +325,7 @@ test('review finalization revalidates a done-only current review artifact', () =
   assert.equal(result.status, 'applied');
 });
 
-test('review finalizer rejects a missing schema pattern before summary mutation', () => {
+void test('review finalizer rejects a missing schema pattern before summary mutation', () => {
   const f = domainFixture();
   const before = fs.readFileSync(f.artifactPath, 'utf8');
   const invalid = before.replace('\n### 审查决定\n通过\n', '\n');
@@ -342,7 +342,7 @@ test('review finalizer rejects a missing schema pattern before summary mutation'
   assert.equal(fs.readFileSync(f.artifactPath, 'utf8'), invalid);
 });
 
-test('review finalizer rejects invalid current content', () => {
+void test('review finalizer rejects invalid current content', () => {
   const f = domainFixture();
   const taskPath = path.join(f.dir, 'task.md');
   fs.writeFileSync(
@@ -362,7 +362,7 @@ test('review finalizer rejects invalid current content', () => {
   assert.equal(fs.readFileSync(f.artifactPath, 'utf8'), invalid);
 });
 
-test('projection review preparation enforces the same artifact contract without publishing', () => {
+void test('projection review preparation enforces the same artifact contract without publishing', () => {
   const f = domainFixture();
   try {
     const before = fs.readFileSync(f.artifactPath, 'utf8');
@@ -380,7 +380,7 @@ test('projection review preparation enforces the same artifact contract without 
   }
 });
 
-test('review finalizer accepts a directly repaired formal artifact', () => {
+void test('review finalizer accepts a directly repaired formal artifact', () => {
   const f = domainFixture();
   const valid = fs.readFileSync(f.artifactPath, 'utf8');
   const malformed = valid.replace('## 检视覆盖声明\n', '');
@@ -408,7 +408,7 @@ test('review finalizer accepts a directly repaired formal artifact', () => {
   assert.equal(retry.status, 'no-op');
 });
 
-test('review finalizer refinalizes a changed passed artifact directly', () => {
+void test('review finalizer refinalizes a changed passed artifact directly', () => {
   const f = domainFixture();
   try {
     const first = finalizeReviewSummary(
@@ -430,7 +430,7 @@ test('review finalizer refinalizes a changed passed artifact directly', () => {
   }
 });
 
-test('review finalizer keeps an invalid formal artifact until it is directly repaired', () => {
+void test('review finalizer keeps an invalid formal artifact until it is directly repaired', () => {
   const f = domainFixture();
   const malformed = fs.readFileSync(f.artifactPath, 'utf8').replace('## 检视覆盖声明\n', '');
   fs.writeFileSync(f.artifactPath, malformed);
@@ -452,7 +452,7 @@ test('review finalizer keeps an invalid formal artifact until it is directly rep
   assert.notEqual(fs.readFileSync(f.artifactPath, 'utf8'), beforeRetry);
 });
 
-test('review summary finalization is idempotent and rejects mismatched numeric counts', () => {
+void test('review summary finalization is idempotent and rejects mismatched numeric counts', () => {
   const content = `## 审查摘要
 
 - **总体结论**：通过
@@ -466,7 +466,7 @@ test('review summary finalization is idempotent and rejects mismatched numeric c
   if (!mismatch.ok) assert.equal(mismatch.code, 'REVIEW_SUMMARY_COUNT_MISMATCH');
 });
 
-test('review summary parser fails closed on partial, mixed, or duplicate summary fields', () => {
+void test('review summary parser fails closed on partial, mixed, or duplicate summary fields', () => {
   const invalid = [
     `## Review Summary
 
@@ -493,7 +493,7 @@ test('review summary parser fails closed on partial, mixed, or duplicate summary
   for (const content of invalid) assert.equal(parseReviewSummary(content).ok, false);
 });
 
-test('review summary parser ignores fenced examples and reads the visible summary', () => {
+void test('review summary parser ignores fenced examples and reads the visible summary', () => {
   const parsed = parseReviewSummary(`# Review
 
 \`\`\`markdown
@@ -510,7 +510,7 @@ test('review summary parser ignores fenced examples and reads the visible summar
   if (parsed.ok) assert.equal(parsed.summary.verdict, 'Approved');
 });
 
-test('review finalization fails closed and preserves a clearly informal duplicate', () => {
+void test('review finalization fails closed and preserves a clearly informal duplicate', () => {
   const f = domainFixture();
   fs.appendFileSync(
     f.artifactPath,
@@ -527,7 +527,7 @@ test('review finalization fails closed and preserves a clearly informal duplicat
   assert.deepEqual(fs.readFileSync(f.artifactPath), before);
 });
 
-test('review finalization preserves anchored informal duplicates byte-for-byte', () => {
+void test('review finalization preserves anchored informal duplicates byte-for-byte', () => {
   const f = domainFixture();
   fs.appendFileSync(
     f.artifactPath,
@@ -544,7 +544,7 @@ test('review finalization preserves anchored informal duplicates byte-for-byte',
   assert.deepEqual(fs.readFileSync(f.artifactPath), before);
 });
 
-test('review finalization fails closed and preserves ambiguous decision-detail duplicates', () => {
+void test('review finalization fails closed and preserves ambiguous decision-detail duplicates', () => {
   const f = domainFixture();
   fs.appendFileSync(
     f.artifactPath,
@@ -561,7 +561,7 @@ test('review finalization fails closed and preserves ambiguous decision-detail d
   assert.equal(fs.readFileSync(f.artifactPath, 'utf8'), before);
 });
 
-test('review finalization preserves substantive unmarked duplicate details byte-for-byte', () => {
+void test('review finalization preserves substantive unmarked duplicate details byte-for-byte', () => {
   const f = domainFixture();
   fs.appendFileSync(
     f.artifactPath,
@@ -578,7 +578,7 @@ test('review finalization preserves substantive unmarked duplicate details byte-
   assert.deepEqual(fs.readFileSync(f.artifactPath), before);
 });
 
-test('review finalization preserves summary-marked substantive duplicates byte-for-byte', () => {
+void test('review finalization preserves summary-marked substantive duplicates byte-for-byte', () => {
   const f = domainFixture();
   fs.appendFileSync(
     f.artifactPath,
@@ -595,7 +595,7 @@ test('review finalization preserves summary-marked substantive duplicates byte-f
   assert.deepEqual(fs.readFileSync(f.artifactPath), before);
 });
 
-test('review finalization preserves a completed review artifact byte-for-byte', () => {
+void test('review finalization preserves a completed review artifact byte-for-byte', () => {
   const f = domainFixture();
   const taskPath = path.join(f.dir, 'task.md');
   const artifact = fs.readFileSync(f.artifactPath, 'utf8');
@@ -617,7 +617,7 @@ test('review finalization preserves a completed review artifact byte-for-byte', 
   assert.deepEqual(fs.readFileSync(f.artifactPath), before);
 });
 
-test('review finalization ignores fenced examples but preserves visible duplicates', () => {
+void test('review finalization ignores fenced examples but preserves visible duplicates', () => {
   const f = domainFixture();
   fs.appendFileSync(
     f.artifactPath,

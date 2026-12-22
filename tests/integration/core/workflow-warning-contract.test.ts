@@ -25,7 +25,7 @@ for (const [name, body, code] of [
   ['incomplete resolution', table([row.map((value, i) => i === 5 ? 'resolved' : value)]), 'WARNING_DOCUMENT_INVALID'],
   ['ambiguous sections', table([row]) + table([row], '工作流告警'), 'TASK_DOCUMENT_INVALID']
 ] as const) {
-  test(`warning readers and verification reject ${name}`, async () => {
+  void test(`warning readers and verification reject ${name}`, async () => {
     const root = createTempDir('warning-contract-');
     const taskId = 'TASK-20260909-160000';
     const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -61,7 +61,7 @@ for (const [name, body, code] of [
   });
 }
 
-test('warning parser preserves absent and empty tables and escaped cell values', () => {
+void test('warning parser preserves absent and empty tables and escaped cell values', () => {
   assert.deepEqual(parseWorkflowWarnings('# Task\n'), []);
   for (const heading of ['工作流告警', 'Workflow Warnings']) {
     assert.deepEqual(parseWorkflowWarnings(table([], heading)), []);

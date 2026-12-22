@@ -131,7 +131,7 @@ function stateFor(enabled: readonly string[]): AgentClientState {
   ) as AgentClientState;
 }
 
-test('adapter definitions validate their closed contract without mutating input', () => {
+void test('adapter definitions validate their closed contract without mutating input', () => {
   const input = adapterInput();
   const before = {
     ...input,
@@ -212,7 +212,7 @@ test('adapter definitions validate their closed contract without mutating input'
   }
 });
 
-test('adapter preserves validation order, copied nested data, and lazy tool creation', () => {
+void test('adapter preserves validation order, copied nested data, and lazy tool creation', () => {
   const invalid = adapterInput({ displayName: '', invocation: '' });
   assert.throws(() => defineAgentClientAdapter(invalid), {
     name: 'Error', message: "Agent Client 'codex' requires a display name"
@@ -242,7 +242,7 @@ test('adapter preserves validation order, copied nested data, and lazy tool crea
   assert.equal(calls, 1);
 });
 
-test('adapter custom commands validate paths, placeholders, metadata, and immutability', () => {
+void test('adapter custom commands validate paths, placeholders, metadata, and immutability', () => {
   const adapter = defineAgentClientAdapter(adapterInput({
     project: {
       ...adapterInput().project,
@@ -286,7 +286,7 @@ test('adapter custom commands validate paths, placeholders, metadata, and immuta
   }
 });
 
-test('adapter sandbox image descriptors validate controlled fragments and relative exclusions', () => {
+void test('adapter sandbox image descriptors validate controlled fragments and relative exclusions', () => {
   const adapter = defineAgentClientAdapter(adapterInput({
     sandbox: {
       ...adapterInput().sandbox,
@@ -329,7 +329,7 @@ test('adapter sandbox image descriptors validate controlled fragments and relati
   }
 });
 
-test('Claude adapter owns commands, agents, rules, custom rendering, and lifecycle hooks', () => {
+void test('Claude adapter owns commands, agents, rules, custom rendering, and lifecycle hooks', () => {
   const adapter = getAgentClientAdapter('claude-code');
 
   assert.deepEqual(adapter.project.managed, [
@@ -353,7 +353,7 @@ test('Claude adapter owns commands, agents, rules, custom rendering, and lifecyc
   );
 });
 
-test('adapter project assets must be literal owned relative paths without overlaps', () => {
+void test('adapter project assets must be literal owned relative paths without overlaps', () => {
   const invalidProjects = [
     {
       ownedPathPrefixes: ['.codex/'],
@@ -409,7 +409,7 @@ test('adapter project assets must be literal owned relative paths without overla
   }
 });
 
-test('adapter definitions reject nullish nested fields with client context', () => {
+void test('adapter definitions reject nullish nested fields with client context', () => {
   assert.throws(
     () => defineAgentClientAdapter({
       ...adapterInput(),
@@ -426,7 +426,7 @@ test('adapter definitions reject nullish nested fields with client context', () 
   );
 });
 
-test('registry is complete, canonical, deeply frozen, and matches the capability matrix', () => {
+void test('registry is complete, canonical, deeply frozen, and matches the capability matrix', () => {
   const adapters = listAgentClientAdapters();
 
   assert.deepEqual(adapters.map((adapter) => adapter.id), AGENT_CLIENT_IDS);
@@ -480,7 +480,7 @@ test('registry is complete, canonical, deeply frozen, and matches the capability
   }
 });
 
-test('registry exposes the exact built-in project asset matrix', () => {
+void test('registry exposes the exact built-in project asset matrix', () => {
   assert.deepEqual(
     Object.fromEntries(listAgentClientAdapters().map((adapter) => [
       adapter.id,
@@ -560,7 +560,7 @@ test('registry exposes the exact built-in project asset matrix', () => {
   );
 });
 
-test('Codex adapter exposes sandbox recovery capabilities', () => {
+void test('Codex adapter exposes sandbox recovery capabilities', () => {
   const adapter = getAgentClientAdapter('codex');
 
   assert.deepEqual(
@@ -583,7 +583,7 @@ test('Codex adapter exposes sandbox recovery capabilities', () => {
   assert.ok(adapter.sandbox.recoveryChecks?.every((check) => Object.isFrozen(check)));
 });
 
-test('adapter recovery checks validate probes, findings, repairs, and unique IDs', () => {
+void test('adapter recovery checks validate probes, findings, repairs, and unique IDs', () => {
   const validCheck = {
     id: 'prompts-link',
     probe: { script: 'test -L "$1"', args: ['/tmp/prompts'] },
@@ -631,7 +631,7 @@ test('adapter recovery checks validate probes, findings, repairs, and unique IDs
   }
 });
 
-test('adapter seed commands require owned literal targets and language templates', () => {
+void test('adapter seed commands require owned literal targets and language templates', () => {
   assert.throws(() => defineAgentClientAdapter(adapterInput({
     project: {
       ...adapterInput().project,
@@ -653,7 +653,7 @@ test('adapter seed commands require owned literal targets and language templates
   })), /invalid seed target|invalid seed templates/);
 });
 
-test('OpenCode sandbox health check uses its version flag', () => {
+void test('OpenCode sandbox health check uses its version flag', () => {
   const tool = getAgentClientAdapter('opencode').sandbox.createTool({
     home: '/tmp/home',
     project: 'demo'
@@ -662,7 +662,7 @@ test('OpenCode sandbox health check uses its version flag', () => {
   assert.equal(tool.versionCmd, 'opencode --version');
 });
 
-test('manifest projects invocation and remains deeply frozen', () => {
+void test('manifest projects invocation and remains deeply frozen', () => {
   const manifest = createAgentClientManifest();
 
   assert.deepEqual(
@@ -685,7 +685,7 @@ test('manifest projects invocation and remains deeply frozen', () => {
   assert.ok(Object.isFrozen(manifest.find(({ id }) => id === 'opencode')?.customCommand));
 });
 
-test('registry queries preserve canonical order and keep enabled separate from sandbox install state', () => {
+void test('registry queries preserve canonical order and keep enabled separate from sandbox install state', () => {
   const state = stateFor(['opencode', 'codex']);
 
   assert.deepEqual(
@@ -704,7 +704,7 @@ test('registry queries preserve canonical order and keep enabled separate from s
 
 });
 
-test('sandbox descriptors validate ids, hooks, aliases, timeouts, and frozen output', () => {
+void test('sandbox descriptors validate ids, hooks, aliases, timeouts, and frozen output', () => {
   const adapter = defineAgentClientAdapter(adapterInput({
     sandbox: {
       ...adapterInput().sandbox,
@@ -775,7 +775,7 @@ test('sandbox descriptors validate ids, hooks, aliases, timeouts, and frozen out
   }
 });
 
-test('single adapter and capability queries reject unknown runtime IDs', () => {
+void test('single adapter and capability queries reject unknown runtime IDs', () => {
   assert.equal(getAgentClientAdapter('codex').displayName, 'Codex');
   assert.throws(
     () => getAgentClientAdapter('unknown'),
@@ -783,7 +783,7 @@ test('single adapter and capability queries reject unknown runtime IDs', () => {
   );
 });
 
-test('manifest is a fresh frozen JSON-safe projection of registry metadata', () => {
+void test('manifest is a fresh frozen JSON-safe projection of registry metadata', () => {
   const first = createAgentClientManifest();
   const second = createAgentClientManifest();
 

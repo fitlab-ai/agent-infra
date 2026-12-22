@@ -5,7 +5,7 @@ import { recordForArtifact, recordForSummary, renderActivityRecoveryMetadata } f
 import { renderTaskComment } from '../../../lib/platform/issue-comments.ts';
 import { recoverTaskFromComments } from '../../../lib/platform/task-recovery.ts';
 
-test('restore rebuilds an activity log from metadata distributed to task, code report, and summary comments', () => {
+void test('restore rebuilds an activity log from metadata distributed to task, code report, and summary comments', () => {
   const taskId = 'TASK-20260101-000001';
   const task = [
     '---', `id: ${taskId}`, 'type: feature', '---', '', '# Task', '',

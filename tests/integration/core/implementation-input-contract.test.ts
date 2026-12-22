@@ -15,7 +15,7 @@ for (const [label, time, evidence, expected] of [
   ['escaped evidence', '2026-09-09 16:00:00+00:00', 'task.md#HDR-1|detail', 'pass'],
   ['missing decision time', '', 'task.md#HDR-1', 'fail']
 ] as const) {
-  test(`implementation gate and parser agree on ${label}`, async () => {
+  void test(`implementation gate and parser agree on ${label}`, async () => {
     const table = header + `| II-1 | CD-1 | ${evidence.replaceAll('|', '\\|')} | code | true | ${time} | consumed | code-r2.md |\n`;
     if (expected === 'pass') assert.equal(parseImplementationInputs(table).rows[0]?.decisionEvidence, evidence);
     else assert.throws(() => parseImplementationInputs(table));
@@ -23,7 +23,7 @@ for (const [label, time, evidence, expected] of [
   });
 }
 
-test('non-decision actions accept absent or empty input tables', async () => {
+void test('non-decision actions accept absent or empty input tables', async () => {
   for (const table of ['', header]) {
     for (const input of ['N/A', '']) assert.equal((await run(table, '', false, input)).status, 'pass');
   }

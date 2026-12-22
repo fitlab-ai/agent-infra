@@ -20,7 +20,7 @@ function fixture(state: 'active' | 'blocked' | 'completed' = 'active') {
   return { root, taskId, taskDir };
 }
 
-test('snapshot renders deterministic git, directory and ten-line tail evidence', () => {
+void test('snapshot renders deterministic git, directory and ten-line tail evidence', () => {
   const f = fixture();
   const result = collectTaskSnapshot(f.taskId, { repoRoot: f.root });
   assert.equal(result.status, 'ready');
@@ -32,7 +32,7 @@ test('snapshot renders deterministic git, directory and ten-line tail evidence',
   assert.match(result.evidence, /line 3\n[\s\S]*line 12$/);
 });
 
-test('snapshot makes clean and empty observations explicit', () => {
+void test('snapshot makes clean and empty observations explicit', () => {
   const f = fixture();
   fs.writeFileSync(path.join(f.taskDir, 'task.md'), '');
   spawnSync('git', ['add', '.'], { cwd: f.root });
@@ -43,7 +43,7 @@ test('snapshot makes clean and empty observations explicit', () => {
   assert.match(result.evidence!, new RegExp(`fs\\.readFileSync .*task\\.md \\(last 10 lines\\)\\n\\(empty\\)$`));
 });
 
-test('snapshot returns a stable failure and never exposes partial evidence', () => {
+void test('snapshot returns a stable failure and never exposes partial evidence', () => {
   for (const [code, failure] of [
     ['SNAPSHOT_GIT_FAILED', { gitStatus() { throw new Error('git unavailable'); } }],
     ['SNAPSHOT_DIRECTORY_READ_FAILED', { readDirectory() { throw new Error('directory unavailable'); } }],
@@ -59,7 +59,7 @@ test('snapshot returns a stable failure and never exposes partial evidence', () 
   }
 });
 
-test('snapshot reports the resolved active, blocked and completed workspace identity', () => {
+void test('snapshot reports the resolved active, blocked and completed workspace identity', () => {
   for (const state of ['active', 'blocked', 'completed'] as const) {
     const f = fixture(state);
     assert.equal(collectTaskSnapshot(f.taskId, { repoRoot: f.root }).taskState, state);

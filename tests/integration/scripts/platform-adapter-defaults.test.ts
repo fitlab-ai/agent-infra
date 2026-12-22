@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { getDefaults } from "../../../lib/platform/verification-sync.ts";
 
-test("typed platform verification exposes default status labels and markers", () => {
+void test("typed platform verification exposes default status labels and markers", () => {
   const defaults = getDefaults();
   assert.equal(defaults.statusLabels.inProgress, "status: in-progress");
   assert.equal(defaults.statusLabels.pendingDesignWork, "status: pending-design-work");

@@ -26,14 +26,14 @@ for (const row of [
   '| CD-1 | code | 1 | nonsense | closed | code.md#finding |',
   '| AN-1 | code | 1 | major | closed | code.md#finding |'
 ]) {
-  test(`ledger gate shares row validation: ${row}`, async () => {
+  void test(`ledger gate shares row validation: ${row}`, async () => {
     const content = ledger([row]);
     assert.ok(validateLedgerRows(parseLedgerDocument(content).rows));
     assert.equal((await verify(content, 'review-ledger')).status, 'fail');
   });
 }
 
-test('ledger gate preserves stage scope and separate post-review exemption policy', async () => {
+void test('ledger gate preserves stage scope and separate post-review exemption policy', async () => {
   const content = ledger([
     '| AN-1 | analysis | 1 | minor | closed | analysis.md#finding |',
     '| INVALID | code | bad | nonsense | closed | code.md#finding |',
@@ -44,7 +44,7 @@ test('ledger gate preserves stage scope and separate post-review exemption polic
 });
 
 const entry = (time: string, step = 'Code Task (Round 1)') => `- ${time} — **${step}** by codex — done`;
-test('activity gate warns on timestamps not recognized by the shared reader', async () => {
+void test('activity gate warns on timestamps not recognized by the shared reader', async () => {
   for (const time of ['2026-09-09T16:00:00', '2026-09-09 16:00:00']) {
     const content = `## Activity Log\n\n${entry(time)}\n`;
     assert.equal(locateActivityLog(content)?.entries.length, 0);
@@ -54,7 +54,7 @@ test('activity gate warns on timestamps not recognized by the shared reader', as
   }
 });
 
-test('activity reader and gate use only one visible section and ignore fenced examples', async () => {
+void test('activity reader and gate use only one visible section and ignore fenced examples', async () => {
   const real = entry('2026-09-09 16:00:00+00:00');
   const content = ['```md', '## Activity Log', real, '```', '## 活动日志', '', '~~~', real, '~~~', real, ''].join('\r\n');
   assert.equal(locateActivityLog(content)?.entries.length, 1);
@@ -66,7 +66,7 @@ test('activity reader and gate use only one visible section and ignore fenced ex
   assert.ok(result.warnings?.length);
 });
 
-test('activity reader sorts entries and the gate warns on malformed lines', async () => {
+void test('activity reader sorts entries and the gate warns on malformed lines', async () => {
   const content = `## Activity Log\n${entry('2026-09-09 17:00:00+00:00', 'Later')}\n${entry('2026-09-09 16:00:00+00:00', 'Earlier')}\n`;
   assert.deepEqual(locateActivityLog(content)?.entries.map((item) => item.step), ['Earlier', 'Later']);
   const malformed = `## Activity Log\n${entry('2026-09-09 16:00:00+00:00')}\n- malformed\n`;
@@ -76,7 +76,7 @@ test('activity reader sorts entries and the gate warns on malformed lines', asyn
   assert.ok(result.warnings?.length);
 });
 
-test('activity gate warns on empty notes while the reader retains the entry', async () => {
+void test('activity gate warns on empty notes while the reader retains the entry', async () => {
   for (const note of ['', '   ']) {
     const content = `## Activity Log\n- 2026-09-09 16:00:00+00:00 — **Code Task (Round 1)** by codex — ${note}\n`;
     assert.equal(locateActivityLog(content)?.entries.length, 1);

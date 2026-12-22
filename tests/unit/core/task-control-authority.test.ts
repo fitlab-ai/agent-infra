@@ -9,14 +9,14 @@ import {
   parseTaskControlOperation
 } from '../../../lib/task/control-authority.ts';
 
-test('direct host context does not require sandbox facts', () => {
+void test('direct host context does not require sandbox facts', () => {
   const repoRoot = path.resolve('/repo');
   const context = createDirectHostExecutionContext({ repoRoot });
   assert.deepEqual(context, { source: 'direct-host', mode: 'direct-host', repoRoot });
   assertTaskControlExecutionContext(context);
 });
 
-test('sandbox executor context requires the complete manifest binding', () => {
+void test('sandbox executor context requires the complete manifest binding', () => {
   const context = createSandboxExecutorExecutionContext({
     repoRoot: '/repo',
     worktreeRoot: '/repo',
@@ -37,7 +37,7 @@ test('sandbox executor context requires the complete manifest binding', () => {
   );
 });
 
-test('authority parser owns lifecycle and finalization command shapes', () => {
+void test('authority parser owns lifecycle and finalization command shapes', () => {
   const lifecycle = parseTaskControlOperation('task-lifecycle', [
     'TASK-20260809-010203', 'cancel', '--agent', 'codex', '--reason', 'obsolete'
   ]);

@@ -89,7 +89,7 @@ function routeKeysFromDescriptors(): Set<string> {
   return new Set(INTERNAL_OPERATION_DESCRIPTORS.map((item) => routeKey(item.command, item.selector)));
 }
 
-test('dispatcher route inventories have explicit descriptors in both directions', () => {
+void test('dispatcher route inventories have explicit descriptors in both directions', () => {
   for (const [routes, descriptors] of [
     [INTERNAL_DISPATCHER_ROUTES, INTERNAL_OPERATION_DESCRIPTORS],
     [PUBLIC_DISPATCHER_ROUTES, PUBLIC_OPERATION_DESCRIPTORS]
@@ -108,7 +108,7 @@ test('dispatcher route inventories have explicit descriptors in both directions'
   }
 });
 
-test('public descriptor selectors match the actual command dispatchers', () => {
+void test('public descriptor selectors match the actual command dispatchers', () => {
   assert.deepEqual(
     Object.fromEntries(Object.keys(PUBLIC_CLI_ROUTE_SELECTORS).map((route) => [
       route,
@@ -134,7 +134,7 @@ test('public descriptor selectors match the actual command dispatchers', () => {
   assert.equal(resolveTaskOperation('public', '-v', [])?.selector, 'version');
 });
 
-test('internal descriptor selectors match the shared dispatcher inventory', () => {
+void test('internal descriptor selectors match the shared dispatcher inventory', () => {
   assert.deepEqual(
     Object.fromEntries(Object.keys(INTERNAL_HANDLER_ROUTE_SELECTORS).map((route) => [
       route,
@@ -144,7 +144,7 @@ test('internal descriptor selectors match the shared dispatcher inventory', () =
   );
 });
 
-test('actual handler branches and registry descriptors have bidirectional coverage', () => {
+void test('actual handler branches and registry descriptors have bidirectional coverage', () => {
   const actual = routeKeysFromHandlerBranches();
   const inventory = routeKeysFromInventory();
   const descriptors = routeKeysFromDescriptors();
@@ -161,7 +161,7 @@ test('actual handler branches and registry descriptors have bidirectional covera
   assert.deepEqual([...descriptors].filter((key) => !simulatedRename.has(key)), [removed]);
 });
 
-test('internal selectors preserve empty, unknown and option precedence behavior', () => {
+void test('internal selectors preserve empty, unknown and option precedence behavior', () => {
   assert.equal(internalRouteSelector('unknown', []), '');
   assert.equal(internalRouteSelector('toString', ['value']), 'value');
   assert.equal(internalRouteSelector('task-verify', ['task']), '');
@@ -171,7 +171,7 @@ test('internal selectors preserve empty, unknown and option precedence behavior'
   assert.equal(internalRouteSelector('task-short-id', ['list', '--verify']), 'list-verify');
 });
 
-test('non-prefix task mutation routes resolve to task-bound descriptors', () => {
+void test('non-prefix task mutation routes resolve to task-bound descriptors', () => {
   assert.equal(resolveTaskOperation('internal', 'task-short-id', ['resolve'])?.effect, 'progress');
   assert.equal(resolveTaskOperation('internal', 'git-workflow', ['commit'])?.effect, 'progress');
   assert.equal(resolveTaskOperation('internal', 'platform-comment', ['sync', 'TASK-20260904-002344'])?.effect, 'remote-write');
@@ -188,11 +188,11 @@ test('non-prefix task mutation routes resolve to task-bound descriptors', () => 
   assert.equal(resolveTaskOperation('public', 'task', ['d', '--task', '11'])?.selector, 'decisions');
 });
 
-test('delegated control selectors reuse the same internal descriptors', () => {
+void test('delegated control selectors reuse the same internal descriptors', () => {
   assert.equal(resolveDelegatedTaskOperation(['client', 'task-finalization', 'TASK-20260904-002344', 'complete'])?.command, 'task-finalization');
 });
 
-test('task-bound guard preserves public argv, input, and delegated reference checks', () => {
+void test('task-bound guard preserves public argv, input, and delegated reference checks', () => {
   const taskId = staleView.taskId!;
   const taskEnv = {
     AGENT_INFRA_SANDBOX: '1',
@@ -270,7 +270,7 @@ test('task-bound guard preserves public argv, input, and delegated reference che
   );
 });
 
-test('task-view guard refuses stale progress before a route can import its module', () => {
+void test('task-view guard refuses stale progress before a route can import its module', () => {
   const taskEnv = {
     AGENT_INFRA_SANDBOX: '1',
     AGENT_INFRA_TASK_ID: staleView.taskId!,
@@ -301,7 +301,7 @@ test('task-view guard refuses stale progress before a route can import its modul
   }
 });
 
-test('task-bound guard rejects incomplete markers and cross-task references', () => {
+void test('task-bound guard rejects incomplete markers and cross-task references', () => {
   assert.throws(
     () => guardTaskOperation('internal', 'git-workflow', ['commit'], {
       env: { AGENT_INFRA_TASK_ID: staleView.taskId!, AGENT_INFRA_CONTROL_STATUS_DIR: '/status' },
@@ -339,7 +339,7 @@ test('task-bound guard rejects incomplete markers and cross-task references', ()
   );
 });
 
-test('task-bound git input identity is checked before the commit module can load', () => {
+void test('task-bound git input identity is checked before the commit module can load', () => {
   const root = createTempDir('task-operation-input-');
   const inputPath = path.join(root, 'commit.json');
   const taskEnv = {
@@ -377,12 +377,12 @@ test('task-bound git input identity is checked before the commit module can load
   }
 });
 
-test('host-direct routes remain unchanged without task-bound markers', () => {
+void test('host-direct routes remain unchanged without task-bound markers', () => {
   assert.doesNotThrow(() => guardTaskOperation('internal', 'git-workflow', ['commit'], { env: {} }));
   assert.doesNotThrow(() => guardTaskOperation('public', 'decide', ['--task', '11'], { env: {} }));
 });
 
-test('mounted sandbox control requires a matching identity sentinel', onPlatforms('linux', 'darwin'), () => {
+void test('mounted sandbox control requires a matching identity sentinel', onPlatforms('linux', 'darwin'), () => {
   const root = createTempDir('task-operation-identity-');
   const statusDir = path.join(root, 'status');
   const generation = 'registry-generation';
@@ -420,7 +420,7 @@ test('mounted sandbox control requires a matching identity sentinel', onPlatform
   }
 });
 
-test('fixed status mount fails closed when a sandbox process clears its markers', () => {
+void test('fixed status mount fails closed when a sandbox process clears its markers', () => {
   const root = createTempDir('task-operation-fixed-mount-');
   const statusDir = path.join(root, 'status');
   fs.mkdirSync(statusDir);
@@ -434,7 +434,7 @@ test('fixed status mount fails closed when a sandbox process clears its markers'
   }
 });
 
-test('an unavailable status probe fails closed before selecting a direct-host route', () => {
+void test('an unavailable status probe fails closed before selecting a direct-host route', () => {
   const root = createTempDir('task-operation-unavailable-probe-');
   const statusPath = path.join(root, 'status');
   fs.writeFileSync(statusPath, 'not a directory');
@@ -447,7 +447,7 @@ test('an unavailable status probe fails closed before selecting a direct-host ro
   }
 });
 
-test('ordinary environment variables cannot select the production status mount', () => {
+void test('ordinary environment variables cannot select the production status mount', () => {
   const root = createTempDir('task-operation-env-mount-');
   const fakeMount = path.join(root, 'status');
   fs.mkdirSync(fakeMount);

@@ -25,7 +25,7 @@ function assertNoPlatformReferenceVariants(relativePath: string) {
   assert.doesNotMatch(relativePath, /\.github(?:\.(?:en|zh-CN))?\.md$/, `${relativePath} should not be a platform-specific skill reference`);
 }
 
-test("baseline skill docs and references stay platform-agnostic", () => {
+void test("baseline skill docs and references stay platform-agnostic", () => {
   [
     ...listFilesRecursive("templates/.agents/skills")
       .filter((relativePath) => /\/SKILL\.(?:en|zh-CN)\.md$/.test(relativePath)),
@@ -38,7 +38,7 @@ test("baseline skill docs and references stay platform-agnostic", () => {
   ].forEach(assertPlatformAgnostic);
 });
 
-test("skill references do not use platform-specific variants", () => {
+void test("skill references do not use platform-specific variants", () => {
   [
     ...listFilesRecursive("templates/.agents/skills")
       .filter((relativePath) => /\/reference\/.*\.md$/.test(relativePath)),
@@ -47,7 +47,7 @@ test("skill references do not use platform-specific variants", () => {
   ].forEach(assertNoPlatformReferenceVariants);
 });
 
-test("core rule contracts stay platform-agnostic and use language baselines", () => {
+void test("core rule contracts stay platform-agnostic and use language baselines", () => {
   const templateRules = coreRuleNames.flatMap((name) => [
     `templates/.agents/rules/${name}.en.md`,
     `templates/.agents/rules/${name}.zh-CN.md`
@@ -61,7 +61,7 @@ test("core rule contracts stay platform-agnostic and use language baselines", ()
   });
 });
 
-test("command descriptions stay platform-agnostic", () => {
+void test("command descriptions stay platform-agnostic", () => {
   [
     ...listFilesRecursive("templates/.claude/commands"),
     ...listFilesRecursive("templates/.opencode/commands"),
@@ -77,7 +77,7 @@ test("command descriptions stay platform-agnostic", () => {
     });
 });
 
-test("agent quickstart and readme avoid hard-coded setup wording", () => {
+void test("agent quickstart and readme avoid hard-coded setup wording", () => {
   [
     "templates/.agents/QUICKSTART.en.md",
     "templates/.agents/QUICKSTART.zh-CN.md",
@@ -92,7 +92,7 @@ test("agent quickstart and readme avoid hard-coded setup wording", () => {
   });
 });
 
-test("Issue metadata workflow documents reference the internal Issue intent", () => {
+void test("Issue metadata workflow documents reference the internal Issue intent", () => {
   const runtime = [
     "import-issue", "analyze-task", "plan-task", "code-task",
     "review-code", "block-task", "cancel-task", "complete-task"
@@ -120,7 +120,7 @@ test("Issue metadata workflow documents reference the internal Issue intent", ()
   }
 });
 
-test("PR workflow documents reference typed PR and required-check intents", () => {
+void test("PR workflow documents reference typed PR and required-check intents", () => {
   const prDocs = [
     ".agents/skills/create-pr/SKILL.md",
     ".agents/skills/create-pr/reference/comment-publish.md",
@@ -148,7 +148,7 @@ test("PR workflow documents reference typed PR and required-check intents", () =
   });
 });
 
-test("release-note workflow documents reference the typed release-note intent", () => {
+void test("release-note workflow documents reference the typed release-note intent", () => {
   [
     ".agents/skills/create-release-note/SKILL.md",
     "templates/.agents/skills/create-release-note/SKILL.en.md",

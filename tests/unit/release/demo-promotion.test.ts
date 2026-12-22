@@ -118,7 +118,7 @@ function withJournalFault(root: string, writeNumber: number, alsoBreakRestore = 
 }
 
 for (const [index, name] of DEMO_ASSET_NAMES.entries()) {
-  test(`promotion rolls back when journal write fails before replacing ${name}`, () => {
+  void test(`promotion rolls back when journal write fails before replacing ${name}`, () => {
     const { root, assets, staging } = fixture();
     try {
       const result = promoteDemoAssets(root, staging, `before-${name}`, withJournalFault(root, 2 + index * 2));
@@ -131,7 +131,7 @@ for (const [index, name] of DEMO_ASSET_NAMES.entries()) {
     }
   });
 
-  test(`promotion rolls back when journal write fails after replacing ${name}`, () => {
+  void test(`promotion rolls back when journal write fails after replacing ${name}`, () => {
     const { root, assets, staging } = fixture();
     try {
       const result = promoteDemoAssets(root, staging, `after-${name}`, withJournalFault(root, 3 + index * 2));
@@ -145,7 +145,7 @@ for (const [index, name] of DEMO_ASSET_NAMES.entries()) {
   });
 }
 
-test('promotion rolls back when a promoted target fails validation', () => {
+void test('promotion rolls back when a promoted target fails validation', () => {
   const { root, assets, staging } = fixture();
   let replaced = false;
   let injected = false;
@@ -174,7 +174,7 @@ test('promotion rolls back when a promoted target fails validation', () => {
   }
 });
 
-test('promotion commits when the platform rejects file fsync', () => {
+void test('promotion commits when the platform rejects file fsync', () => {
   const { root, assets, staging } = fixture();
   const io = {
     ...fs,
@@ -195,7 +195,7 @@ test('promotion commits when the platform rejects file fsync', () => {
   }
 });
 
-test('promotion rolls back when the committed journal cannot be written', () => {
+void test('promotion rolls back when the committed journal cannot be written', () => {
   const { root, assets, staging } = fixture();
   try {
     const result = promoteDemoAssets(root, staging, 'committed-journal-failure', withJournalFault(root, 8));
@@ -208,7 +208,7 @@ test('promotion rolls back when the committed journal cannot be written', () => 
   }
 });
 
-test('cleanup failure preserves a committed generation for recovery', () => {
+void test('cleanup failure preserves a committed generation for recovery', () => {
   const { root, assets, staging } = fixture();
   let injected = false;
   const io = {
@@ -237,13 +237,13 @@ test('cleanup failure preserves a committed generation for recovery', () => {
   }
 });
 
-test('cleanup fault predicate recognizes POSIX and Windows backup paths', () => {
+void test('cleanup fault predicate recognizes POSIX and Windows backup paths', () => {
   assert.equal(isPromotionBackupPath(path.posix.join('/tmp', 'old-gif')), true);
   assert.equal(isPromotionBackupPath(path.win32.join('C:\\tmp', 'old-gif')), true);
   assert.equal(isPromotionBackupPath(path.posix.join('/tmp', 'demo-init.gif')), false);
 });
 
-test('promotion records and replaces a previously absent target', () => {
+void test('promotion records and replaces a previously absent target', () => {
   const { root, assets, staging } = fixture();
   const absent: keyof DemoAssetPaths = 'transcript';
   fs.unlinkSync(targetFor(assets, absent));
@@ -257,7 +257,7 @@ test('promotion records and replaces a previously absent target', () => {
   }
 });
 
-test('an interrupted rollback remains recoverable from the promotion journal', () => {
+void test('an interrupted rollback remains recoverable from the promotion journal', () => {
   const { root, assets, staging } = fixture();
   const target = targetFor(assets, 'gif');
   try {
@@ -277,7 +277,7 @@ test('an interrupted rollback remains recoverable from the promotion journal', (
 
 for (const [index, name] of DEMO_ASSET_NAMES.entries()) {
   for (const afterReplacement of [false, true]) {
-    test(`fresh recovery restores all assets after interruption ${afterReplacement ? 'after' : 'before'} replacing ${name}`, () => {
+    void test(`fresh recovery restores all assets after interruption ${afterReplacement ? 'after' : 'before'} replacing ${name}`, () => {
       const { root, assets, staging } = fixture();
       try {
         writeInterruptedJournal(root, staging, index, afterReplacement);
@@ -293,7 +293,7 @@ for (const [index, name] of DEMO_ASSET_NAMES.entries()) {
   }
 }
 
-test('recovery rejects a journal path outside assets without deleting it', () => {
+void test('recovery rejects a journal path outside assets without deleting it', () => {
   const { root, staging } = fixture();
   const sentinel = path.join(path.dirname(root), 'demo-promotion-sentinel');
   fs.writeFileSync(sentinel, 'keep me\n');

@@ -35,7 +35,7 @@ function writeStaleOwner(paths: ReturnType<typeof checkpointPaths>, ownerId: str
   })}\n`);
 }
 
-test('checkpoint is single-writer, owner-specific, and committed atomically', () => {
+void test('checkpoint is single-writer, owner-specific, and committed atomically', () => {
   const root = createTempDir('process-data-checkpoint-');
   const published = publishEmptyBase(root);
   const manifest = JSON.parse(fs.readFileSync(path.join(published.path, 'manifest.json'), 'utf8')) as { manifestSha256: string };
@@ -71,7 +71,7 @@ test('checkpoint is single-writer, owner-specific, and committed atomically', ()
   if (second.ok) releaseGitHubCheckpoint(second.value);
 });
 
-test('checkpoint recovery promotes a verified candidate over an existing expected-old head', onPlatforms('linux'), () => {
+void test('checkpoint recovery promotes a verified candidate over an existing expected-old head', onPlatforms('linux'), () => {
   const root = createTempDir('process-data-checkpoint-recovery-');
   const paths = checkpointPaths(root, 'acme/demo');
   const published = publishEmptyBase(root);
@@ -106,7 +106,7 @@ test('checkpoint recovery promotes a verified candidate over an existing expecte
   releaseGitHubCheckpoint(acquired.value);
 });
 
-test('checkpoint recovery rejects a candidate whose derived snapshot is corrupt', onPlatforms('linux'), () => {
+void test('checkpoint recovery rejects a candidate whose derived snapshot is corrupt', onPlatforms('linux'), () => {
   const root = createTempDir('process-data-checkpoint-corrupt-recovery-');
   const paths = checkpointPaths(root, 'acme/demo');
   const published = publishEmptyBase(root);
@@ -131,7 +131,7 @@ test('checkpoint recovery rejects a candidate whose derived snapshot is corrupt'
   assert.equal(fs.existsSync(candidatePath), false);
 });
 
-test('checkpoint recovery rejects a verified snapshot with a mismatched watermark', onPlatforms('linux'), () => {
+void test('checkpoint recovery rejects a verified snapshot with a mismatched watermark', onPlatforms('linux'), () => {
   const root = createTempDir('process-data-checkpoint-watermark-recovery-');
   const paths = checkpointPaths(root, 'acme/demo');
   const published = publishEmptyBase(root);
@@ -155,7 +155,7 @@ test('checkpoint recovery rejects a verified snapshot with a mismatched watermar
   assert.equal(fs.existsSync(candidatePath), false);
 });
 
-test('checkpoint recovery rejects a candidate owned by a different stale lock', onPlatforms('linux'), () => {
+void test('checkpoint recovery rejects a candidate owned by a different stale lock', onPlatforms('linux'), () => {
   const root = createTempDir('process-data-checkpoint-owner-recovery-');
   const paths = checkpointPaths(root, 'acme/demo');
   const published = publishEmptyBase(root);
@@ -187,7 +187,7 @@ test('checkpoint recovery rejects a candidate owned by a different stale lock', 
   assert.equal(fs.existsSync(candidatePath), false);
 });
 
-test('checkpoint recovery rejects an ownerless legacy candidate without a canonical head', onPlatforms('linux'), () => {
+void test('checkpoint recovery rejects an ownerless legacy candidate without a canonical head', onPlatforms('linux'), () => {
   const root = createTempDir('process-data-checkpoint-ownerless-recovery-');
   const paths = checkpointPaths(root, 'acme/demo');
   const published = publishEmptyBase(root);
@@ -211,7 +211,7 @@ test('checkpoint recovery rejects an ownerless legacy candidate without a canoni
   assert.equal(fs.existsSync(candidatePath), false);
 });
 
-test('checkpoint commit rejects an invalid or mismatched watermark', () => {
+void test('checkpoint commit rejects an invalid or mismatched watermark', () => {
   const root = createTempDir('process-data-checkpoint-watermark-commit-');
   const published = publishEmptyBase(root);
   const first = acquireGitHubCheckpoint(root, 'acme/demo');
@@ -228,7 +228,7 @@ test('checkpoint commit rejects an invalid or mismatched watermark', () => {
   releaseGitHubCheckpoint(first.value);
 });
 
-test('busy checkpoint acquisition does not promote a recovery candidate', () => {
+void test('busy checkpoint acquisition does not promote a recovery candidate', () => {
   const root = createTempDir('process-data-checkpoint-busy-recovery-');
   const first = acquireGitHubCheckpoint(root, 'acme/demo');
   assert.equal(first.ok, true);

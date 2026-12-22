@@ -21,7 +21,7 @@ const baseInput = {
   cleanup: 'completed' as const
 };
 
-test('manual-validation evidence creates the current allowlisted envelope', () => {
+void test('manual-validation evidence creates the current allowlisted envelope', () => {
   const evidence = createManualValidationEvidence(baseInput);
   assert.equal(evidence.schema, MANUAL_VALIDATION_EVIDENCE_SCHEMA);
   assert.equal(evidence.version, 1);
@@ -30,7 +30,7 @@ test('manual-validation evidence creates the current allowlisted envelope', () =
   assert.equal(evidence.recoverable, false);
 });
 
-test('manual-validation evidence accepts a recoverable task-bound identity', () => {
+void test('manual-validation evidence accepts a recoverable task-bound identity', () => {
   const evidence = createManualValidationEvidence({
     ...baseInput,
     mode: 'task-bound',
@@ -43,7 +43,7 @@ test('manual-validation evidence accepts a recoverable task-bound identity', () 
   assert.equal(evidence.recoverable, true);
 });
 
-test('manual-validation evidence preserves identity field error order', () => {
+void test('manual-validation evidence preserves identity field error order', () => {
   assert.throws(
     () => createManualValidationEvidence({ ...baseInput, branch: '', commit: 'invalid' } as never),
     /MANUAL_VALIDATION_EVIDENCE_INVALID: branch must be a non-empty single line/

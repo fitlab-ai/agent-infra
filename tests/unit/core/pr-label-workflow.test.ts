@@ -8,12 +8,12 @@ const workflowTargets = [
   "templates/.github/workflows/pr-label.yml"
 ];
 
-test("distributed pr-label workflow uses the stable published package", () => {
+void test("distributed pr-label workflow uses the stable published package", () => {
   const template = read(workflowTargets[1]!);
   assert.match(template, /npm exec --yes --package="@fitlab-ai\/agent-infra@latest" -- agent-infra-internal platform-pr sync-in-labels/);
 });
 
-test("pr-label workflow reacts to PR open and synchronize events", () => {
+void test("pr-label workflow reacts to PR open and synchronize events", () => {
   workflowTargets.forEach((relativePath) => {
     const content = read(relativePath);
 
@@ -22,7 +22,7 @@ test("pr-label workflow reacts to PR open and synchronize events", () => {
   });
 });
 
-test("pr-label workflow delegates in-label authority and backfills assignees", () => {
+void test("pr-label workflow delegates in-label authority and backfills assignees", () => {
   workflowTargets.forEach((relativePath) => {
     const content = read(relativePath);
 

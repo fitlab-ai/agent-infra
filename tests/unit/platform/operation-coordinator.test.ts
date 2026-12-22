@@ -10,7 +10,7 @@ import { readPlatformOperationJournal, recordPlatformOperation } from '../../../
 import { platformResult } from '../../../lib/platform/types.ts';
 import { createTaskWorkspaceFixture } from '../../helpers.ts';
 
-test('a queued write stays local when an earlier operation cannot drain', async () => {
+void test('a queued write stays local when an earlier operation cannot drain', async () => {
   const { repoRoot } = createTaskWorkspaceFixture('platform-operation-coordinator-');
   const taskId = 'TASK-20260101-000001';
   const taskDir = path.join(taskWorkspaceRoot(repoRoot),  'active', taskId);
@@ -46,7 +46,7 @@ test('a queued write stays local when an earlier operation cannot drain', async 
   }
 });
 
-test('the current platform write starts only after earlier work drains', async () => {
+void test('the current platform write starts only after earlier work drains', async () => {
   const { repoRoot } = createTaskWorkspaceFixture('platform-operation-order-');
   const taskId = 'TASK-20260101-000002';
   const taskDir = path.join(taskWorkspaceRoot(repoRoot),  'active', taskId);
@@ -82,7 +82,7 @@ test('the current platform write starts only after earlier work drains', async (
   }
 });
 
-test('a required write waits behind an earlier deferred failure', async () => {
+void test('a required write waits behind an earlier deferred failure', async () => {
   const { repoRoot } = createTaskWorkspaceFixture('platform-operation-dependency-');
   const taskId = 'TASK-20260101-000003';
   const taskDir = path.join(taskWorkspaceRoot(repoRoot),  'active', taskId);
@@ -116,7 +116,7 @@ test('a required write waits behind an earlier deferred failure', async () => {
   }
 });
 
-test('Issue closure waits for earlier deferred writes before changing the terminal state', async () => {
+void test('Issue closure waits for earlier deferred writes before changing the terminal state', async () => {
   const { repoRoot } = createTaskWorkspaceFixture('platform-operation-close-');
   const taskId = 'TASK-20260101-000004';
   const taskDir = path.join(taskWorkspaceRoot(repoRoot),  'completed', taskId);

@@ -50,7 +50,7 @@ const NORMALIZE_CASES: ShortIdCase[] = [
 ];
 
 for (const c of NORMALIZE_CASES) {
-  test(`normalizeShortIdInput('${c.input}', L=${c.L}) -> ${c.expectKind}${c.expectValue ? ` ${c.expectValue}` : ''}`, () => {
+  void test(`normalizeShortIdInput('${c.input}', L=${c.L}) -> ${c.expectKind}${c.expectValue ? ` ${c.expectValue}` : ''}`, () => {
     const result = normalizeShortIdInput(c.input, { shortIdLength: c.L });
     assert.equal(result.kind, c.expectKind);
     if (c.expectKind === 'shortId' || c.expectKind === 'pass') {

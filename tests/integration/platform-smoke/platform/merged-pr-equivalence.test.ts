@@ -54,7 +54,7 @@ function associations(root: string, pullRequest: PullRequestSnapshot) {
   return new Map(domain.commits.map((sha, index) => [sha, { repository: pullRequest.repository, pullRequestNumbers: index === domain.commits.length - 1 ? [pullRequest.number] : [] }]));
 }
 
-test("accepts a strict reviewed head match", () => {
+void test("accepts a strict reviewed head match", () => {
   const f = fixture();
   try {
     f.pullRequest.state = "open";
@@ -99,7 +99,7 @@ function advancedTargetFixture() {
   return { root, mergeBase, advancedBase, head, merge, pullRequest, defaultBranch: "master" };
 }
 
-test("accepts an authoritative content-equivalent merged-range merge", () => {
+void test("accepts an authoritative content-equivalent merged-range merge", () => {
   const f = fixture();
   try {
     assert.deepEqual(resolveReviewedHeadRelation({
@@ -118,7 +118,7 @@ test("accepts an authoritative content-equivalent merged-range merge", () => {
   }
 });
 
-test("accepts an empty reviewed delta only for the reviewed head and matching merge tree", () => {
+void test("accepts an empty reviewed delta only for the reviewed head and matching merge tree", () => {
   const f = fixture();
   try {
     const tree = git(f.root, ["rev-parse", `${f.base}^{tree}`]);
@@ -154,7 +154,7 @@ test("accepts an empty reviewed delta only for the reviewed head and matching me
   }
 });
 
-test("accepts reviewed gitlink updates and deletions without requiring commit objects as blobs", () => {
+void test("accepts reviewed gitlink updates and deletions without requiring commit objects as blobs", () => {
   for (const change of ["update", "delete"] as const) {
     const root = createTempDir(`merged-pr-gitlink-${change}-`);
     try {
@@ -197,7 +197,7 @@ test("accepts reviewed gitlink updates and deletions without requiring commit ob
   }
 });
 
-test("fails closed for a non-default target and incomplete commit identity evidence", () => {
+void test("fails closed for a non-default target and incomplete commit identity evidence", () => {
   const f = fixture();
   try {
     const input = {
@@ -220,7 +220,7 @@ test("fails closed for a non-default target and incomplete commit identity evide
   }
 });
 
-test("accepts an equivalent merged-range after the target advances in the same file", () => {
+void test("accepts an equivalent merged-range after the target advances in the same file", () => {
   const f = advancedTargetFixture();
   try {
     assert.notEqual(f.pullRequest.base.sha, f.mergeBase);
@@ -240,7 +240,7 @@ test("accepts an equivalent merged-range after the target advances in the same f
   }
 });
 
-test("accepts a normalized merged-range snapshot supplied by a custom platform provider", async () => {
+void test("accepts a normalized merged-range snapshot supplied by a custom platform provider", async () => {
   const f = fixture();
   try {
     fs.mkdirSync(path.join(f.root, ".agents"));
@@ -276,7 +276,7 @@ test("accepts a normalized merged-range snapshot supplied by a custom platform p
   }
 });
 
-test("fails closed for changed merged-range content and accepts later target changes", () => {
+void test("fails closed for changed merged-range content and accepts later target changes", () => {
   const changed = fixture();
   try {
     git(changed.root, ["reset", "--hard", `${changed.merge}^`]);
@@ -315,7 +315,7 @@ test("fails closed for changed merged-range content and accepts later target cha
   }
 });
 
-test("fails closed for whitespace-only merged-range content drift", () => {
+void test("fails closed for whitespace-only merged-range content drift", () => {
   const f = fixture();
   try {
     git(f.root, ["reset", "--hard", `${f.merge}^`]);
@@ -335,7 +335,7 @@ test("fails closed for whitespace-only merged-range content drift", () => {
   }
 });
 
-test("fails closed when the reviewed patch conflicts with the merged-range parent", () => {
+void test("fails closed when the reviewed patch conflicts with the merged-range parent", () => {
   const f = fixture();
   try {
     git(f.root, ["reset", "--hard", f.base]);
@@ -361,7 +361,7 @@ test("fails closed when the reviewed patch conflicts with the merged-range paren
   }
 });
 
-test("rejects merged-range histories without a unique merge base", () => {
+void test("rejects merged-range histories without a unique merge base", () => {
   const f = fixture();
   try {
     git(f.root, ["switch", "--orphan", "unrelated"]);
@@ -383,7 +383,7 @@ test("rejects merged-range histories without a unique merge base", () => {
   }
 });
 
-test("rejects merged-range histories with multiple best merge bases", () => {
+void test("rejects merged-range histories with multiple best merge bases", () => {
   const f = fixture();
   try {
     const tree = git(f.root, ["rev-parse", `${f.base}^{tree}`]);
@@ -409,7 +409,7 @@ test("rejects merged-range histories with multiple best merge bases", () => {
   }
 });
 
-test("blocks when authoritative merge objects are missing", () => {
+void test("blocks when authoritative merge objects are missing", () => {
   const f = fixture();
   try {
     f.pullRequest.base.sha = "f".repeat(40);
@@ -426,7 +426,7 @@ test("blocks when authoritative merge objects are missing", () => {
   }
 });
 
-test("rejects a merge commit outside authoritative target history", () => {
+void test("rejects a merge commit outside authoritative target history", () => {
   const f = fixture();
   try {
     const result = resolveReviewedHeadRelation({
@@ -444,7 +444,7 @@ test("rejects a merge commit outside authoritative target history", () => {
   }
 });
 
-test("accepts the target PR at the end of a first-parent range with two-parent commits", () => {
+void test("accepts the target PR at the end of a first-parent range with two-parent commits", () => {
   const f = fixture();
   try {
     git(f.root, ["reset", "--hard", f.base]);
@@ -465,7 +465,7 @@ test("accepts the target PR at the end of a first-parent range with two-parent c
   }
 });
 
-test("rejects a target PR identity that breaks and reappears inside the bounded range", () => {
+void test("rejects a target PR identity that breaks and reappears inside the bounded range", () => {
   const f = fixture();
   try {
     git(f.root, ["reset", "--hard", f.base]);

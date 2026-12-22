@@ -22,7 +22,7 @@ function makeRepository(root: string): string {
   return root;
 }
 
-test('resolves the primary worktree from primary, linked, and detached worktrees without using branch names', onPlatforms('linux', 'darwin', 'win32'), () => {
+void test('resolves the primary worktree from primary, linked, and detached worktrees without using branch names', onPlatforms('linux', 'darwin', 'win32'), () => {
   const tempRoot = createTempDir('primary-worktree-');
   const primaryRoot = path.join(tempRoot, 'primary checkout');
   const linkedRoot = path.join(tempRoot, 'linked checkout');
@@ -43,7 +43,7 @@ test('resolves the primary worktree from primary, linked, and detached worktrees
   }
 });
 
-test('fails closed when Git metadata cannot identify a primary worktree', onPlatforms('linux', 'darwin', 'win32'), () => {
+void test('fails closed when Git metadata cannot identify a primary worktree', onPlatforms('linux', 'darwin', 'win32'), () => {
   const tempRoot = createTempDir('primary-worktree-missing-');
   const primaryRoot = path.join(tempRoot, 'primary');
   const linkedRoot = path.join(tempRoot, 'linked');
@@ -62,7 +62,7 @@ test('fails closed when Git metadata cannot identify a primary worktree', onPlat
   }
 });
 
-test('fails when called outside a Git worktree', onPlatforms('linux', 'darwin', 'win32'), () => {
+void test('fails when called outside a Git worktree', onPlatforms('linux', 'darwin', 'win32'), () => {
   const dir = createTempDir('primary-worktree-outside-');
   try {
     assert.throws(

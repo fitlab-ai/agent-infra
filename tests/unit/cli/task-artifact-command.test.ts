@@ -4,7 +4,7 @@ import { parseArtifactCommand } from '../../../lib/task/artifact-command.ts';
 
 const taskRef = '04';
 
-test('artifact parser preserves parsed fields across option consumption', () => {
+void test('artifact parser preserves parsed fields across option consumption', () => {
   assert.deepEqual(parseArtifactCommand([
     taskRef, 'init', '--artifact', 'a.md', '--locale', 'en', '--family', 'custom'
   ]), {
@@ -13,7 +13,7 @@ test('artifact parser preserves parsed fields across option consumption', () => 
   });
 });
 
-test('artifact parser preserves option errors and their precedence', () => {
+void test('artifact parser preserves option errors and their precedence', () => {
   const cases: [string[], string][] = [
     [
       [taskRef, 'inspect', '--artifact', 'value'],

@@ -98,7 +98,7 @@ function configureEvidenceProvider(caller: string, type: string, remote: string,
   }));
 }
 
-test("materializes merged PR evidence without changing the caller repository", async () => {
+void test("materializes merged PR evidence without changing the caller repository", async () => {
   const f = fixture();
   try {
     configureEvidenceProvider(f.caller, "isolated-evidence-test", f.remote, "refs/pull/1/head", { [f.merge]: [1] });
@@ -130,7 +130,7 @@ test("materializes merged PR evidence without changing the caller repository", a
   }
 });
 
-test("materializes an equivalent commit range after the target advances in the same file", async () => {
+void test("materializes an equivalent commit range after the target advances in the same file", async () => {
   const f = fixture(true);
   try {
     configureEvidenceProvider(f.caller, "advanced-isolated-evidence-test", f.remote, "refs/pull/1/head", { [f.merge]: [1] });
@@ -152,7 +152,7 @@ test("materializes an equivalent commit range after the target advances in the s
   }
 });
 
-test("blocks with a stable code when platform refs cannot be fetched", async () => {
+void test("blocks with a stable code when platform refs cannot be fetched", async () => {
   const f = fixture();
   try {
     configureEvidenceProvider(f.caller, "missing-evidence-ref-test", f.remote, "refs/pull/999/head");
@@ -169,7 +169,7 @@ test("blocks with a stable code when platform refs cannot be fetched", async () 
   }
 });
 
-test("fails closed when fetched refs do not match the platform snapshot", async () => {
+void test("fails closed when fetched refs do not match the platform snapshot", async () => {
   const f = fixture();
   try {
     configureEvidenceProvider(f.caller, "mismatched-evidence-head-test", f.remote, "refs/heads/main");
@@ -186,7 +186,7 @@ test("fails closed when fetched refs do not match the platform snapshot", async 
   }
 });
 
-test("rejects an inconsistent reviewed identity before fetching", async () => {
+void test("rejects an inconsistent reviewed identity before fetching", async () => {
   const f = fixture();
   try {
     configureEvidenceProvider(f.caller, "invalid-evidence-identity-test", f.remote);

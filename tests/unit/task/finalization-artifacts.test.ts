@@ -19,7 +19,7 @@ function fixture() {
   return { repoRoot, taskId, taskDir };
 }
 
-test('completion inventory returns only canonical lifecycle artifacts in stable family and round order', () => {
+void test('completion inventory returns only canonical lifecycle artifacts in stable family and round order', () => {
   const f = fixture();
   try {
     for (const name of [
@@ -42,7 +42,7 @@ test('completion inventory returns only canonical lifecycle artifacts in stable 
   }
 });
 
-test('completion inventory distinguishes an empty inventory from blocking topology diagnostics', () => {
+void test('completion inventory distinguishes an empty inventory from blocking topology diagnostics', () => {
   const f = fixture();
   try {
     assert.deepEqual(inspectCompletionArtifacts(f.taskId, { repoRoot: f.repoRoot }).artifacts, []);

@@ -18,7 +18,7 @@ function stateFor(enabled: readonly string[]): AgentClientState {
   ) as AgentClientState;
 }
 
-test('shared invocation renderer expands adapter placeholders and appends arguments', () => {
+void test('shared invocation renderer expands adapter placeholders and appends arguments', () => {
   assert.equal(
     renderAgentClientInvocation('/${projectName}:${skillName}', {
       projectName: 'demo',
@@ -33,7 +33,7 @@ test('shared invocation renderer expands adapter placeholders and appends argume
   );
 });
 
-test('custom tool invocation normalization preserves selected order', () => {
+void test('custom tool invocation normalization preserves selected order', () => {
   const input = { sandbox: { tools: { ids: ['acme', 'beta'], definitions: {
     acme: { name: 'Acme', invoke: 'acme ${projectName} ${skillName}', extra: true },
     beta: { invoke: 'beta ${skillName}' }
@@ -60,7 +60,7 @@ test('custom tool invocation normalization preserves selected order', () => {
   assert.ok(Object.isFrozen(result.diagnostics));
 });
 
-test('custom tool invocation normalization skips invalid entries with stable paths', () => {
+void test('custom tool invocation normalization skips invalid entries with stable paths', () => {
   assert.deepEqual(normalizeCustomToolInvocations(null), {
     items: [],
     diagnostics: []
@@ -87,7 +87,7 @@ test('custom tool invocation normalization skips invalid entries with stable pat
   ]);
 });
 
-test('next-step renderer uses Registry order, appends custom entries, and freezes output', () => {
+void test('next-step renderer uses Registry order, appends custom entries, and freezes output', () => {
   const custom = normalizeCustomToolInvocations({ sandbox: { tools: { ids: ['acme'], definitions: {
     acme: { name: 'Acme', invoke: 'acme ${projectName}:${skillName}' }
   } } } }).items;
@@ -128,7 +128,7 @@ test('next-step renderer uses Registry order, appends custom entries, and freeze
   }), []);
 });
 
-test('next-step renderer preserves positional arguments for non-task versioned skills', () => {
+void test('next-step renderer preserves positional arguments for non-task versioned skills', () => {
   const result = renderNextStepCommands({
     projectName: 'demo',
     state: stateFor(['codex']),
@@ -141,7 +141,7 @@ test('next-step renderer preserves positional arguments for non-task versioned s
   assert.equal(result[0]?.command, '$post-release 16 1.2.3-rc.1');
 });
 
-test('next-step renderer emits an explicit task flag for task-scoped skills', () => {
+void test('next-step renderer emits an explicit task flag for task-scoped skills', () => {
   const result = renderNextStepCommands({
     projectName: 'demo',
     state: stateFor(['codex']),
@@ -153,7 +153,7 @@ test('next-step renderer emits an explicit task flag for task-scoped skills', ()
   assert.equal(result[0]?.command, '$commit --task 16');
 });
 
-test('next-step renderer validates names and task refs without evaluating invocation text', () => {
+void test('next-step renderer validates names and task refs without evaluating invocation text', () => {
   const base = {
     projectName: 'demo',
     state: stateFor(['claude-code']),

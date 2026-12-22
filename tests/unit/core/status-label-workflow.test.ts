@@ -8,7 +8,7 @@ const workflowTargets = [
   "templates/.github/workflows/status-label.yml"
 ];
 
-test("status-label workflow only removes status labels for completed issue closes", () => {
+void test("status-label workflow only removes status labels for completed issue closes", () => {
   workflowTargets.forEach((relativePath) => {
     const content = read(relativePath);
 
@@ -21,7 +21,7 @@ test("status-label workflow only removes status labels for completed issue close
   });
 });
 
-test("status-label workflow skips noop triage relabeling on reopen", () => {
+void test("status-label workflow skips noop triage relabeling on reopen", () => {
   workflowTargets.forEach((relativePath) => {
     const content = read(relativePath);
 
@@ -30,7 +30,7 @@ test("status-label workflow skips noop triage relabeling on reopen", () => {
   });
 });
 
-test("status-label workflow clears merged issue status labels through the shared script", () => {
+void test("status-label workflow clears merged issue status labels through the shared script", () => {
   workflowTargets.forEach((relativePath) => {
     const content = read(relativePath);
 

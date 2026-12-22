@@ -8,13 +8,13 @@ const workflowTargets = [
   "templates/.github/workflows/metadata-sync.yml"
 ];
 
-test("metadata-sync workflow template stays in sync with the root workflow", () => {
+void test("metadata-sync workflow template stays in sync with the root workflow", () => {
   const [rootPath = "", templatePath = ""] = workflowTargets;
 
   assert.equal(read(rootPath), read(templatePath));
 });
 
-test("metadata-sync workflow listens to task comment create and edit events and skips PR comments", () => {
+void test("metadata-sync workflow listens to task comment create and edit events and skips PR comments", () => {
   workflowTargets.forEach((relativePath) => {
     const content = read(relativePath);
 
@@ -24,7 +24,7 @@ test("metadata-sync workflow listens to task comment create and edit events and 
   });
 });
 
-test("metadata-sync workflow syncs type labels and organization issue types", () => {
+void test("metadata-sync workflow syncs type labels and organization issue types", () => {
   workflowTargets.forEach((relativePath) => {
     const content = read(relativePath);
 
@@ -41,7 +41,7 @@ test("metadata-sync workflow syncs type labels and organization issue types", ()
   });
 });
 
-test("metadata-sync workflow only replaces type labels when the mapped label is known", () => {
+void test("metadata-sync workflow only replaces type labels when the mapped label is known", () => {
   workflowTargets.forEach((relativePath) => {
     const content = read(relativePath);
 

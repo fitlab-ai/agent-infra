@@ -73,7 +73,7 @@ function metadata(timestamp: string) {
   return { metadataProvider: () => ({ timestamp, agentInfraVersion: VERSION }) };
 }
 
-test('PR review start and complete create a paired compact Activity Log row without changing current_step', () => {
+void test('PR review start and complete create a paired compact Activity Log row without changing current_step', () => {
   const fixture = fixtureTask();
   try {
     writeArtifact(fixture.taskDir);
@@ -102,7 +102,7 @@ test('PR review start and complete create a paired compact Activity Log row with
   }
 });
 
-test('identical PR review start and terminal intents replay as no-op', () => {
+void test('identical PR review start and terminal intents replay as no-op', () => {
   const fixture = fixtureTask();
   try {
     writeArtifact(fixture.taskDir);
@@ -130,7 +130,7 @@ test('identical PR review start and terminal intents replay as no-op', () => {
   }
 });
 
-test('a task review can close locally while formal publication remains blocked', () => {
+void test('a task review can close locally while formal publication remains blocked', () => {
   const fixture = fixtureTask();
   try {
     writeArtifact(fixture.taskDir);
@@ -151,7 +151,7 @@ test('a task review can close locally while formal publication remains blocked',
   }
 });
 
-test('PR review terminate closes an open row and rejects a conflicting terminal payload', () => {
+void test('PR review terminate closes an open row and rejects a conflicting terminal payload', () => {
   const fixture = fixtureTask();
   try {
     writeArtifact(fixture.taskDir);
@@ -178,7 +178,7 @@ test('PR review terminate closes an open row and rejects a conflicting terminal 
   }
 });
 
-test('PR review inspection reports prepared, open and latest successful identities', () => {
+void test('PR review inspection reports prepared, open and latest successful identities', () => {
   const fixture = fixtureTask();
   try {
     writeArtifact(fixture.taskDir);
@@ -210,7 +210,7 @@ test('PR review inspection reports prepared, open and latest successful identiti
   }
 });
 
-test('PR review inspection accepts annotated formal review statuses from legacy artifacts', () => {
+void test('PR review inspection accepts annotated formal review statuses from legacy artifacts', () => {
   const fixture = fixtureTask();
   try {
     writeArtifact(fixture.taskDir, 'pr-review.md', 'applied（APPROVE）');
@@ -231,7 +231,7 @@ test('PR review inspection accepts annotated formal review statuses from legacy 
   }
 });
 
-test('inspection keeps a prior applied round as latest successful after a later aborted round', () => {
+void test('inspection keeps a prior applied round as latest successful after a later aborted round', () => {
   const fixture = fixtureTask();
   try {
     writeArtifact(fixture.taskDir, 'pr-review.md');
@@ -268,7 +268,7 @@ test('inspection keeps a prior applied round as latest successful after a later 
   }
 });
 
-test('PR review intents reject missing starts, identity mismatches and invalid payloads', () => {
+void test('PR review intents reject missing starts, identity mismatches and invalid payloads', () => {
   const fixture = fixtureTask();
   try {
     writeArtifact(fixture.taskDir, 'pr-review.md', 'applied');
@@ -296,7 +296,7 @@ test('PR review intents reject missing starts, identity mismatches and invalid p
   }
 });
 
-test('PR review dry-run validates without writing', () => {
+void test('PR review dry-run validates without writing', () => {
   const fixture = fixtureTask();
   try {
     writeArtifact(fixture.taskDir);
@@ -313,7 +313,7 @@ test('PR review dry-run validates without writing', () => {
   }
 });
 
-test('PR review intents reject a task that is not active', () => {
+void test('PR review intents reject a task that is not active', () => {
   const { repoRoot: root } = createTaskWorkspaceFixture('activity-intent-');
   try {
     const taskId = 'TASK-20260101-000001';
@@ -332,7 +332,7 @@ test('PR review intents reject a task that is not active', () => {
   }
 });
 
-test('PR review lifecycle survives a missing Activity Log and preserves normal execution state', () => {
+void test('PR review lifecycle survives a missing Activity Log and preserves normal execution state', () => {
   const f = fixtureTask();
   try {
     const file = path.join(f.taskDir, 'task.md');
@@ -351,7 +351,7 @@ test('PR review lifecycle survives a missing Activity Log and preserves normal e
 });
 
 
-test('interleaved ordinary and PR starts preserve both open identities', () => {
+void test('interleaved ordinary and PR starts preserve both open identities', () => {
   const f = fixtureTask();
   try {
     const file = path.join(f.taskDir, 'task.md');
@@ -370,7 +370,7 @@ test('interleaved ordinary and PR starts preserve both open identities', () => {
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('ordinary start preserves PR identity written after its snapshot', () => {
+void test('ordinary start preserves PR identity written after its snapshot', () => {
   const f = fixtureTask();
   try {
     writeArtifact(f.taskDir);

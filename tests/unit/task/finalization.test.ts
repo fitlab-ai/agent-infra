@@ -102,7 +102,7 @@ function options(
 
 const request: TaskFinalizationRequest = { taskRef: TASK_ID, intent: 'complete', agent: 'codex' };
 
-test('finalization receipt is stored in the unique owning task directory', async () => {
+void test('finalization receipt is stored in the unique owning task directory', async () => {
   const f = fixture();
   try {
     const prepared = await prepareTaskFinalization(request, options(
@@ -119,7 +119,7 @@ test('finalization receipt is stored in the unique owning task directory', async
   }
 });
 
-test('finalization receipt lookup rejects duplicate task ids and task document id mismatches', () => {
+void test('finalization receipt lookup rejects duplicate task ids and task document id mismatches', () => {
   const duplicate = fixture();
   try {
     const otherTaskDir = path.join(taskWorkspaceRoot(duplicate.repoRoot),  'completed', TASK_ID);
@@ -139,7 +139,7 @@ test('finalization receipt lookup rejects duplicate task ids and task document i
   }
 });
 
-test('finalization keeps the task active while a deferred platform operation remains unresolved', async () => {
+void test('finalization keeps the task active while a deferred platform operation remains unresolved', async () => {
   const f = fixture();
   try {
     recordPlatformOperation({
@@ -161,7 +161,7 @@ test('finalization keeps the task active while a deferred platform operation rem
   }
 });
 
-test('completion backfill eligibility accepts only structured artifact warnings with controlled identities', () => {
+void test('completion backfill eligibility accepts only structured artifact warnings with controlled identities', () => {
   const f = fixture();
   const taskMd = path.join(f.taskDir, 'task.md');
   const warningTable = (message: string, step = 'complete-task') => [
@@ -200,7 +200,7 @@ test('completion backfill eligibility accepts only structured artifact warnings 
   }
 });
 
-test('completion backfill eligibility rejects a referenced artifact symlink', onPlatforms('linux', 'darwin'), () => {
+void test('completion backfill eligibility rejects a referenced artifact symlink', onPlatforms('linux', 'darwin'), () => {
   const f = fixture();
   const taskMd = path.join(f.taskDir, 'task.md');
   try {
@@ -221,7 +221,7 @@ test('completion backfill eligibility rejects a referenced artifact symlink', on
   }
 });
 
-test('host finalization waits for completion backfill before lifecycle and repeats the idempotent check on replay', async () => {
+void test('host finalization waits for completion backfill before lifecycle and repeats the idempotent check on replay', async () => {
   const f = fixture();
   fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify({
     ...deliveryStage
@@ -246,7 +246,7 @@ test('host finalization waits for completion backfill before lifecycle and repea
   }
 });
 
-test('host finalization stops before lifecycle when completion backfill has no successful terminal result', async () => {
+void test('host finalization stops before lifecycle when completion backfill has no successful terminal result', async () => {
   const f = fixture();
   let commentCalls = 0;
   let verifyCalls = 0;
@@ -273,7 +273,7 @@ test('host finalization stops before lifecycle when completion backfill has no s
   }
 });
 
-test('finalization keeps the active task document unchanged when terminal comment sync fails', async () => {
+void test('finalization keeps the active task document unchanged when terminal comment sync fails', async () => {
   const f = fixture();
   let commentCalls = 0;
   const diskStates: string[] = [];
@@ -308,7 +308,7 @@ test('finalization keeps the active task document unchanged when terminal commen
   }
 });
 
-test('finalization stops with the canonical task active when required Issue metadata cannot be confirmed', async () => {
+void test('finalization stops with the canonical task active when required Issue metadata cannot be confirmed', async () => {
   const f = fixture();
   let lifecycleCalls = 0;
   try {
@@ -326,7 +326,7 @@ test('finalization stops with the canonical task active when required Issue meta
   }
 });
 
-test('finalization verifies required Issue metadata independently of in-label state', async () => {
+void test('finalization verifies required Issue metadata independently of in-label state', async () => {
   const f = fixture();
   const taskFile = path.join(f.taskDir, 'task.md');
   try {
@@ -357,7 +357,7 @@ test('finalization verifies required Issue metadata independently of in-label st
   }
 });
 
-test('final task comment uses the warning projection after summary recovery', async () => {
+void test('final task comment uses the warning projection after summary recovery', async () => {
   const f = fixture();
   fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify({
     ...deliveryStage
@@ -386,7 +386,7 @@ test('final task comment uses the warning projection after summary recovery', as
   }
 });
 
-test('host finalization skips the task comment when the Issue is not linked', async () => {
+void test('host finalization skips the task comment when the Issue is not linked', async () => {
   const f = fixture();
   fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify({ ...deliveryStage })}\n`);
   const calls: string[] = [];
@@ -408,7 +408,7 @@ test('host finalization skips the task comment when the Issue is not linked', as
   }
 });
 
-test('host finalization records and returns an exception from task comment sync', async () => {
+void test('host finalization records and returns an exception from task comment sync', async () => {
   const f = fixture();
   fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify({ ...deliveryStage })}\n`);
   const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
@@ -431,7 +431,7 @@ test('host finalization records and returns an exception from task comment sync'
   }
 });
 
-test('host finalization does not mutate a receipt rebound during task comment sync', async () => {
+void test('host finalization does not mutate a receipt rebound during task comment sync', async () => {
   const f = fixture();
   fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify({ ...deliveryStage })}\n`);
   let rebound: TaskFinalizationReceipt | undefined;
@@ -458,7 +458,7 @@ test('host finalization does not mutate a receipt rebound during task comment sy
   }
 });
 
-test('completed finalization does not replay lifecycle for a backfill warning', async () => {
+void test('completed finalization does not replay lifecycle for a backfill warning', async () => {
   const f = fixture();
   let calls = 0;
   const backfill: NonNullable<TaskFinalizationOptions['backfill']> = () => {
@@ -489,7 +489,7 @@ test('completed finalization does not replay lifecycle for a backfill warning', 
   }
 });
 
-test('backfill retry preserves a resolved warning when the next receipt write fails', async (t) => {
+void test('backfill retry preserves a resolved warning when the next receipt write fails', async (t) => {
   const f = fixture();
   const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
   try {
@@ -523,7 +523,7 @@ test('backfill retry preserves a resolved warning when the next receipt write fa
   }
 });
 
-test('completed finalization schedules backfill from an eligible task artifact warning', async () => {
+void test('completed finalization schedules backfill from an eligible task artifact warning', async () => {
   const f = fixture();
   fs.writeFileSync(path.join(f.taskDir, 'analysis.md'), '# analysis\n');
   fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify({
@@ -558,7 +558,7 @@ test('completed finalization schedules backfill from an eligible task artifact w
   }
 });
 
-test('completed finalization fails closed when an artifact warning references a symlink', onPlatforms('linux', 'darwin'), async () => {
+void test('completed finalization fails closed when an artifact warning references a symlink', onPlatforms('linux', 'darwin'), async () => {
   const f = fixture();
   fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify({
     ...deliveryStage
@@ -597,7 +597,7 @@ test('completed finalization fails closed when an artifact warning references a 
   }
 });
 
-test('completed finalization keeps deterministic backfill errors fail-closed', async () => {
+void test('completed finalization keeps deterministic backfill errors fail-closed', async () => {
   const f = fixture();
   let backfillCalls = 0;
   const backfill: NonNullable<TaskFinalizationOptions['backfill']> = () => {
@@ -629,7 +629,7 @@ test('completed finalization keeps deterministic backfill errors fail-closed', a
   }
 });
 
-test('host finalization receipt records the sandbox generation and request binding', async () => {
+void test('host finalization receipt records the sandbox generation and request binding', async () => {
   const f = fixture();
   const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
   const verify: NonNullable<TaskFinalizationOptions['verify']> = () => Promise.resolve(verification('pass'));
@@ -647,7 +647,7 @@ test('host finalization receipt records the sandbox generation and request bindi
   }
 });
 
-test('host finalization rejects an inconsistent copied-back lifecycle journal without side effects', async () => {
+void test('host finalization rejects an inconsistent copied-back lifecycle journal without side effects', async () => {
   const f = fixture();
   const binding = { generation: 'sandbox-generation', requestId: '0123456789abcdef0123456789abcdef' };
   const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
@@ -677,7 +677,7 @@ test('host finalization rejects an inconsistent copied-back lifecycle journal wi
   }
 });
 
-test('finalization commit applies a prepared receipt', async () => {
+void test('finalization commit applies a prepared receipt', async () => {
   const f = fixture();
   const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
   const verify: NonNullable<TaskFinalizationOptions['verify']> = () => Promise.resolve(verification('pass'));
@@ -689,7 +689,7 @@ test('finalization commit applies a prepared receipt', async () => {
   }
 });
 
-test('finalization resumes after asynchronous verification completes', async () => {
+void test('finalization resumes after asynchronous verification completes', async () => {
   const f = fixture();
   let releaseVerification!: (result: TaskVerificationResult) => void;
   let markVerificationStarted!: () => void;
@@ -717,7 +717,7 @@ test('finalization resumes after asynchronous verification completes', async () 
   }
 });
 
-test('host finalization rejects a journal that claims a retained short id was released', async () => {
+void test('host finalization rejects a journal that claims a retained short id was released', async () => {
   const f = fixture();
   const binding = { generation: 'sandbox-generation', requestId: '0123456789abcdef0123456789abcdef' };
   const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
@@ -749,7 +749,7 @@ test('host finalization rejects a journal that claims a retained short id was re
   }
 });
 
-test('host resumes a pending canonical receipt with a new sandbox generation after a failed commit', async () => {
+void test('host resumes a pending canonical receipt with a new sandbox generation after a failed commit', async () => {
   const host = fixture();
   const oldBinding = { generation: 'old-generation', requestId: '0123456789abcdef0123456789abcdef' };
   const newBinding = { generation: 'new-generation', requestId: 'fedcba9876543210fedcba9876543210' };
@@ -779,7 +779,7 @@ test('host resumes a pending canonical receipt with a new sandbox generation aft
   }
 });
 
-test('terminal host finalization ignores a conflicting sandbox binding', async () => {
+void test('terminal host finalization ignores a conflicting sandbox binding', async () => {
   const f = fixture();
   const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
   const verify: NonNullable<TaskFinalizationOptions['verify']> = () => Promise.resolve(verification('pass'));
@@ -795,7 +795,7 @@ test('terminal host finalization ignores a conflicting sandbox binding', async (
   }
 });
 
-test('host finalization uses the canonical root and makes a successful replay a no-op', async () => {
+void test('host finalization uses the canonical root and makes a successful replay a no-op', async () => {
   const f = fixture();
   let commentCalls = 0;
   let verifyCalls = 0;
@@ -830,7 +830,7 @@ test('host finalization uses the canonical root and makes a successful replay a 
   }
 });
 
-test('completion finalization tolerates a missing Issue requirements anchor', async () => {
+void test('completion finalization tolerates a missing Issue requirements anchor', async () => {
   const f = fixture();
   try {
     const configured: TaskFinalizationOptions = {
@@ -853,7 +853,7 @@ test('completion finalization tolerates a missing Issue requirements anchor', as
   }
 });
 
-test('completion finalization accepts push-required Issue metadata skips and still confirms identity', async () => {
+void test('completion finalization accepts push-required Issue metadata skips and still confirms identity', async () => {
   const f = fixture();
   try {
     const configured: TaskFinalizationOptions = {
@@ -879,7 +879,7 @@ test('completion finalization accepts push-required Issue metadata skips and sti
   }
 });
 
-test('completion finalization does not accept unsupported metadata skips without push', async () => {
+void test('completion finalization does not accept unsupported metadata skips without push', async () => {
   const f = fixture();
   try {
     const result = await prepareTaskFinalization(request, {
@@ -901,7 +901,7 @@ test('completion finalization does not accept unsupported metadata skips without
   }
 });
 
-test('host finalization does not report completion when the committed task fails terminal verification and retries it', async () => {
+void test('host finalization does not report completion when the committed task fails terminal verification and retries it', async () => {
   const f = fixture();
   let verifyCalls = 0;
   const verificationEvents: string[] = [];
@@ -941,7 +941,7 @@ test('host finalization does not report completion when the committed task fails
   }
 });
 
-test('host finalization runs the terminal gate against the completed task document', async () => {
+void test('host finalization runs the terminal gate against the completed task document', async () => {
   const f = fixture();
   const taskPath = path.join(f.taskDir, 'task.md');
   fs.appendFileSync(taskPath, '\n## Completion Checklist\n\n- [x] Complete task\n');
@@ -970,7 +970,7 @@ test('host finalization runs the terminal gate against the completed task docume
   }
 });
 
-test('completion finalization keeps Issue identity confirmation fail-closed after a missing anchor skip', async () => {
+void test('completion finalization keeps Issue identity confirmation fail-closed after a missing anchor skip', async () => {
   const f = fixture();
   let lifecycleCalls = 0;
   try {
@@ -1003,7 +1003,7 @@ test('completion finalization keeps Issue identity confirmation fail-closed afte
   }
 });
 
-test('host finalization keeps a blocked terminal gate pending for a completed task', async () => {
+void test('host finalization keeps a blocked terminal gate pending for a completed task', async () => {
   const f = fixture();
   let verifyCalls = 0;
   const verify: NonNullable<TaskFinalizationOptions['verify']> = (received) => {
@@ -1026,7 +1026,7 @@ test('host finalization keeps a blocked terminal gate pending for a completed ta
   }
 });
 
-test('host finalization seals a staged summary after core verification and retains its retry input', async () => {
+void test('host finalization seals a staged summary after core verification and retains its retry input', async () => {
   const f = fixture();
   const stagingPath = path.join(f.taskDir, '.delivery-summary.json');
   fs.writeFileSync(stagingPath, `${JSON.stringify({
@@ -1059,7 +1059,7 @@ test('host finalization seals a staged summary after core verification and retai
   }
 });
 
-test('host finalization skips terminal verification and summary when no recovery fact is pending', async () => {
+void test('host finalization skips terminal verification and summary when no recovery fact is pending', async () => {
   const f = fixture();
   fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify({
     ...deliveryStage
@@ -1084,7 +1084,7 @@ test('host finalization skips terminal verification and summary when no recovery
   }
 });
 
-test('host finalization records a terminal verification exception and recovers on replay', async () => {
+void test('host finalization records a terminal verification exception and recovers on replay', async () => {
   const f = fixture();
   fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify({
     ...deliveryStage
@@ -1119,7 +1119,7 @@ test('host finalization records a terminal verification exception and recovers o
   }
 });
 
-test('host finalization re-runs the terminal gate after interruption at the lifecycle boundary', async () => {
+void test('host finalization re-runs the terminal gate after interruption at the lifecycle boundary', async () => {
   const f = fixture();
   const verificationEvents: string[] = [];
   const verify: NonNullable<TaskFinalizationOptions['verify']> = (received) => {
@@ -1154,7 +1154,7 @@ test('host finalization re-runs the terminal gate after interruption at the life
   }
 });
 
-test('host finalization keeps pending terminal verification failed when retry backfill throws', async () => {
+void test('host finalization keeps pending terminal verification failed when retry backfill throws', async () => {
   const f = fixture();
   let verifyCalls = 0;
   const verify: NonNullable<TaskFinalizationOptions['verify']> = (received) => {
@@ -1182,7 +1182,7 @@ test('host finalization keeps pending terminal verification failed when retry ba
   }
 });
 
-test('host finalization keeps a receipt persistence error blocked when warnings are pending', () => {
+void test('host finalization keeps a receipt persistence error blocked when warnings are pending', () => {
   const receipt: TaskFinalizationReceipt = {
     version: 4,
     taskId: TASK_ID,
@@ -1209,7 +1209,7 @@ test('host finalization keeps a receipt persistence error blocked when warnings 
   assert.equal(result.error?.code, 'FINALIZATION_RECEIPT_WRITE_FAILED');
 });
 
-test('host finalization reports lifecycle changes when verification and receipt persistence fail', onPlatforms('linux', 'darwin'), async () => {
+void test('host finalization reports lifecycle changes when verification and receipt persistence fail', onPlatforms('linux', 'darwin'), async () => {
   const f = fixture();
   const receiptDirectory = path.join(taskWorkspaceRoot(f.repoRoot),  'completed', TASK_ID);
   fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify({
@@ -1253,7 +1253,7 @@ test('host finalization reports lifecycle changes when verification and receipt 
   }
 });
 
-test('host finalization resolves a summary warning after a successful retry', async () => {
+void test('host finalization resolves a summary warning after a successful retry', async () => {
   const f = fixture();
   fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify({
     ...deliveryStage
@@ -1287,7 +1287,7 @@ test('host finalization resolves a summary warning after a successful retry', as
   }
 });
 
-test('host finalization revalidates canonical steps when the receipt is absent', async () => {
+void test('host finalization revalidates canonical steps when the receipt is absent', async () => {
   const f = fixture();
   let commentCalls = 0;
   let verifyCalls = 0;
@@ -1313,7 +1313,7 @@ test('host finalization revalidates canonical steps when the receipt is absent',
   }
 });
 
-test('host finalization rejects a current receipt that omits warningProjection', async () => {
+void test('host finalization rejects a current receipt that omits warningProjection', async () => {
   const f = fixture();
   const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('no-op'));
   const verify: NonNullable<TaskFinalizationOptions['verify']> = () => Promise.resolve(verification('pass'));
@@ -1332,7 +1332,7 @@ test('host finalization rejects a current receipt that omits warningProjection',
   }
 });
 
-test('host finalization returns actionable verification gate failures and retries them', async () => {
+void test('host finalization returns actionable verification gate failures and retries them', async () => {
   const f = fixture();
   let commentCalls = 0;
   const timeline: string[] = [];
@@ -1368,7 +1368,7 @@ test('host finalization returns actionable verification gate failures and retrie
   }
 });
 
-test('host finalization supersedes an observed verification target without resolving unobserved targets', async () => {
+void test('host finalization supersedes an observed verification target without resolving unobserved targets', async () => {
   const f = fixture();
   let calls = 0;
   const verify: NonNullable<TaskFinalizationOptions['verify']> = () => {
@@ -1393,7 +1393,7 @@ test('host finalization supersedes an observed verification target without resol
   }
 });
 
-test('host finalization retries only the pending terminal steps after a comment failure', async () => {
+void test('host finalization retries only the pending terminal steps after a comment failure', async () => {
   const f = fixture();
   let commentCalls = 0;
   let verifyCalls = 0;
@@ -1426,7 +1426,7 @@ test('host finalization retries only the pending terminal steps after a comment 
   }
 });
 
-test('host finalization projects every stable warning key for a step before resolving projection', async () => {
+void test('host finalization projects every stable warning key for a step before resolving projection', async () => {
   const f = fixture();
   fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify({
     ...deliveryStage
@@ -1452,7 +1452,7 @@ test('host finalization projects every stable warning key for a step before reso
   }
 });
 
-test('host finalization receipt mutations are lock-bound and scope-safe', async () => {
+void test('host finalization receipt mutations are lock-bound and scope-safe', async () => {
   const f = fixture();
   const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = () => Promise.resolve(platformResult('blocked', {
     error: { code: 'NETWORK_RETRY', message: 'temporary', retryable: true }
@@ -1493,7 +1493,7 @@ test('host finalization receipt mutations are lock-bound and scope-safe', async 
   }
 });
 
-test('host finalization rejects capability mutations for active tasks', async () => {
+void test('host finalization rejects capability mutations for active tasks', async () => {
   const f = fixture();
   const preflight: NonNullable<TaskFinalizationOptions['preflight']> = () => Promise.resolve(verification('fail'));
   const receiptPath = path.join(f.taskDir, '.task-finalization.json');
@@ -1513,7 +1513,7 @@ test('host finalization rejects capability mutations for active tasks', async ()
   }
 });
 
-test('broker commit fails closed on the short-id registry after sandbox preparation', async () => {
+void test('broker commit fails closed on the short-id registry after sandbox preparation', async () => {
   const mutations: Array<[string, (registryPath: string) => void]> = [
     ['missing', (registryPath) => fs.unlinkSync(registryPath)],
     ['malformed JSON', (registryPath) => fs.writeFileSync(registryPath, '{not-json\n')],
@@ -1544,7 +1544,7 @@ test('broker commit fails closed on the short-id registry after sandbox preparat
 });
 
 
-test('finalization exposes missing activity log warnings on completion and replay', async () => {
+void test('finalization exposes missing activity log warnings on completion and replay', async () => {
   const f = fixture();
   try {
     const file = path.join(f.taskDir, 'task.md');
@@ -1560,7 +1560,7 @@ test('finalization exposes missing activity log warnings on completion and repla
 });
 
 
-test('finalization forwards diagnostics from successful verification', async () => {
+void test('finalization forwards diagnostics from successful verification', async () => {
   const f = fixture();
   try {
     const verify: NonNullable<TaskFinalizationOptions['verify']> = () => {

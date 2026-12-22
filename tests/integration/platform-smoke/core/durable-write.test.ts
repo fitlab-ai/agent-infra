@@ -5,7 +5,7 @@ import test from 'node:test';
 import { writeDurableFile } from '../../../../lib/fs/durable-write.ts';
 import { createTempDir, onPlatforms } from '../../../helpers.ts';
 
-test('durable publication distinguishes replacement from immutable creation', onPlatforms('linux', 'darwin'), (t) => {
+void test('durable publication distinguishes replacement from immutable creation', onPlatforms('linux', 'darwin'), (t) => {
   const root = createTempDir('durable-write-');
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const target = path.join(root, 'record');
@@ -18,7 +18,7 @@ test('durable publication distinguishes replacement from immutable creation', on
   assert.deepEqual(fs.readdirSync(root), ['record']);
 });
 
-test('durable publication remains usable when Windows cannot fsync a directory', onPlatforms('win32'), (t) => {
+void test('durable publication remains usable when Windows cannot fsync a directory', onPlatforms('win32'), (t) => {
   const root = createTempDir('durable-write-windows-');
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const target = path.join(root, 'record');
@@ -26,7 +26,7 @@ test('durable publication remains usable when Windows cannot fsync a directory',
   assert.equal(fs.readFileSync(target, 'utf8'), 'windows');
 });
 
-test('durable publication preserves the target and cleans temporary files on sync failure', onPlatforms('linux', 'darwin'), (t) => {
+void test('durable publication preserves the target and cleans temporary files on sync failure', onPlatforms('linux', 'darwin'), (t) => {
   const root = createTempDir('durable-write-failure-');
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const target = path.join(root, 'record');

@@ -25,7 +25,7 @@ const TASK_CONTEXT_SKILL_USAGES: Record<string, string> = {
 
 const TASK_CONTEXT_SKILLS = Object.keys(TASK_CONTEXT_SKILL_USAGES);
 
-test('public task scope registry covers the documented fifteen skills only', () => {
+void test('public task scope registry covers the documented fifteen skills only', () => {
   assert.equal(TASK_CONTEXT_SKILLS.length, 15);
   for (const name of TASK_CONTEXT_SKILLS) assert.equal(isTaskScopeSkill(name), true);
   assert.equal(isTaskScopeSkill('post-release'), false);
@@ -55,7 +55,7 @@ function read(p: string): string {
 // behaves consistently. We do not assert against any prose wording.
 
 for (const name of SHORT_ID_ONLY_SKILLS) {
-  test(`runtime SKILL.md (${name}) declares the SKILL parameter guard`, () => {
+  void test(`runtime SKILL.md (${name}) declares the SKILL parameter guard`, () => {
     const p = path.resolve('.agents/skills', name, 'SKILL.md');
     assert.ok(fs.existsSync(p), `missing runtime SKILL.md for ${name}`);
     const content = read(p);
@@ -65,7 +65,7 @@ for (const name of SHORT_ID_ONLY_SKILLS) {
     );
   });
 
-  test(`zh-CN template SKILL.md (${name}) declares the SKILL parameter guard`, () => {
+  void test(`zh-CN template SKILL.md (${name}) declares the SKILL parameter guard`, () => {
     const p = path.resolve('templates/.agents/skills', name, 'SKILL.zh-CN.md');
     assert.ok(fs.existsSync(p), `missing zh-CN template SKILL.md for ${name}`);
     const content = read(p);
@@ -75,7 +75,7 @@ for (const name of SHORT_ID_ONLY_SKILLS) {
     );
   });
 
-  test(`en template SKILL.md (${name}) declares the SKILL parameter guard`, () => {
+  void test(`en template SKILL.md (${name}) declares the SKILL parameter guard`, () => {
     const p = path.resolve('templates/.agents/skills', name, 'SKILL.en.md');
     assert.ok(fs.existsSync(p), `missing en template SKILL.md for ${name}`);
     const content = read(p);
@@ -87,7 +87,7 @@ for (const name of SHORT_ID_ONLY_SKILLS) {
 }
 
 for (const name of TASK_CONTEXT_SKILLS) {
-  test(`command spec (${name}) declares the approved public grammar`, () => {
+  void test(`command spec (${name}) declares the approved public grammar`, () => {
     assert.equal(commandSpecs[name]?.usage, TASK_CONTEXT_SKILL_USAGES[name]);
   });
 
@@ -96,7 +96,7 @@ for (const name of TASK_CONTEXT_SKILLS) {
     ['English template', path.resolve('templates/.agents/skills', name, 'SKILL.en.md')],
     ['Chinese template', path.resolve('templates/.agents/skills', name, 'SKILL.zh-CN.md')]
   ] as const) {
-    test(`${variant} SKILL.md (${name}) delegates task identity to task-context`, () => {
+    void test(`${variant} SKILL.md (${name}) delegates task identity to task-context`, () => {
       const content = read(p);
       assert.ok(content.includes('agent-infra-internal task-context resolve'));
       if (name !== 'run-manual-validation') {
@@ -105,14 +105,14 @@ for (const name of TASK_CONTEXT_SKILLS) {
     });
   }
 
-  test(`TUI wrappers (${name}) preserve full task-scope arguments`, () => {
+  void test(`TUI wrappers (${name}) preserve full task-scope arguments`, () => {
     const claude = read(path.resolve('.claude/commands', `${name}.md`));
     const opencode = read(path.resolve('.opencode/commands', `${name}.md`));
     assert.ok(claude.includes(`usage: "/${name} ${TASK_CONTEXT_SKILL_USAGES[name]}"`));
     assert.ok(opencode.includes('$ARGUMENTS'));
   });
 
-  test(`TUI templates (${name}) preserve platform-specific argument variables`, () => {
+  void test(`TUI templates (${name}) preserve platform-specific argument variables`, () => {
     for (const locale of ['en', 'zh-CN']) {
       assert.ok(read(path.resolve('templates/.claude/commands', `${name}.${locale}.md`)).includes(`usage: "/${name} ${TASK_CONTEXT_SKILL_USAGES[name]}"`));
       assert.ok(read(path.resolve('templates/.opencode/commands', `${name}.${locale}.md`)).includes('$ARGUMENTS'));

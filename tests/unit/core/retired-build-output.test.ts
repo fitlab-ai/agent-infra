@@ -6,7 +6,7 @@ import path from 'node:path';
 import { onPlatforms } from '../../helpers.ts';
 import { cleanRetiredBuildOutput } from '../../../scripts/retired-build-output.js';
 
-test('retired output cleanup preserves unrelated build output and is idempotent', () => {
+void test('retired output cleanup preserves unrelated build output and is idempotent', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'retired-output-'));
   try {
     for (const file of ['lib/run/index.js', 'lib/server/index.js', 'lib/sandbox/capture.js', 'lib/sandbox/capture.d.ts', 'lib/sandbox/control/server.js']) {
@@ -23,7 +23,7 @@ test('retired output cleanup preserves unrelated build output and is idempotent'
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test('retired output cleanup rejects a symlinked output ancestor without touching its target', onPlatforms('linux', 'darwin'), () => {
+void test('retired output cleanup rejects a symlinked output ancestor without touching its target', onPlatforms('linux', 'darwin'), () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'retired-output-link-'));
   const external = fs.mkdtempSync(path.join(os.tmpdir(), 'retired-output-external-'));
   try {

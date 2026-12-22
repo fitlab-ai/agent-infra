@@ -17,7 +17,7 @@ function fixture() {
   return taskDir;
 }
 
-test('completion facts without optional lifecycleInputs still validate their own output', () => {
+void test('completion facts without optional lifecycleInputs still validate their own output', () => {
   const taskDir = fixture();
   const taskPath = path.join(taskDir, 'task.md');
   const task = fs.readFileSync(taskPath, 'utf8');
@@ -28,7 +28,7 @@ test('completion facts without optional lifecycleInputs still validate their own
   assert.equal(hasValidArtifactCompletion(withoutOptionalInputs, taskDir, 'analysis-r2.md', 'analyze.completed'), true);
 });
 
-test('identity-bearing malformed completion facts remain present and invalid', () => {
+void test('identity-bearing malformed completion facts remain present and invalid', () => {
   const taskDir = fixture();
   const taskPath = path.join(taskDir, 'task.md');
   const task = fs.readFileSync(taskPath, 'utf8');
@@ -43,7 +43,7 @@ test('identity-bearing malformed completion facts remain present and invalid', (
   assert.notEqual(validateArtifactPublication(taskDir, 'analysis', 'analysis-r2.md'), null);
 });
 
-test('missing and empty completion facts remain resumable while a present scalar fails closed', () => {
+void test('missing and empty completion facts remain resumable while a present scalar fails closed', () => {
   const taskDir = createTempDir('completion-facts-empty-');
   const taskPath = path.join(taskDir, 'task.md');
   fs.writeFileSync(path.join(taskDir, 'analysis.md'), '# Analysis\n');

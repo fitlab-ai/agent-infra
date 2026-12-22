@@ -9,12 +9,12 @@ import {
   splitDocumentPlaceholder
 } from '../../../lib/platform/comment-safety.ts';
 
-test('sanitizes normal Markdown while preserving links and lists', () => {
+void test('sanitizes normal Markdown while preserving links and lists', () => {
   const result = sanitizeMarkdownDocument('- [link](https://example.test)\n\n<https://example.test>\n\n1. item\n');
   assert.deepEqual(result, { ok: true, value: '- [link](https://example.test)\n\n<https://example.test>\n\n1. item\n' });
 });
 
-test('encodes raw HTML and comments outside fenced code', () => {
+void test('encodes raw HTML and comments outside fenced code', () => {
   const result = sanitizeMarkdownDocument('<ScRiPt>alert(1)</ScRiPt>\n<!-- hidden -->\n');
   assert.equal(result.ok, true);
   if (result.ok) {
@@ -22,7 +22,7 @@ test('encodes raw HTML and comments outside fenced code', () => {
   }
 });
 
-test('preserves fenced examples but protects reserved control markers', () => {
+void test('preserves fenced examples but protects reserved control markers', () => {
   const input = '```html\n<!-- ordinary example -->\n<!-- sync-pr:TASK-1:summary -->\n<div>example</div>\n```\n';
   const result = sanitizeMarkdownDocument(input, { reservedMarkers: [CONTROL_MARKER_PATTERN] });
   assert.equal(result.ok, true);
@@ -33,7 +33,7 @@ test('preserves fenced examples but protects reserved control markers', () => {
   }
 });
 
-test('fails closed for malformed HTML candidates and unclosed fences', () => {
+void test('fails closed for malformed HTML candidates and unclosed fences', () => {
   const malformedTag = sanitizeMarkdownDocument('<div\n');
   assert.equal(malformedTag.ok, false);
   if (!malformedTag.ok) assert.equal(malformedTag.error.code, 'COMMENT_DOCUMENT_INVALID');
@@ -43,7 +43,7 @@ test('fails closed for malformed HTML candidates and unclosed fences', () => {
   if (!unclosedFence.ok) assert.equal(unclosedFence.error.code, 'COMMENT_DOCUMENT_INVALID');
 });
 
-test('sanitization and safe fences are idempotent and UTF-8 safe', () => {
+void test('sanitization and safe fences are idempotent and UTF-8 safe', () => {
   const input = '中文🙂 &lt;!-- sync-pr:TASK-1:summary --&gt;\n';
   const first = sanitizeMarkdownDocument(input, { reservedMarkers: [CONTROL_MARKER_PATTERN] });
   assert.equal(first.ok, true);
@@ -57,7 +57,7 @@ test('sanitization and safe fences are idempotent and UTF-8 safe', () => {
   assert.ok(Buffer.byteLength(fenced, 'utf8') > 0);
 });
 
-test('splits exactly one canonical placeholder only when it is outside fences and comments', () => {
+void test('splits exactly one canonical placeholder only when it is outside fences and comments', () => {
   const placeholder = '<!-- canonical-pr-change-report -->';
   const split = splitDocumentPlaceholder(`Summary\n${placeholder}\n`, placeholder);
   assert.deepEqual(split, { ok: true, value: { prefix: 'Summary\n', suffix: '\n' } });
@@ -72,6 +72,6 @@ test('splits exactly one canonical placeholder only when it is outside fences an
   }
 });
 
-test('escapes HTML, attributes, and Markdown literal values', () => {
+void test('escapes HTML, attributes, and Markdown literal values', () => {
   assert.equal(escapeHtmlText(`<x a="b"> & 'q'`), '&lt;x a=&quot;b&quot;&gt; &amp; &#39;q&#39;');
 });

@@ -11,13 +11,13 @@ import {
 
 const criticalPhases = [...SANDBOX_CONTROL_REQUIRED_COMPLETION_PHASES];
 
-test('recovery registry covers the remaining broker families', () => {
+void test('recovery registry covers the remaining broker families', () => {
   assert.equal(findSandboxControlRecoveryOperation('task-lifecycle', 'cancel')?.class, 'lifecycle-mutation');
   assert.equal(findSandboxControlRecoveryOperation('task-create', 'create')?.class, 'task-create');
   assert.equal(digestControlRecoveryIntent('task-lifecycle', 'cancel').length, 64);
 });
 
-test('recovery keeps started requests without a terminal result unknown and never reconstructs success', () => {
+void test('recovery keeps started requests without a terminal result unknown and never reconstructs success', () => {
   const binding = operationRecoveryBinding('a'.repeat(32), 'generation-1', 'TASK-20260904-002407', 'task-lifecycle', 'cancel');
   const operation = findSandboxControlRecoveryOperation('task-lifecycle', 'cancel')!;
   const decision = classifySandboxControlRecovery({ operation, binding, startedCommitted: true });
@@ -26,7 +26,7 @@ test('recovery keeps started requests without a terminal result unknown and neve
   });
 });
 
-test('every registered mutation requires a matching domain contract', () => {
+void test('every registered mutation requires a matching domain contract', () => {
   for (const operation of SANDBOX_CONTROL_RECOVERY_OPERATIONS) {
     const binding = operationRecoveryBinding(
       `${operation.family}-${operation.intent}`.padEnd(32, 'x').slice(0, 32),
@@ -52,7 +52,7 @@ test('every registered mutation requires a matching domain contract', () => {
   }
 });
 
-test('recovery matrix distinguishes explicit failure and journal partial state', () => {
+void test('recovery matrix distinguishes explicit failure and journal partial state', () => {
   const lifecycle = findSandboxControlRecoveryOperation('task-lifecycle', 'cancel')!;
   const lifecycleBinding = operationRecoveryBinding('c'.repeat(32), 'generation-3', 'TASK-20260904-002407', lifecycle.family, lifecycle.intent);
   const failed = { requestId: lifecycleBinding.requestId, generation: lifecycleBinding.generation, taskId: lifecycleBinding.taskId, intentDigest: lifecycleBinding.intentDigest, status: 'failed', changed: true };
@@ -67,7 +67,7 @@ test('recovery matrix distinguishes explicit failure and journal partial state',
   }).outcome, 'in-progress');
 });
 
-test('recovery rejects durable terminal results with conflicting bindings', () => {
+void test('recovery rejects durable terminal results with conflicting bindings', () => {
   const operation = findSandboxControlRecoveryOperation('task-create', 'create')!;
   const binding = operationRecoveryBinding('d'.repeat(32), 'generation-5', 'TASK-20260904-002407', operation.family, operation.intent);
   assert.equal(classifySandboxControlRecovery({
@@ -80,7 +80,7 @@ test('recovery rejects durable terminal results with conflicting bindings', () =
   }).outcome, 'unknown');
 });
 
-test('recovery keeps a terminal result unknown when completion audit transitions are incomplete', () => {
+void test('recovery keeps a terminal result unknown when completion audit transitions are incomplete', () => {
   const operation = findSandboxControlRecoveryOperation('task-lifecycle', 'cancel')!;
   const binding = operationRecoveryBinding('e'.repeat(32), 'generation-6', 'TASK-20260904-002407', operation.family, operation.intent);
   const result = {
@@ -96,7 +96,7 @@ test('recovery keeps a terminal result unknown when completion audit transitions
   });
 });
 
-test('conflicting evidence takes precedence over an explicit rejection before start', () => {
+void test('conflicting evidence takes precedence over an explicit rejection before start', () => {
   const operation = findSandboxControlRecoveryOperation('task-create', 'create')!;
   const binding = operationRecoveryBinding('f'.repeat(32), 'generation', null, operation.family, operation.intent);
   assert.deepEqual(classifySandboxControlRecovery({

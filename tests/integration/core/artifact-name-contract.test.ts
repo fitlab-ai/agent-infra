@@ -10,7 +10,7 @@ import { sha256File } from '../../../lib/task/artifact-receipts.ts';
 import { createTempDir } from '../../helpers.ts';
 
 for (const consumer of ['lifecycle facts', 'review selection'] as const) {
-  test(`${consumer} uses only canonical artifact identities`, () => {
+  void test(`${consumer} uses only canonical artifact identities`, () => {
     const root = createTempDir('artifact-name-contract-');
     const content = '---\nid: TASK-20260909-160000\nstatus: active\n---\n# Task\n';
     try {

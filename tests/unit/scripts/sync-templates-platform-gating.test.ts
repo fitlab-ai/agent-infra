@@ -54,7 +54,7 @@ function withStubbedExecSync<T>(fn: () => T | Promise<T>): Promise<T> {
     });
 }
 
-test("gitlab projects skip github-owned managed directories", async () => withStubbedExecSync(async () => {
+void test("gitlab projects skip github-owned managed directories", async () => withStubbedExecSync(async () => {
   const tmpDir = createTempDir("ai-collab-platform-gating-");
 
   try {
@@ -87,7 +87,7 @@ test("gitlab projects skip github-owned managed directories", async () => withSt
   }
 }));
 
-test("platform switch removes stale github-owned files", async () => withStubbedExecSync(async () => {
+void test("platform switch removes stale github-owned files", async () => withStubbedExecSync(async () => {
   const tmpDir = createTempDir("ai-collab-platform-switch-");
 
   try {
@@ -116,7 +116,7 @@ test("platform switch removes stale github-owned files", async () => withStubbed
   }
 }));
 
-test("shared hooks are distributed to all platforms", async () => withStubbedExecSync(async () => {
+void test("shared hooks are distributed to all platforms", async () => withStubbedExecSync(async () => {
   const platforms = ["github", "gitlab", "gitea", "custom"];
 
   for (const platformType of platforms) {
@@ -152,7 +152,7 @@ test("shared hooks are distributed to all platforms", async () => withStubbedExe
   }
 }));
 
-test("custom platforms skip all known-platform directories", async () => withStubbedExecSync(async () => {
+void test("custom platforms skip all known-platform directories", async () => withStubbedExecSync(async () => {
   const tmpDir = createTempDir("ai-collab-custom-platform-skip-");
 
   try {
@@ -183,7 +183,7 @@ test("custom platforms skip all known-platform directories", async () => withStu
   }
 }));
 
-test("platform switch only removes guarded workflows with provable official ownership", async () => withStubbedExecSync(async () => {
+void test("platform switch only removes guarded workflows with provable official ownership", async () => withStubbedExecSync(async () => {
   const tmpDir = createTempDir("ai-collab-guarded-platform-switch-");
 
   try {

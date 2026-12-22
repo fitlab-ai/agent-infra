@@ -61,7 +61,7 @@ function npmRunner(prefix: string, root: string, status = 0, calls: string[][] =
   };
 }
 
-test("host command resolution honors Windows PATHEXT and batch shell rules", () => {
+void test("host command resolution honors Windows PATHEXT and batch shell rules", () => {
   const root = createTempDir("agent-infra-host-command-");
   try {
     const binDir = path.join(root, "node");
@@ -77,7 +77,7 @@ test("host command resolution honors Windows PATHEXT and batch shell rules", () 
   }
 });
 
-test("POSIX command resolution skips a non-executable earlier PATH file", onPlatforms("linux", "darwin"), () => {
+void test("POSIX command resolution skips a non-executable earlier PATH file", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("agent-infra-host-command-mode-");
   try {
     const first = path.join(root, "first");
@@ -94,7 +94,7 @@ test("POSIX command resolution skips a non-executable earlier PATH file", onPlat
   }
 });
 
-test("POSIX command resolution uses PATH instead of a non-standard Path variable", onPlatforms("linux", "darwin"), () => {
+void test("POSIX command resolution uses PATH instead of a non-standard Path variable", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("agent-infra-host-command-path-case-");
   try {
     const first = path.join(root, "first");
@@ -111,7 +111,7 @@ test("POSIX command resolution uses PATH instead of a non-standard Path variable
   }
 });
 
-test("POSIX command resolution preserves the current directory for an empty PATH entry", onPlatforms("linux", "darwin"), () => {
+void test("POSIX command resolution preserves the current directory for an empty PATH entry", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("agent-infra-host-command-empty-path-");
   const previousCwd = process.cwd();
   try {
@@ -131,7 +131,7 @@ test("POSIX command resolution preserves the current directory for an empty PATH
   }
 });
 
-test("Windows command resolution tries uppercase PATHEXT candidates", onPlatforms("linux"), () => {
+void test("Windows command resolution tries uppercase PATHEXT candidates", onPlatforms("linux"), () => {
   const root = createTempDir("agent-infra-host-command-win-case-");
   try {
     const uppercase = path.join(root, "probe.CMD");
@@ -146,7 +146,7 @@ test("Windows command resolution tries uppercase PATHEXT candidates", onPlatform
   }
 });
 
-test("unresolved command resolution preserves the original command name", () => {
+void test("unresolved command resolution preserves the original command name", () => {
   const root = createTempDir("agent-infra-host-command-unresolved-");
   try {
     const command = "missing-agent-infra-command";
@@ -157,7 +157,7 @@ test("unresolved command resolution preserves the original command name", () => 
   }
 });
 
-test("self-update rejects a manager resolved from an empty POSIX PATH entry", onPlatforms("linux", "darwin"), () => {
+void test("self-update rejects a manager resolved from an empty POSIX PATH entry", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("agent-infra-self-update-empty-path-");
   const previousCwd = process.cwd();
   try {
@@ -183,7 +183,7 @@ test("self-update rejects a manager resolved from an empty POSIX PATH entry", on
   }
 });
 
-test("Windows npm source accepts a Node manager directory separate from global packages", () => {
+void test("Windows npm source accepts a Node manager directory separate from global packages", () => {
   const root = createTempDir("agent-infra-self-update-win-");
   try {
     const prefix = path.join(root, "AppData", "npm");
@@ -218,7 +218,7 @@ test("Windows npm source accepts a Node manager directory separate from global p
   }
 });
 
-test("POSIX npm source rejects a manager outside its global prefix", onPlatforms("linux", "darwin"), () => {
+void test("POSIX npm source rejects a manager outside its global prefix", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("agent-infra-self-update-posix-");
   try {
     const prefix = path.join(root, "prefix");
@@ -241,7 +241,7 @@ test("POSIX npm source rejects a manager outside its global prefix", onPlatforms
   }
 });
 
-test("POSIX npm source accepts a symlinked npm entry point", onPlatforms("linux", "darwin"), () => {
+void test("POSIX npm source accepts a symlinked npm entry point", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("agent-infra-self-update-npm-link-");
   try {
     const prefix = path.join(root, "prefix");
@@ -268,7 +268,7 @@ test("POSIX npm source accepts a symlinked npm entry point", onPlatforms("linux"
   }
 });
 
-test("manager failure returns the manager exit code without success output contract", onPlatforms("linux", "darwin"), () => {
+void test("manager failure returns the manager exit code without success output contract", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("agent-infra-self-update-failure-");
   try {
     const prefix = path.join(root, "prefix");
@@ -291,7 +291,7 @@ test("manager failure returns the manager exit code without success output contr
   }
 });
 
-test("Homebrew source uses the formula manager without probing npm", onPlatforms("linux", "darwin"), () => {
+void test("Homebrew source uses the formula manager without probing npm", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("agent-infra-self-update-brew-");
   try {
     const homebrewRoot = path.join(root, "homebrew");
@@ -324,7 +324,7 @@ test("Homebrew source uses the formula manager without probing npm", onPlatforms
   }
 });
 
-test("self-update rejects a package root that does not match npm global root", onPlatforms("linux", "darwin"), () => {
+void test("self-update rejects a package root that does not match npm global root", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("agent-infra-self-update-package-root-");
   try {
     const prefix = path.join(root, "prefix");
@@ -347,7 +347,7 @@ test("self-update rejects a package root that does not match npm global root", o
   }
 });
 
-test("self-update rejects a package name that is not agent-infra", onPlatforms("linux", "darwin"), () => {
+void test("self-update rejects a package name that is not agent-infra", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("agent-infra-self-update-package-name-");
   try {
     const prefix = path.join(root, "prefix");
@@ -374,7 +374,7 @@ test("self-update rejects a package name that is not agent-infra", onPlatforms("
   }
 });
 
-test("self-update rejects PATH shadowing from a different installed package", onPlatforms("linux", "darwin"), () => {
+void test("self-update rejects PATH shadowing from a different installed package", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("agent-infra-self-update-shadow-");
   try {
     const prefix = path.join(root, "prefix");
@@ -401,7 +401,7 @@ test("self-update rejects PATH shadowing from a different installed package", on
   }
 });
 
-test("self-update refuses when npm and Homebrew both claim the package", onPlatforms("linux", "darwin"), () => {
+void test("self-update refuses when npm and Homebrew both claim the package", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("agent-infra-self-update-dual-");
   try {
     const prefix = path.join(root, "prefix");
@@ -436,7 +436,7 @@ test("self-update refuses when npm and Homebrew both claim the package", onPlatf
   }
 });
 
-test("self-update fails closed when no package manager is on PATH", onPlatforms("linux", "darwin"), () => {
+void test("self-update fails closed when no package manager is on PATH", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("agent-infra-self-update-no-manager-");
   try {
     const { entry } = makePackage(path.join(root, "prefix", "node_modules"));
@@ -458,7 +458,7 @@ test("self-update fails closed when no package manager is on PATH", onPlatforms(
   }
 });
 
-test("self-update refuses a manager that disappears after probing", onPlatforms("linux", "darwin"), () => {
+void test("self-update refuses a manager that disappears after probing", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("agent-infra-self-update-drift-");
   try {
     const prefix = path.join(root, "prefix");
@@ -490,7 +490,7 @@ test("self-update refuses a manager that disappears after probing", onPlatforms(
   }
 });
 
-test("self-update returns 1 for manager signal and spawn failures", onPlatforms("linux", "darwin"), () => {
+void test("self-update returns 1 for manager signal and spawn failures", onPlatforms("linux", "darwin"), () => {
   for (const failure of [
     { signal: "SIGTERM" as NodeJS.Signals },
     { error: new Error("spawn failed") }

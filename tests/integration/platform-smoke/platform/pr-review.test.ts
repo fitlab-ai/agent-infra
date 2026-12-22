@@ -92,14 +92,14 @@ function writeReviewArtifact(root: string, body: string, artifact = 'pr-review.m
 
 const IDENTITY = { scope: 'TASK-20260101-000001', round: 1, commitSha: 'a'.repeat(40) };
 
-test('reviewMarker and reviewedCommitMarker define the marker contract', () => {
+void test('reviewMarker and reviewedCommitMarker define the marker contract', () => {
   assert.equal(reviewMarker({ scope: 'TASK-20260101-000001', round: 1, commitSha: 'a' }), '<!-- review-pr:TASK-20260101-000001:r1 -->');
   assert.equal(reviewMarker({ scope: 'pr42', round: 2, commitSha: 'b' }), '<!-- review-pr:pr42:r2 -->');
   assert.match(reviewMarker({ scope: 'TASK-20260101-000001', round: 3, commitSha: 'c', resource: { kind: 'id', value: 'type:42' } }), /^<!-- review-pr:pr:[A-Za-z0-9_-]+:r3 -->$/);
   assert.equal(reviewedCommitMarker('a'.repeat(40)), `<!-- reviewed-commit: ${'a'.repeat(40)} -->`);
 });
 
-test('publishPrReview generates the marker on first publish and the body starts with it', async () => {
+void test('publishPrReview generates the marker on first publish and the body starts with it', async () => {
   const root = fixture();
   try {
     const mock = mockClient();
@@ -115,7 +115,7 @@ test('publishPrReview generates the marker on first publish and the body starts 
   }
 });
 
-test('task-scoped PR review publication is recorded by the shared platform queue', async () => {
+void test('task-scoped PR review publication is recorded by the shared platform queue', async () => {
   const root = fixture();
   const taskId = 'TASK-20260101-000001';
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -155,7 +155,7 @@ test('task-scoped PR review publication is recorded by the shared platform queue
   }
 });
 
-test('task-scoped PR review publication rejects a missing report before queueing or publishing', async () => {
+void test('task-scoped PR review publication rejects a missing report before queueing or publishing', async () => {
   const root = fixture();
   const taskId = IDENTITY.scope;
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -185,7 +185,7 @@ test('task-scoped PR review publication rejects a missing report before queueing
   }
 });
 
-test('task-scoped PR review publication rejects a report that references another body file', async () => {
+void test('task-scoped PR review publication rejects a report that references another body file', async () => {
   const root = fixture();
   const taskId = IDENTITY.scope;
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -216,7 +216,7 @@ test('task-scoped PR review publication rejects a report that references another
   }
 });
 
-test('PR review recovery recognizes an accepted review before retrying its queued write', async () => {
+void test('PR review recovery recognizes an accepted review before retrying its queued write', async () => {
   const root = fixture();
   const taskId = IDENTITY.scope;
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -253,7 +253,7 @@ test('PR review recovery recognizes an accepted review before retrying its queue
   }
 });
 
-test('PR review recovery fails closed when its canonical body changes after queuing', async () => {
+void test('PR review recovery fails closed when its canonical body changes after queuing', async () => {
   const root = fixture();
   const taskId = IDENTITY.scope;
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -289,7 +289,7 @@ test('PR review recovery fails closed when its canonical body changes after queu
   }
 });
 
-test('PR review recovery stops when the journal target differs from its persisted resource identity', async () => {
+void test('PR review recovery stops when the journal target differs from its persisted resource identity', async () => {
   const root = fixture();
   const taskId = IDENTITY.scope;
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -323,7 +323,7 @@ test('PR review recovery stops when the journal target differs from its persiste
   }
 });
 
-test('PR review recovery rejects the same PR identity in a different provider scope before listing or writing', async () => {
+void test('PR review recovery rejects the same PR identity in a different provider scope before listing or writing', async () => {
   const root = fixture('other/widgets');
   const taskId = IDENTITY.scope;
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -357,7 +357,7 @@ test('PR review recovery rejects the same PR identity in a different provider sc
   }
 });
 
-test('PR review publisher rejects a resource identity changed by the current provider', async () => {
+void test('PR review publisher rejects a resource identity changed by the current provider', async () => {
   const root = fixture();
   try {
     const mock = mockClient();
@@ -380,7 +380,7 @@ test('PR review publisher rejects a resource identity changed by the current pro
   }
 });
 
-test('publishPrReview is idempotent: replay with the same marker and commit is a no-op', async () => {
+void test('publishPrReview is idempotent: replay with the same marker and commit is a no-op', async () => {
   const root = fixture();
   try {
     const existingBody = `${reviewMarker(IDENTITY)}\n<!-- reviewed-commit: ${IDENTITY.commitSha} -->\n\n## Findings`;
@@ -393,7 +393,7 @@ test('publishPrReview is idempotent: replay with the same marker and commit is a
   }
 });
 
-test('publishPrReview fails with REVIEW_MARKER_CONFLICT when the marker targets a different commit', async () => {
+void test('publishPrReview fails with REVIEW_MARKER_CONFLICT when the marker targets a different commit', async () => {
   const root = fixture();
   try {
     const existingBody = `${reviewMarker(IDENTITY)}\n<!-- reviewed-commit: ${'b'.repeat(40)} -->\n\n## Findings`;
@@ -407,7 +407,7 @@ test('publishPrReview fails with REVIEW_MARKER_CONFLICT when the marker targets 
   }
 });
 
-test('publishPrReview rejects a scope that would break the marker contract', async () => {
+void test('publishPrReview rejects a scope that would break the marker contract', async () => {
   const root = fixture();
   try {
     const mock = mockClient();
@@ -427,7 +427,7 @@ test('publishPrReview rejects a scope that would break the marker contract', asy
   }
 });
 
-test('publishPrReview reconciles a lost POST by re-listing and marking CREATE_RECONCILED', async () => {
+void test('publishPrReview reconciles a lost POST by re-listing and marking CREATE_RECONCILED', async () => {
   const root = fixture();
   try {
     const mock = mockClient({ failPostTimes: 1 });
@@ -439,7 +439,7 @@ test('publishPrReview reconciles a lost POST by re-listing and marking CREATE_RE
   }
 });
 
-test('publishPrReview blocks when a retryable POST cannot be reconciled', async () => {
+void test('publishPrReview blocks when a retryable POST cannot be reconciled', async () => {
   const root = fixture();
   try {
     // Force the POST to fail transiently without recording the review.
@@ -469,7 +469,7 @@ test('publishPrReview blocks when a retryable POST cannot be reconciled', async 
   }
 });
 
-test('listPrReviews returns normalized review entries', async () => {
+void test('listPrReviews returns normalized review entries', async () => {
   const root = fixture();
   try {
     const mock = mockClient({ initial: [

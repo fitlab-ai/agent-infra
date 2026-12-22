@@ -132,14 +132,14 @@ async function check(taskDir: string) {
   });
 }
 
-test('manual-validation check passes when no review-code artifact exists', async () => {
+void test('manual-validation check passes when no review-code artifact exists', async () => {
   const taskDir = fixture([]);
   const result = await check(taskDir);
   assert.equal(result.status, 'pass');
   assert.match(result.message, /No review-code artifact/);
 });
 
-test('manual-validation check passes when the latest review-code has zero pending items', async () => {
+void test('manual-validation check passes when the latest review-code has zero pending items', async () => {
   const taskDir = fixture([]);
   markReviewCodeCompleted(taskDir, REVIEW_CODE_MV_1.replace('**人工校验**：1', '**人工校验**：0'));
   const result = await check(taskDir);
@@ -147,7 +147,7 @@ test('manual-validation check passes when the latest review-code has zero pendin
   assert.match(result.message, /No pending manual validation items/);
 });
 
-test('manual-validation check fails when pending items exist without a manual-validation artifact', async () => {
+void test('manual-validation check fails when pending items exist without a manual-validation artifact', async () => {
   const taskDir = fixture([]);
   markReviewCodeCompleted(taskDir, REVIEW_CODE_MV_1);
   const result = await check(taskDir);
@@ -155,7 +155,7 @@ test('manual-validation check fails when pending items exist without a manual-va
   assert.match(result.message, /manual validation item\(s\) pending/);
 });
 
-test('manual-validation check fails when the artifact exists but completion is not recorded', async () => {
+void test('manual-validation check fails when the artifact exists but completion is not recorded', async () => {
   const taskDir = fixture([
     '- 2026-01-01 00:00:00+00:00 — **Review Code (Round 1)** by claude — Verdict: Approved, blockers: 0, major: 0, minor: 0, Manual-validation: 1 → review-code.md'
   ]);
@@ -166,7 +166,7 @@ test('manual-validation check fails when the artifact exists but completion is n
   assert.match(result.message, /receipt is unavailable/);
 });
 
-test('manual validation uses receipt times independent of activity log', async () => {
+void test('manual validation uses receipt times independent of activity log', async () => {
   const taskDir = fixture([]);
   markReviewCodeCompleted(taskDir, REVIEW_CODE_MV_1);
   addCommittedManualValidation(taskDir, false);
@@ -178,7 +178,7 @@ test('manual validation uses receipt times independent of activity log', async (
   }
 });
 
-test('manual validation must be strictly later than the latest review completion', async () => {
+void test('manual validation must be strictly later than the latest review completion', async () => {
   for (const [reviewTime, expected] of [
     ['2026-01-01 08:00:00+08:00', 'pass'],
     ['2026-01-01 00:00:01+00:00', 'fail'],
@@ -191,7 +191,7 @@ test('manual validation must be strictly later than the latest review completion
   }
 });
 
-test('manual validation fails if review completion time is missing or invalid', async () => {
+void test('manual validation fails if review completion time is missing or invalid', async () => {
   for (const reviewTime of ['', 'invalid']) {
     const taskDir = fixture([]);
     markReviewCodeCompleted(taskDir, REVIEW_CODE_MV_1, reviewTime);
@@ -200,7 +200,7 @@ test('manual validation fails if review completion time is missing or invalid', 
   }
 });
 
-test('the latest review receipt determines whether manual validation is stale', async () => {
+void test('the latest review receipt determines whether manual validation is stale', async () => {
   const taskDir = fixture([]);
   fs.writeFileSync(path.join(taskDir, 'review-code-r2.md'), REVIEW_CODE_MV_1);
   markReviewCodeCompleted(taskDir, REVIEW_CODE_MV_1, '2026-01-01 00:00:02+00:00');
@@ -214,7 +214,7 @@ test('the latest review receipt determines whether manual validation is stale', 
   assert.equal((await check(taskDir)).status, 'fail');
 });
 
-test('manual validation fails if the review has no lifecycle receipt', async () => {
+void test('manual validation fails if the review has no lifecycle receipt', async () => {
   const taskDir = fixture([]);
   markReviewCodeCompleted(taskDir, REVIEW_CODE_MV_1);
   addCommittedManualValidation(taskDir, false);

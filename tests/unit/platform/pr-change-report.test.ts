@@ -125,7 +125,7 @@ function identity(): PullRequestIdentity {
   };
 }
 
-test('task intent digest ignores lifecycle metadata but changes with task semantics', () => {
+void test('task intent digest ignores lifecycle metadata but changes with task semantics', () => {
   const base = [
     '# 任务：Example', '', '## 描述', '', 'Implement the report.', '', '## 上下文', '', '- **分支**：feature'
   ].join('\n');
@@ -142,13 +142,13 @@ test('task intent digest ignores lifecycle metadata but changes with task semant
   }
 });
 
-test('task intent digest fails closed when semantic boundaries are incomplete', () => {
+void test('task intent digest fails closed when semantic boundaries are incomplete', () => {
   const result = taskIntentDigest('# 任务：Example\n\n## 描述\nMissing context');
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.error.code, 'TASK_SEMANTIC_INPUT_INVALID');
 });
 
-test('report builder derives route and formal review from the six checks', () => {
+void test('report builder derives route and formal review from the six checks', () => {
   const digest = 'd'.repeat(64);
   const result = buildPrChangeReport(identity(), digest, mechanical(), candidate(digest));
   assert.equal(result.ok, true);
@@ -160,7 +160,7 @@ test('report builder derives route and formal review from the six checks', () =>
   }
 });
 
-test('report validation accepts a negative aggregate byte delta', () => {
+void test('report validation accepts a negative aggregate byte delta', () => {
   const value = mechanical();
   const file = { ...value.full.files[0]!, oldBytes: 20, newBytes: 10, netBytes: -10 };
   const built = buildPrChangeReport(identity(), 'd'.repeat(64), {
@@ -171,7 +171,7 @@ test('report validation accepts a negative aggregate byte delta', () => {
   if (built.ok) assert.equal(validatePrChangeReport(built.value).ok, true);
 });
 
-test('report validation rejects reserved comment controls in rendered text', () => {
+void test('report validation rejects reserved comment controls in rendered text', () => {
   const digest = 'd'.repeat(64);
   const unsafe = candidate(digest);
   unsafe.checks[0] = {
@@ -183,7 +183,7 @@ test('report validation rejects reserved comment controls in rendered text', () 
   if (!result.ok) assert.equal(result.error.code, 'PR_CHANGE_REPORT_INVALID');
 });
 
-test('report validation rejects inconsistent totals and verdict facts', () => {
+void test('report validation rejects inconsistent totals and verdict facts', () => {
   const digest = 'd'.repeat(64);
   const built = buildPrChangeReport(identity(), digest, mechanical(), candidate(digest));
   assert.equal(built.ok, true);
@@ -198,7 +198,7 @@ test('report validation rejects inconsistent totals and verdict facts', () => {
   }
 });
 
-test('mechanical and persisted reports require a merge-base diff ending at the PR head', () => {
+void test('mechanical and persisted reports require a merge-base diff ending at the PR head', () => {
   const digest = 'd'.repeat(64);
   const diff = mechanical();
   assert.equal(validateMechanicalReport(diff).ok, true);
@@ -214,7 +214,7 @@ test('mechanical and persisted reports require a merge-base diff ending at the P
   assert.equal(validatePrChangeReport(badMergeBase).ok, false);
 });
 
-test('mechanical and persisted reports reject file totals that do not match the full diff', () => {
+void test('mechanical and persisted reports reject file totals that do not match the full diff', () => {
   const digest = 'd'.repeat(64);
   const diff = mechanical();
   const badTotals = structuredClone(diff);
@@ -228,7 +228,7 @@ test('mechanical and persisted reports reject file totals that do not match the 
   assert.equal(validatePrChangeReport(badReportTotals).ok, false);
 });
 
-test('summary body requires one placeholder and core renders the canonical report', () => {
+void test('summary body requires one placeholder and core renders the canonical report', () => {
   const digest = 'd'.repeat(64);
   const built = buildPrChangeReport(identity(), digest, mechanical(), candidate(digest));
   assert.equal(built.ok, true);
@@ -248,7 +248,7 @@ test('summary body requires one placeholder and core renders the canonical repor
   }
 });
 
-test('canonical module summary reports full-PR allocations and escapes table pipes', () => {
+void test('canonical module summary reports full-PR allocations and escapes table pipes', () => {
   const files = withLocations([
     { status: 'M', oldPath: 'lib/report.ts', newPath: 'lib/report.ts', additions: 4, deletions: 2, oldBytes: 20, newBytes: 30, netBytes: 10 },
     { status: 'M', oldPath: 'assets/chart.bin', newPath: 'assets/chart.bin', additions: null, deletions: null, oldBytes: 4, newBytes: 8, netBytes: 4 }
@@ -267,7 +267,7 @@ test('canonical module summary reports full-PR allocations and escapes table pip
   assert.match(rendered, /行为变化：Validate and render typed content\./u);
 });
 
-test('canonical module summary keeps binary full-PR lines unknown', () => {
+void test('canonical module summary keeps binary full-PR lines unknown', () => {
   const digest = 'd'.repeat(64); const diff = categorizedMechanical();
   const built = buildPrChangeReport(identity(), digest, diff, candidate(digest, diff));
   assert.equal(built.ok, true); if (!built.ok) return;
@@ -276,7 +276,7 @@ test('canonical module summary keeps binary full-PR lines unknown', () => {
   assert.match(rendered, /不可计行文件/u);
 });
 
-test('canonical report renders high-level change categories and all six precheck details', () => {
+void test('canonical report renders high-level change categories and all six precheck details', () => {
   const digest = 'd'.repeat(64);
   const value = categorizedMechanical();
   const precheck = detailedCandidate(digest, value);
@@ -309,7 +309,7 @@ test('canonical report renders high-level change categories and all six precheck
   assert.equal(rendered, renderCanonicalChangeReport(built.value));
 });
 
-test('canonical report escapes precheck paths, rationales, and evidence details', () => {
+void test('canonical report escapes precheck paths, rationales, and evidence details', () => {
   const digest = 'd'.repeat(64);
   const precheck = candidate(digest);
   precheck.checks[0] = {
@@ -326,7 +326,7 @@ test('canonical report escapes precheck paths, rationales, and evidence details'
   assert.match(rendered, /<code>checks\/&lt;unsafe&gt;\.ts<\/code>:10-11：Detail &lt;img alt=&quot;x&quot;&gt; &amp; &#39;quote&#39;/);
 });
 
-test('canonical report renders nullable evidence line endpoints without null text', () => {
+void test('canonical report renders nullable evidence line endpoints without null text', () => {
   const digest = 'd'.repeat(64);
   const precheck = candidate(digest);
   precheck.checks[0] = {
@@ -351,7 +351,7 @@ test('canonical report renders nullable evidence line endpoints without null tex
   assert.match(rendered, /<code>checks\/end-only\.ts<\/code>:12：End line only\./);
 });
 
-test('canonical report lists bounded text representatives with stable tie ordering and classifications', () => {
+void test('canonical report lists bounded text representatives with stable tie ordering and classifications', () => {
   const digest = 'd'.repeat(64);
   const diff = representativeMechanical();
   const built = buildPrChangeReport(identity(), digest, diff, candidate(digest, diff));
@@ -364,7 +364,7 @@ test('canonical report lists bounded text representatives with stable tie orderi
   assert.match(rendered, /- 绝对净字节变化最大（仅文本文件，最多展示 3 个）：\n  - <code>tests\/removed\.test\.ts<\/code>（测试与校验）：净字节 -300，绝对变化 300。\n  - <code>templates\/large\.md<\/code>（模板与生成内容）：净字节 \+90，绝对变化 90。\n  - <code>lib\/large\.ts<\/code>（运行时代码）：净字节 \+10，绝对变化 10。/);
 });
 
-test('canonical report renders a text rename as a path change without content labels', () => {
+void test('canonical report renders a text rename as a path change without content labels', () => {
   const digest = 'd'.repeat(64);
   const value = representativeMechanical();
   value.full.files = withLocations([{ status: 'R100', oldPath: 'lib/old.ts', newPath: 'tests/new.test.ts', additions: 0, deletions: 0, oldBytes: 10, newBytes: 10, netBytes: 0 }]);
@@ -378,7 +378,7 @@ test('canonical report renders a text rename as a path change without content la
   assert.match(rendered, /- 绝对净字节变化最大（仅文本文件，最多展示 3 个）：\n  - <code>lib\/old\.ts<\/code> → <code>tests\/new\.test\.ts<\/code>（测试与校验）：净字节 \+0，绝对变化 0。/);
 });
 
-test('canonical report omits binary-only changes from representative summaries', () => {
+void test('canonical report omits binary-only changes from representative summaries', () => {
   const digest = 'd'.repeat(64);
   const value = representativeMechanical();
   value.full.files = withLocations([{ status: 'M', oldPath: 'README.md', newPath: 'README.md', additions: null, deletions: null, oldBytes: 600, newBytes: 300, netBytes: -300 }]);
@@ -392,7 +392,7 @@ test('canonical report omits binary-only changes from representative summaries',
   assert.match(rendered, /- 绝对净字节变化最大（仅文本文件，最多展示 3 个）：\n  - 无可比较的文本文件。/);
 });
 
-test('typed functional groups derive counts from exact locations and reject overlapping or missing lines', () => {
+void test('typed functional groups derive counts from exact locations and reject overlapping or missing lines', () => {
   const digest = 'd'.repeat(64);
   const diff = representativeMechanical();
   const built = buildPrChangeReport(identity(), digest, diff, candidate(digest, diff));
@@ -424,7 +424,7 @@ test('typed functional groups derive counts from exact locations and reject over
   if (!unknownFile.ok) assert.match(unknownFile.error.message, /wrong path or direction/u);
 });
 
-test('changed positions can split one file across functions and retain shared attribution', () => {
+void test('changed positions can split one file across functions and retain shared attribution', () => {
   const digest = 'd'.repeat(64);
   const diff = mechanical();
   const value = candidate(digest, diff);
@@ -449,7 +449,7 @@ test('changed positions can split one file across functions and retain shared at
   }
 });
 
-test('functional groups reject files that disagree with their allocated locations', () => {
+void test('functional groups reject files that disagree with their allocated locations', () => {
   const digest = 'd'.repeat(64);
   const files = withLocations([
     { status: 'A', oldPath: null, newPath: 'src/added.ts', additions: 1, deletions: 0, oldBytes: 0, newBytes: 4, netBytes: 4 },
@@ -469,7 +469,7 @@ test('functional groups reject files that disagree with their allocated location
   assert.equal(built.ok, false);
 });
 
-test('a text file with every changed line explicitly unassigned need not belong to a functional group', () => {
+void test('a text file with every changed line explicitly unassigned need not belong to a functional group', () => {
   const digest = 'd'.repeat(64);
   const files = withLocations([
     { status: 'A', oldPath: null, newPath: 'src/assigned.ts', additions: 1, deletions: 0, oldBytes: 0, newBytes: 4, netBytes: 4 },
@@ -498,7 +498,7 @@ test('a text file with every changed line explicitly unassigned need not belong 
   }
 });
 
-test('typed group structure requires nested test coverage and rejects hand-entered counts', () => {
+void test('typed group structure requires nested test coverage and rejects hand-entered counts', () => {
   const digest = 'd'.repeat(64);
   const incomplete = JSON.parse(JSON.stringify(candidate(digest))) as Record<string, unknown>;
   const incompleteChecks = incomplete.checks as Array<Record<string, unknown>>;
@@ -515,7 +515,7 @@ test('typed group structure requires nested test coverage and rejects hand-enter
   assert.equal(validatePrecheckCandidate(withManualCounts).ok, false);
 });
 
-test('canonical report summarizes a precheck review route in Chinese', () => {
+void test('canonical report summarizes a precheck review route in Chinese', () => {
   const digest = 'd'.repeat(64);
   const precheck = candidate(digest);
   precheck.checks[0] = { ...precheck.checks[0]!, verdict: 'needs-review' };
@@ -531,7 +531,7 @@ test('canonical report summarizes a precheck review route in Chinese', () => {
   assert.match(precheckSection, /Matches the approved task scope\./);
 });
 
-test('atomic report writes are readable and reject symlink consumption', (t) => {
+void test('atomic report writes are readable and reject symlink consumption', (t) => {
   const root = createTempDir('pr-change-report-');
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const digest = 'd'.repeat(64);

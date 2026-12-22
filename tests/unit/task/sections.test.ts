@@ -10,7 +10,7 @@ function parse(content: string) {
   return parseTable(content, { sectionAliases: aliases, columns });
 }
 
-test('parseTable reads English and Chinese sections with LF or CRLF', () => {
+void test('parseTable reads English and Chinese sections with LF or CRLF', () => {
   for (const [heading, eol] of [['Ledger', '\n'], ['账本', '\r\n']] as const) {
     const content = [`## ${heading}`, '', '| id | message |', '|----|---------|', '| X-1 | value |', ''].join(eol);
     const table = parse(content);
@@ -19,12 +19,12 @@ test('parseTable reads English and Chinese sections with LF or CRLF', () => {
   }
 });
 
-test('parseTable decodes escaped pipes and backslashes', () => {
+void test('parseTable decodes escaped pipes and backslashes', () => {
   const table = parse('## Ledger\n\n| id | message |\n|----|---------|\n| X-1 | a \\| b \\\\ c |\n');
   assert.equal(table?.rows[0]?.values.message, 'a | b \\ c');
 });
 
-test('parseTable fails closed on ambiguous sections, duplicate keys, malformed rows, and unclosed escapes', () => {
+void test('parseTable fails closed on ambiguous sections, duplicate keys, malformed rows, and unclosed escapes', () => {
   const fixtures = [
     '## Ledger\n\n| id | message |\n|----|---------|\n\n## 账本\n\n| id | message |\n|----|---------|\n',
     '## Ledger\n\n| id | message |\n|----|---------|\n| X-1 | a |\n| X-1 | b |\n',
@@ -36,7 +36,7 @@ test('parseTable fails closed on ambiguous sections, duplicate keys, malformed r
   }
 });
 
-test('parseTable distinguishes a missing section from a section with the wrong schema', () => {
+void test('parseTable distinguishes a missing section from a section with the wrong schema', () => {
   assert.equal(parse('# Task\n'), null);
   assert.throws(
     () => parse('## Ledger\n\n| id | detail |\n|----|--------|\n'),
@@ -44,7 +44,7 @@ test('parseTable distinguishes a missing section from a section with the wrong s
   );
 });
 
-test('section reads and writes ignore fenced headings and preserve outside bytes and EOLs', () => {
+void test('section reads and writes ignore fenced headings and preserve outside bytes and EOLs', () => {
   for (const eol of ['\n', '\r\n']) {
     const prefix = ['# Task', '````md', '## Ledger', 'example', '```', '## Ledger', 'still fenced', '````', '', '## 账本', ''].join(eol);
     const suffix = ['## Next', 'untouched  ', ''].join(eol);
@@ -57,7 +57,7 @@ test('section reads and writes ignore fenced headings and preserve outside bytes
   }
 });
 
-test('section policies retain H2/H3 boundaries and reject duplicate visible mutation targets', () => {
+void test('section policies retain H2/H3 boundaries and reject duplicate visible mutation targets', () => {
   const content = '## Parent\n### Ledger\nold\n### Sibling\nsame\n## Next\nend\n';
   assert.equal(extractSection(content, ['Ledger']), '');
   const updated = upsertSection(content, { aliases: ['Ledger'], heading: 'Ledger', body: 'new' });
@@ -69,7 +69,7 @@ test('section policies retain H2/H3 boundaries and reject duplicate visible muta
   assert.equal(extractSection('## Ledger', ['Ledger']), '');
 });
 
-test('table read and mutation select the visible table while preserving fenced examples', () => {
+void test('table read and mutation select the visible table while preserving fenced examples', () => {
   const table = '| id | message |\n| --- | --- |\n| X-1 | old |\n';
   const example = '~~~md\n## Ledger\n' + table + '~~~\n';
   const prefix = '## Ledger\n\n' + example + '\n';
@@ -80,7 +80,7 @@ test('table read and mutation select the visible table while preserving fenced e
   assert.equal(parse(changed.content)?.rows[0]?.values.message, 'new');
 });
 
-test('subsection extraction ignores fenced identifiers without confusing identifier prefixes', () => {
+void test('subsection extraction ignores fenced identifiers without confusing identifier prefixes', () => {
   const content = '```md\n### PL-1\nexample\n```\n### PL-10\nother\n### PL-1：real\nkeep\n```\n## Fake boundary\n```\n### PL-2\nnext\n';
   assert.equal(extractSubSection(content, 'PL-1'), '### PL-1：real\nkeep\n```\n## Fake boundary\n```');
 });

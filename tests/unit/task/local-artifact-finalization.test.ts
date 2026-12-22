@@ -44,7 +44,7 @@ function diagnostic(result: ReturnType<typeof validateLocalArtifact>, code: stri
   return match;
 }
 
-test('local artifact validation ignores fenced headings and commands', () => {
+void test('local artifact validation ignores fenced headings and commands', () => {
   const content = artifact().replace(
     '## 验证策略\n<!-- artifact-section:plan:verification -->\n内容',
     '```md\n## 验证策略：\n$ fake command\n```'
@@ -56,7 +56,7 @@ test('local artifact validation ignores fenced headings and commands', () => {
   assert.equal(missing.line !== undefined, true);
 });
 
-test('one visible required H2 with one trailing colon is diagnosed without normalization', () => {
+void test('one visible required H2 with one trailing colon is diagnosed without normalization', () => {
   const malformed = artifact().replace('## 验证策略\n', '## 验证策略：\n');
   const failed = validateLocalArtifact(malformed, { family: 'plan' });
   const repair = diagnostic(failed, 'LOCAL_SECTION_HEADING_TRAILING_PUNCTUATION');
@@ -68,7 +68,7 @@ test('one visible required H2 with one trailing colon is diagnosed without norma
   assert.notEqual(repaired.semanticDigest, failed.semanticDigest);
 });
 
-test('non-whitelisted content changes and ambiguous candidates fail closed', () => {
+void test('non-whitelisted content changes and ambiguous candidates fail closed', () => {
   const valid = validateLocalArtifact(artifact(), { family: 'plan' });
   assert.equal(valid.ok, true);
 
@@ -91,7 +91,7 @@ test('non-whitelisted content changes and ambiguous candidates fail closed', () 
   diagnostic(duplicate, 'LOCAL_ARTIFACT_DUPLICATE_SECTION');
 });
 
-test('code reports diagnose the same one-line heading issue without normalizing the digest', () => {
+void test('code reports diagnose the same one-line heading issue without normalizing the digest', () => {
   const malformed = artifact('code').replace('## 测试结果\n', '## 测试结果：\n');
   const failed = validateLocalArtifact(malformed, { family: 'code' });
   diagnostic(failed, 'LOCAL_SECTION_HEADING_TRAILING_PUNCTUATION');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { ARTIFACT_FAMILY_CATALOG, artifactName, parseArtifactName } from '../../../lib/task/artifact-name.ts';
 
-test('artifact identities round-trip across every supported family', () => {
+void test('artifact identities round-trip across every supported family', () => {
   for (const { family } of ARTIFACT_FAMILY_CATALOG) {
     for (const round of [1, 2, 10, Number.MAX_SAFE_INTEGER]) {
       const name = artifactName(family, round);

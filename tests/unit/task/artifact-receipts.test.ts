@@ -18,12 +18,12 @@ const RECEIPT = {
   completedAt: '2026-08-19 20:00:00+00:00'
 };
 
-test('sha256Bytes hashes exact bytes and preserves newline sensitivity', () => {
+void test('sha256Bytes hashes exact bytes and preserves newline sensitivity', () => {
   assert.equal(sha256Bytes(Buffer.from('plan\n')), '1b4025dc7b8d27cf38df85e77b20ed44a00851a2c28b338560560d85deded8e3');
   assert.notEqual(sha256Bytes(Buffer.from('plan\r\n')), sha256Bytes(Buffer.from('plan\n')));
 });
 
-test('receipt upsert creates a portable task section and parses it back', () => {
+void test('receipt upsert creates a portable task section and parses it back', () => {
   const content = '# Task\n';
   const mutation = upsertArtifactReceipt(content, RECEIPT);
   const updated = `${content}\n## ${mutation.heading}\n\n${mutation.body}\n`;
@@ -33,7 +33,7 @@ test('receipt upsert creates a portable task section and parses it back', () => 
   assert.deepEqual(receiptForOutput(updated, 'review-plan.md'), RECEIPT);
 });
 
-test('code completion receipts accept the selected analysis or plan lifecycle input', () => {
+void test('code completion receipts accept the selected analysis or plan lifecycle input', () => {
   for (const input of ['analysis.md', 'review-analysis.md', 'plan.md']) {
     assert.doesNotThrow(() => upsertArtifactReceipt('# Task\n', {
       event: 'code.completed', output: 'code.md', input,
@@ -42,7 +42,7 @@ test('code completion receipts accept the selected analysis or plan lifecycle in
   }
 });
 
-test('one lifecycle artifact can retain multiple distinct input edges', () => {
+void test('one lifecycle artifact can retain multiple distinct input edges', () => {
   const content = '# Task\n';
   const mutation = upsertArtifactReceipts(content, [
     { event: 'plan.completed', output: 'plan.md', input: 'analysis.md', inputSha256: 'a'.repeat(64), completedAt: RECEIPT.completedAt },
@@ -53,7 +53,7 @@ test('one lifecycle artifact can retain multiple distinct input edges', () => {
   assert.throws(() => parseArtifactReceipts(`${updated}| plan.completed | plan.md | analysis.md | ${'c'.repeat(64)} | ${RECEIPT.completedAt} |\n`), ArtifactReceiptError);
 });
 
-test('receipt parsing fails closed for invalid digest and duplicate output', () => {
+void test('receipt parsing fails closed for invalid digest and duplicate output', () => {
   const invalid = `## 产物生命周期收据\n\n| event | output | input | input_sha256 | completed_at |\n|---|---|---|---|---|\n| review-plan.completed | review-plan.md | plan.md | invalid | 2026-08-19 20:00:00+00:00 |\n`;
   assert.throws(() => parseArtifactReceipts(invalid), ArtifactReceiptError);
 
@@ -63,7 +63,7 @@ test('receipt parsing fails closed for invalid digest and duplicate output', () 
   assert.throws(() => parseArtifactReceipts(duplicate), ArtifactReceiptError);
 });
 
-test('receipt parsing accepts multiple rounds but rejects noncanonical and mismatched identities', () => {
+void test('receipt parsing accepts multiple rounds but rejects noncanonical and mismatched identities', () => {
   const first = upsertArtifactReceipt('# Task\n', RECEIPT);
   const second = upsertArtifactReceipt(`## ${first.heading}\n\n${first.body}\n`, {
     ...RECEIPT,
@@ -84,7 +84,7 @@ test('receipt parsing accepts multiple rounds but rejects noncanonical and misma
   }), ArtifactReceiptError);
 });
 
-test('receipt identity accepts canonical double- and triple-digit rounds', () => {
+void test('receipt identity accepts canonical double- and triple-digit rounds', () => {
   for (const round of [10, 19, 100, 200]) {
     assert.doesNotThrow(() => upsertArtifactReceipt('# Task\n', {
       ...RECEIPT,
@@ -99,7 +99,7 @@ test('receipt identity accepts canonical double- and triple-digit rounds', () =>
   }), ArtifactReceiptError);
 });
 
-test('receipt identity enforces the canonical safe-integer round boundary', () => {
+void test('receipt identity enforces the canonical safe-integer round boundary', () => {
   const maxSafeRound = Number.MAX_SAFE_INTEGER;
   assert.doesNotThrow(() => upsertArtifactReceipt('# Task\n', {
     ...RECEIPT,
@@ -113,7 +113,7 @@ test('receipt identity enforces the canonical safe-integer round boundary', () =
   }), ArtifactReceiptError);
 });
 
-test('receipt upsert rejects different evidence for an existing output', () => {
+void test('receipt upsert rejects different evidence for an existing output', () => {
   const first = upsertArtifactReceipt('# Task\n', RECEIPT);
   const content = `## ${first.heading}\n\n${first.body}\n`;
   assert.throws(() => upsertArtifactReceipt(content, {

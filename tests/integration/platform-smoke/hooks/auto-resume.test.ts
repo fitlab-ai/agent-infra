@@ -70,7 +70,7 @@ function tmuxWasCalled(h: Harness): boolean {
   return fs.existsSync(h.tmuxCalls) && fs.readFileSync(h.tmuxCalls, "utf8").trim() !== "";
 }
 
-test("gate 1: outside tmux it logs a skip and never injects", POSIX, () => {
+void test("gate 1: outside tmux it logs a skip and never injects", POSIX, () => {
   const h = setup(0);
   try {
     const result = run(h, baseEnv(h.home), { session_id: "s1", error: "unknown" });
@@ -82,7 +82,7 @@ test("gate 1: outside tmux it logs a skip and never injects", POSIX, () => {
   }
 });
 
-test("gate 2: a non-recoverable error is blocked with a logged reason and no injection", POSIX, () => {
+void test("gate 2: a non-recoverable error is blocked with a logged reason and no injection", POSIX, () => {
   const h = setup(0);
   try {
     const env = { ...baseEnv(h.home), TMUX_PANE: "%9" };
@@ -95,7 +95,7 @@ test("gate 2: a non-recoverable error is blocked with a logged reason and no inj
   }
 });
 
-test("gate 3: backs off after 10 fires within the window and does not inject", POSIX, () => {
+void test("gate 3: backs off after 10 fires within the window and does not inject", POSIX, () => {
   const h = setup(0);
   try {
     const stateDir = path.join(h.home, ".claude", "auto-resume.state");
@@ -113,7 +113,7 @@ test("gate 3: backs off after 10 fires within the window and does not inject", P
   }
 });
 
-test("a traversal session_id cannot write the state file outside the state dir", POSIX, () => {
+void test("a traversal session_id cannot write the state file outside the state dir", POSIX, () => {
   const h = setup(0);
   try {
     const env = { ...baseEnv(h.home), TMUX_PANE: "%9" };
@@ -136,7 +136,7 @@ test("a traversal session_id cannot write the state file outside the state dir",
   }
 });
 
-test("happy path: whitelisted error with reachable network injects the resume text", POSIX, () => {
+void test("happy path: whitelisted error with reachable network injects the resume text", POSIX, () => {
   const h = setup(0); // curl exit 0 => reachable, probe passes immediately
   try {
     const env = { ...baseEnv(h.home), TMUX_PANE: "%9" };
@@ -160,7 +160,7 @@ test("happy path: whitelisted error with reachable network injects the resume te
   }
 });
 
-test("a failing tmux step is logged as WARN and never blocks", POSIX, () => {
+void test("a failing tmux step is logged as WARN and never blocks", POSIX, () => {
   const h = setup(0, "paste-buffer"); // reachable network, but the paste step fails
   try {
     const env = { ...baseEnv(h.home), TMUX_PANE: "%9" };

@@ -94,7 +94,7 @@ void test('platform-pr sync-in-labels routes all remote reads and writes through
 });
 
 for (const identityKind of ['id', 'key']) {
-  test(`platform-pr sync-in-labels preserves external ${identityKind} closing Issue identity`, () => {
+  void test(`platform-pr sync-in-labels preserves external ${identityKind} closing Issue identity`, () => {
     const root = createTempDir(`platform-pr-${identityKind}-`);
     const calls = path.join(root, 'provider-calls.txt');
     try {
@@ -589,7 +589,7 @@ for (const [label, mutation] of [
   ['unmerged', { state: 'open', merged_at: null, merge_commit_sha: null }],
   ['changed merge commit', { merge_commit_sha: 'd'.repeat(40) }]
 ] as const) {
-  test(`platform-pr external binding rejects ${label} merged evidence before writing`, () => {
+  void test(`platform-pr external binding rejects ${label} merged evidence before writing`, () => {
     const f = externalFixture('---\nid: {task-id}\nstatus: active\nplatform_issue_identity: \'{"kind":"number","value":767}\'\n---\n\n# Task\n\n## Activity Log\n');
     try {
       const taskPath = path.join(f.taskDir, 'task.md');

@@ -8,7 +8,7 @@ import {
   resolveDecisionDetail
 } from '../../../lib/task/decision-details.ts';
 
-test('decision detail parsing ignores headings and anchors inside fenced code', () => {
+void test('decision detail parsing ignores headings and anchors inside fenced code', () => {
   const content = [
     '~~~md',
     '### HD-1：伪造详情 [needs-human-decision]',
@@ -27,7 +27,7 @@ test('decision detail parsing ignores headings and anchors inside fenced code', 
   assert.doesNotMatch(blocks[0]?.content ?? '', /伪造详情/);
 });
 
-test('decision detail parsing accepts backticks in tilde fence info strings', () => {
+void test('decision detail parsing accepts backticks in tilde fence info strings', () => {
   const content = [
     '~~~~md `example`',
     '### AN-1：伪造详情 [needs-human-decision]',
@@ -48,7 +48,7 @@ test('decision detail parsing accepts backticks in tilde fence info strings', ()
   if (resolved.status === 'found') assert.equal(resolved.block.heading, blocks[0]?.heading);
 });
 
-test('decision detail parsing honors fence delimiters, lengths, and CRLF endings', () => {
+void test('decision detail parsing honors fence delimiters, lengths, and CRLF endings', () => {
   const content = [
     '```md',
     '### AN-1：反引号示例 [needs-human-decision]',
@@ -71,7 +71,7 @@ test('decision detail parsing honors fence delimiters, lengths, and CRLF endings
   assert.equal(blocks[0]?.heading, 'AN-1：真实详情 [needs-human-decision]');
 });
 
-test('decision detail resolution uses exact ids and ignores an earlier informal block', () => {
+void test('decision detail resolution uses exact ids and ignores an earlier informal block', () => {
   const content = [
     '### CD-1：上一轮简短复核',
     '- 简短说明',
@@ -93,7 +93,7 @@ test('decision detail resolution uses exact ids and ignores an earlier informal 
   if (longId.status === 'found') assert.match(longId.block.content, /另一个正式裁决/);
 });
 
-test('explicit evidence anchors select the following canonical block and duplicate anchors are ambiguous', () => {
+void test('explicit evidence anchors select the following canonical block and duplicate anchors are ambiguous', () => {
   const content = [
     '### CD-1：简短复核',
     '- 简短说明',
@@ -116,7 +116,7 @@ test('explicit evidence anchors select the following canonical block and duplica
   assert.equal(duplicated.status, 'ambiguous');
 });
 
-test('explicit evidence anchors fail closed when the next visible structure is not the target heading', () => {
+void test('explicit evidence anchors fail closed when the next visible structure is not the target heading', () => {
   const followingStructures = [
     '### Unrelated context',
     '### CD-11: Another decision [needs-human-decision]',
@@ -138,7 +138,7 @@ test('explicit evidence anchors fail closed when the next visible structure is n
   }
 });
 
-test('duplicate details are reported without selecting a block for removal', () => {
+void test('duplicate details are reported without selecting a block for removal', () => {
   const content = [
     '### PL-1：简短复核',
     '- 简短结论',
@@ -156,7 +156,7 @@ test('duplicate details are reported without selecting a block for removal', () 
   }
 });
 
-test('anchored informal duplicate details remain ambiguous and preserve the anchor', () => {
+void test('anchored informal duplicate details remain ambiguous and preserve the anchor', () => {
   const content = [
     '<a id="old-review"></a>',
     '### CD-1：简短复核',
@@ -175,7 +175,7 @@ test('anchored informal duplicate details remain ambiguous and preserve the anch
   assert.equal(resolved.status, 'missing');
 });
 
-test('substantive unmarked duplicate details are ambiguous and preserve content', () => {
+void test('substantive unmarked duplicate details are ambiguous and preserve content', () => {
   const content = [
     '### AN-1：上一轮复核理由',
     '',
@@ -192,7 +192,7 @@ test('substantive unmarked duplicate details are ambiguous and preserve content'
   if (!inspection.ok) assert.equal(inspection.duplicates[0]?.id, 'AN-1');
 });
 
-test('summary-marked substantive duplicate details remain ambiguous', () => {
+void test('summary-marked substantive duplicate details remain ambiguous', () => {
   const content = [
     '### AN-1: Security summary',
     '- privilege escalation allows unauthorized access',
@@ -207,7 +207,7 @@ test('summary-marked substantive duplicate details remain ambiguous', () => {
   if (!inspection.ok) assert.equal(inspection.duplicates[0]?.id, 'AN-1');
 });
 
-test('ambiguous canonical duplicates fail closed and preserve content', () => {
+void test('ambiguous canonical duplicates fail closed and preserve content', () => {
   const content = [
     '### AN-1：第一个选择 [needs-human-decision]',
     '- **要决定什么**：A',
@@ -222,7 +222,7 @@ test('ambiguous canonical duplicates fail closed and preserve content', () => {
   if (!inspection.ok) assert.equal(inspection.duplicates[0]?.id, 'AN-1');
 });
 
-test('display normalization puts the decision context before options and recording help', () => {
+void test('display normalization puts the decision context before options and recording help', () => {
   const source = [
     '### HD-1：输出顺序 [needs-human-decision]',
     '',
@@ -251,7 +251,7 @@ test('display normalization puts the decision context before options and recordi
   assert.ok(normalized.indexOf('**建议选哪个**') < normalized.indexOf('**为什么这样建议**'));
 });
 
-test('display normalization recognizes the English canonical field labels', () => {
+void test('display normalization recognizes the English canonical field labels', () => {
   const source = [
     '### HD-1: English ordering [needs-human-decision]',
     '',

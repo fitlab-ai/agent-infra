@@ -44,7 +44,7 @@ function input(root: string, extra: Record<string, unknown> = {}) {
   } as Parameters<typeof executeCommitOperation>[0];
 }
 
-test('commit core fails closed when the expected Git snapshot is omitted', () => {
+void test('commit core fails closed when the expected Git snapshot is omitted', () => {
   const root = fixture();
   try {
     fs.writeFileSync(path.join(root, 'change.txt'), 'two\n');
@@ -61,7 +61,7 @@ test('commit core fails closed when the expected Git snapshot is omitted', () =>
   }
 });
 
-test('taskless direct commit uses the shared core and does not write task state', () => {
+void test('taskless direct commit uses the shared core and does not write task state', () => {
   const root = fixture();
   try {
     fs.writeFileSync(path.join(root, 'change.txt'), 'two\n');
@@ -84,7 +84,7 @@ test('taskless direct commit uses the shared core and does not write task state'
   }
 });
 
-test('commit core rejects a missing push policy before writing Git state', () => {
+void test('commit core rejects a missing push policy before writing Git state', () => {
   const root = fixture();
   try {
     fs.writeFileSync(path.join(root, 'change.txt'), 'two\n');
@@ -100,7 +100,7 @@ test('commit core rejects a missing push policy before writing Git state', () =>
   }
 });
 
-test('commit core preserves push ref validation and earlier path error priority', () => {
+void test('commit core preserves push ref validation and earlier path error priority', () => {
   const root = fixture();
   try {
     fs.writeFileSync(path.join(root, 'change.txt'), 'two\n');
@@ -124,7 +124,7 @@ test('commit core preserves push ref validation and earlier path error priority'
   }
 });
 
-test('taskless protected branch keeps the local commit and reports a push warning', () => {
+void test('taskless protected branch keeps the local commit and reports a push warning', () => {
   const root = fixture('main');
   const remote = createTempDir('commit-operation-remote-');
   try {
@@ -145,7 +145,7 @@ test('taskless protected branch keeps the local commit and reports a push warnin
   }
 });
 
-test('taskless ordinary push failure preserves the local commit for a later push-only retry', () => {
+void test('taskless ordinary push failure preserves the local commit for a later push-only retry', () => {
   const root = fixture();
   try {
     git(root, ['remote', 'set-url', 'origin', path.join(root, 'missing.git')]);
@@ -163,7 +163,7 @@ test('taskless ordinary push failure preserves the local commit for a later push
   }
 });
 
-test('task-bound push-only retry ignores review artifacts and only follows Git facts', () => {
+void test('task-bound push-only retry ignores review artifacts and only follows Git facts', () => {
   const root = fixture();
   const remote = createTempDir('commit-operation-remote-');
   const missingRemote = path.join(remote, 'missing.git');
@@ -200,7 +200,7 @@ test('task-bound push-only retry ignores review artifacts and only follows Git f
   }
 });
 
-test('push-only retry refuses an unexpected same-tree HEAD before pushing', () => {
+void test('push-only retry refuses an unexpected same-tree HEAD before pushing', () => {
   const root = fixture();
   const remote = createTempDir('commit-operation-remote-');
   try {
@@ -228,7 +228,7 @@ test('push-only retry refuses an unexpected same-tree HEAD before pushing', () =
   }
 });
 
-test('commit core rejects an unknown runtime mode before writing Git state', () => {
+void test('commit core rejects an unknown runtime mode before writing Git state', () => {
   const root = fixture();
   try {
     fs.writeFileSync(path.join(root, 'change.txt'), 'two\n');
@@ -245,7 +245,7 @@ test('commit core rejects an unknown runtime mode before writing Git state', () 
   }
 });
 
-test('task-bound direct commit validates the task branch through the same core', () => {
+void test('task-bound direct commit validates the task branch through the same core', () => {
   const root = fixture();
   const taskId = 'TASK-20260101-000001';
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -268,7 +268,7 @@ test('task-bound direct commit validates the task branch through the same core',
   }
 });
 
-test('task-bound local delivery creates a checkpoint without touching the remote', () => {
+void test('task-bound local delivery creates a checkpoint without touching the remote', () => {
   const root = fixture();
   const taskId = 'TASK-20260101-000007';
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -295,7 +295,7 @@ test('task-bound local delivery creates a checkpoint without touching the remote
   }
 });
 
-test('task-bound local delivery replaces a stale prepared intent with current Git facts', () => {
+void test('task-bound local delivery replaces a stale prepared intent with current Git facts', () => {
   const root = fixture();
   const taskId = 'TASK-20260101-000008';
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -341,7 +341,7 @@ test('task-bound local delivery replaces a stale prepared intent with current Gi
   }
 });
 
-test('task-bound local retry validates a committed intent against Git before syncing it', () => {
+void test('task-bound local retry validates a committed intent against Git before syncing it', () => {
   const root = fixture();
   const taskId = 'TASK-20260101-000009';
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -374,7 +374,7 @@ test('task-bound local retry validates a committed intent against Git before syn
   }
 });
 
-test('task-bound local retry preserves a committed intent whose Git identity is invalid', () => {
+void test('task-bound local retry preserves a committed intent whose Git identity is invalid', () => {
   const root = fixture();
   const taskId = 'TASK-20260101-000010';
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -409,7 +409,7 @@ test('task-bound local retry preserves a committed intent whose Git identity is 
   }
 });
 
-test('task-bound local retry accepts the original multiline commit message after a sync warning', () => {
+void test('task-bound local retry accepts the original multiline commit message after a sync warning', () => {
   const root = fixture();
   const taskId = 'TASK-20260101-000011';
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -441,7 +441,7 @@ test('task-bound local retry accepts the original multiline commit message after
   }
 });
 
-test('task-bound local retry preserves Git-significant whitespace in commit messages', () => {
+void test('task-bound local retry preserves Git-significant whitespace in commit messages', () => {
   const messages = [
     'fix: checkpoint  \n\nExplain the change  ',
     '\nfix: checkpoint'
@@ -478,7 +478,7 @@ test('task-bound local retry preserves Git-significant whitespace in commit mess
   }
 });
 
-test('task-bound local retry accepts directory pathspecs after a sync warning', () => {
+void test('task-bound local retry accepts directory pathspecs after a sync warning', () => {
   const root = fixture();
   const taskId = 'TASK-20260101-000012';
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -515,7 +515,7 @@ test('task-bound local retry accepts directory pathspecs after a sync warning', 
   }
 });
 
-test('prepared recovery validates a multiline commit under its directory pathspec', () => {
+void test('prepared recovery validates a multiline commit under its directory pathspec', () => {
   const root = fixture();
   const taskId = 'TASK-20260101-000013';
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -556,7 +556,7 @@ test('prepared recovery validates a multiline commit under its directory pathspe
   }
 });
 
-test('synced intent retry validates its Git identity and clears the retained marker', () => {
+void test('synced intent retry validates its Git identity and clears the retained marker', () => {
   const root = fixture();
   const taskId = 'TASK-20260101-000014';
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -589,7 +589,7 @@ test('synced intent retry validates its Git identity and clears the retained mar
   }
 });
 
-test('task-bound commit from a repository subdirectory resolves the canonical repository root', () => {
+void test('task-bound commit from a repository subdirectory resolves the canonical repository root', () => {
   const root = fixture();
   const taskId = 'TASK-20260101-000003';
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -623,7 +623,7 @@ test('task-bound commit from a repository subdirectory resolves the canonical re
   }
 });
 
-test('no-op task retry repairs a task sync warning and records the commit activity', () => {
+void test('no-op task retry repairs a task sync warning and records the commit activity', () => {
   const root = fixture();
   const taskId = 'TASK-20260101-000004';
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -648,7 +648,7 @@ test('no-op task retry repairs a task sync warning and records the commit activi
   }
 });
 
-test('no-op task retry does not duplicate a Commit activity after an intervening event', () => {
+void test('no-op task retry does not duplicate a Commit activity after an intervening event', () => {
   const root = fixture();
   const taskId = 'TASK-20260101-000006';
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -674,7 +674,7 @@ test('no-op task retry does not duplicate a Commit activity after an intervening
   }
 });
 
-test('no-op task retry records a fresh Commit activity after a later code review', () => {
+void test('no-op task retry records a fresh Commit activity after a later code review', () => {
   const root = fixture();
   const taskId = 'TASK-20260101-000007';
   const taskDir = path.join(taskWorkspaceRoot(root),  'active', taskId);
@@ -697,7 +697,7 @@ test('no-op task retry records a fresh Commit activity after a later code review
   }
 });
 
-test('local checkpoint commits and records its identity despite a missing activity log', () => {
+void test('local checkpoint commits and records its identity despite a missing activity log', () => {
   const root = fixture();
   const taskId = 'TASK-20260101-000021';
   const taskDir = path.join(taskWorkspaceRoot(root), 'active', taskId);

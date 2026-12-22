@@ -8,7 +8,7 @@ import {
 } from '../../../lib/platform/providers/github-release-notes.ts';
 import type { GitHubClient } from '../../../lib/platform/providers/github-client.ts';
 
-test('GitHub actors prefer platform users, then no-reply identities, without guessing ordinary email', () => {
+void test('GitHub actors prefer platform users, then no-reply identities, without guessing ordinary email', () => {
   assert.deepEqual(
     normalizeGitHubActor({ name: 'Alice Example', email: 'alice@example.com', user: { login: 'Alice' } }),
     { name: 'Alice Example', login: 'alice', bot: false, resolution: 'platform-user' }
@@ -23,7 +23,7 @@ test('GitHub actors prefer platform users, then no-reply identities, without gue
   );
 });
 
-test('collector keeps release bodies and preserves authors on each commit, pull request, and closing issue', () => {
+void test('collector keeps release bodies and preserves authors on each commit, pull request, and closing issue', () => {
   const client: GitHubClient = {
     version: () => ({ ok: true, value: '2.72.0' }),
     json(args) {
@@ -81,7 +81,7 @@ test('collector keeps release bodies and preserves authors on each commit, pull 
   }]);
 });
 
-test('collector uses the merged commit association when a PR commit SHA was rewritten', () => {
+void test('collector uses the merged commit association when a PR commit SHA was rewritten', () => {
   const client: GitHubClient = {
     version: () => ({ ok: true, value: '2.72.0' }),
     json(args) {
@@ -127,7 +127,7 @@ test('collector uses the merged commit association when a PR commit SHA was rewr
   assert.deepEqual(result.commits[0]?.pullRequestNumbers, [17]);
 });
 
-test('collector filters release history and follows closing issue cursors', () => {
+void test('collector filters release history and follows closing issue cursors', () => {
   const closingIssueCalls: string[][] = [];
   const client: GitHubClient = {
     version: () => ({ ok: true, value: '2.72.0' }),
@@ -182,7 +182,7 @@ test('collector filters release history and follows closing issue cursors', () =
   assert.deepEqual(result.pullRequests[0]?.closingIssues.map((issue) => issue.number), [8, 9]);
 });
 
-test('collector maps retryable platform failures to blocked results', () => {
+void test('collector maps retryable platform failures to blocked results', () => {
   const client: GitHubClient = {
     version: () => ({ ok: true, value: '2.72.0' }),
     json: () => ({ ok: false, error: { code: 'PLATFORM_UNAVAILABLE', message: 'temporary failure', retryable: true } }) as never,
@@ -198,7 +198,7 @@ test('collector maps retryable platform failures to blocked results', () => {
   assert.deepEqual(result.error, { code: 'PLATFORM_UNAVAILABLE', message: 'temporary failure' });
 });
 
-test('publishing edits an existing published release and creates a missing release', () => {
+void test('publishing edits an existing published release and creates a missing release', () => {
   const calls: string[][] = [];
   const existing: GitHubClient = {
     version: () => ({ ok: true, value: '2.72.0' }),
@@ -226,7 +226,7 @@ test('publishing edits an existing published release and creates a missing relea
   assert.equal(created.operation, 'release:create');
 });
 
-test('dry-run plans publishing without invoking a write', () => {
+void test('dry-run plans publishing without invoking a write', () => {
   const client: GitHubClient = {
     version: () => ({ ok: true, value: '2.72.0' }),
     json: () => ({ ok: true, value: { tagName: 'v1.0.0', url: 'https://example/release' } }) as never,

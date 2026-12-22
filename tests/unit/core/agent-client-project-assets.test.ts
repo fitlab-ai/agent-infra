@@ -13,7 +13,7 @@ const sharedDefaults = {
   ejected: []
 };
 
-test('project asset planning preserves user entries and appends enabled assets canonically', () => {
+void test('project asset planning preserves user entries and appends enabled assets canonically', () => {
   const current = {
     managed: ['docs/user.md', '.opencode/commands/', '.claude/commands/'],
     merged: ['settings/user.json', 'settings/team.json'],
@@ -52,7 +52,7 @@ test('project asset planning preserves user entries and appends enabled assets c
   ]);
 });
 
-test('project asset planning supports an empty enabled set and is idempotent', () => {
+void test('project asset planning supports an empty enabled set and is idempotent', () => {
   const first = planAgentClientProjectAssets({
     current: {
       managed: ['.claude/commands/', 'docs/user.md'],
@@ -78,7 +78,7 @@ test('project asset planning supports an empty enabled set and is idempotent', (
   assert.deepEqual(second, first);
 });
 
-test('project asset planning returns deeply frozen stable output', () => {
+void test('project asset planning returns deeply frozen stable output', () => {
   const plan = planAgentClientProjectAssets({
     current: { managed: [], merged: [], ejected: [] },
     sharedDefaults,

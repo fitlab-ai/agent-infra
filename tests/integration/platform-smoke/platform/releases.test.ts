@@ -35,7 +35,7 @@ function client(release: Record<string, unknown> | null, options: { blocked?: bo
   };
 }
 
-test('release inspection distinguishes missing, published, and blocked facts', async () => {
+void test('release inspection distinguishes missing, published, and blocked facts', async () => {
   const root = fixture();
   try {
     assert.equal((await inspectPlatformRelease('v0.8.6', { cwd: root, client: client(null) })).release, null);
@@ -48,7 +48,7 @@ test('release inspection distinguishes missing, published, and blocked facts', a
   }
 });
 
-test('release inspection requests workflow identity and ordering fields', async () => {
+void test('release inspection requests workflow identity and ordering fields', async () => {
   const root = fixture();
   const calls: string[][] = [];
   try {
@@ -70,7 +70,7 @@ test('release inspection requests workflow identity and ordering fields', async 
 
 
 
-test('platform-free release operations are no-op without probing GitHub', async () => {
+void test('platform-free release operations are no-op without probing GitHub', async () => {
   const root = fixture();
   fs.writeFileSync(`${root}/.agents/.airc.json`, '{"platform":{"type":"none"}}');
   const unavailable: GitHubClient = {
@@ -92,7 +92,7 @@ test('platform-free release operations are no-op without probing GitHub', async 
   }
 });
 
-test('release milestone reconciliation closes current and ensures planning milestones idempotently', async () => {
+void test('release milestone reconciliation closes current and ensures planning milestones idempotently', async () => {
   const root = fixture();
   const milestones = [{ title: '0.8.0', number: 1, state: 'open' }];
   const patchCalls: string[][] = [];
@@ -149,7 +149,7 @@ test('release milestone reconciliation closes current and ensures planning miles
   }
 });
 
-test('release milestone reconciliation creates the released milestone closed', async () => {
+void test('release milestone reconciliation creates the released milestone closed', async () => {
   const root = fixture();
   const postFields: Array<Record<string, string>> = [];
   const clientWithEmptyMilestones: GitHubClient = {

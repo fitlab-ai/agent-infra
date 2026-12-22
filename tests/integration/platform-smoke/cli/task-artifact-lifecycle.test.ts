@@ -155,13 +155,13 @@ function completedReviewFixture(f: ReturnType<typeof fixture>, options: { includ
   return { head };
 }
 
-test('catalog exposes exactly the approved artifact families', () => {
+void test('catalog exposes exactly the approved artifact families', () => {
   assert.deepEqual(artifactFamilyCatalog.map((item) => item.family), [
     'analysis', 'review-analysis', 'plan', 'review-plan', 'code', 'review-code', 'manual-validation', 'validation-run', 'pr-review'
   ]);
 });
 
-test('canonical names round-trip without accepting round-one aliases', () => {
+void test('canonical names round-trip without accepting round-one aliases', () => {
   for (const spec of artifactFamilyCatalog) {
     assert.equal(artifactName(spec.family, 1), `${spec.family}.md`);
     assert.equal(artifactName(spec.family, 2), `${spec.family}-r2.md`);
@@ -172,7 +172,7 @@ test('canonical names round-trip without accepting round-one aliases', () => {
   assert.throws(() => artifactName('analysis', Number.MAX_SAFE_INTEGER + 1), /safe positive integer/);
 });
 
-test('inventory keeps family rounds independent and computes the next identity', () => {
+void test('inventory keeps family rounds independent and computes the next identity', () => {
   const f = fixture({
     'plan.md': '# plan', 'plan-r2.md': '# plan 2', 'plan-r3.md': '# plan 3',
     'review-plan.md': '# review', 'review-plan-r2.md': '# review 2'
@@ -186,7 +186,7 @@ test('inventory keeps family rounds independent and computes the next identity',
   assert.deepEqual(reviews.next, { round: 3, name: 'review-plan-r3.md' });
 });
 
-test('review-code can start with the current git diff when no code artifact exists', () => {
+void test('review-code can start with the current git diff when no code artifact exists', () => {
   const f = fixture({ 'analysis.md': STANDARD_ANALYSIS });
   const result = resolveArtifactContext(TASK_ID, 'review-code', { repoRoot: f.repoRoot });
   assert.equal(result.status, 'ready', JSON.stringify(result.error));
@@ -195,7 +195,7 @@ test('review-code can start with the current git diff when no code artifact exis
   assert.equal(result.selection?.artifact.name, 'review-code.md');
 });
 
-test('review-code reuses only a completed report bound to the current commit', () => {
+void test('review-code reuses only a completed report bound to the current commit', () => {
   const f = fixture({ 'analysis.md': STANDARD_ANALYSIS });
   completedReviewFixture(f);
   const unchanged = resolveArtifactContext(TASK_ID, 'review-code', { repoRoot: f.repoRoot });
@@ -220,7 +220,7 @@ test('review-code reuses only a completed report bound to the current commit', (
   assert.equal(changed.selection?.artifact.name, 'review-code-r2.md');
 });
 
-test('review-code reuse does not parse unrelated review receipts after a matched completion', () => {
+void test('review-code reuse does not parse unrelated review receipts after a matched completion', () => {
   const f = fixture({ 'analysis.md': STANDARD_ANALYSIS });
   completedReviewFixture(f);
   fs.writeFileSync(path.join(f.taskDir, 'review-plan.md'), [
@@ -241,7 +241,7 @@ test('review-code reuse does not parse unrelated review receipts after a matched
   assert.equal(result.selection?.reasonCode, 'history-matched');
 });
 
-test('review-code creates a new round when a completed report omits Reviewed Head', () => {
+void test('review-code creates a new round when a completed report omits Reviewed Head', () => {
   const f = fixture({ 'analysis.md': STANDARD_ANALYSIS });
   completedReviewFixture(f, { includeReviewedHead: false });
 
@@ -251,7 +251,7 @@ test('review-code creates a new round when a completed report omits Reviewed Hea
   assert.equal(result.selection?.artifact.name, 'review-code-r2.md');
 });
 
-test('review-code creates a supplemental round for an explicit human review opinion', () => {
+void test('review-code creates a supplemental round for an explicit human review opinion', () => {
   const f = fixture({ 'analysis.md': STANDARD_ANALYSIS });
   completedReviewFixture(f);
   const result = resolveArtifactContext(TASK_ID, 'review-code', {
@@ -268,7 +268,7 @@ test('review-code creates a supplemental round for an explicit human review opin
   ]).reasonCode, 'manual-review-supplement');
 });
 
-test('inventory is byte, mtime, and directory-entry pure', () => {
+void test('inventory is byte, mtime, and directory-entry pure', () => {
   const f = fixture({ 'analysis.md': '# analysis' });
   const taskPath = path.join(f.taskDir, 'task.md');
   const artifactPath = path.join(f.taskDir, 'analysis.md');
@@ -286,7 +286,7 @@ test('inventory is byte, mtime, and directory-entry pure', () => {
   assert.deepEqual(fs.readdirSync(f.taskDir).sort(), before.entries);
 });
 
-test('read inventory returns canonical history plus topology diagnostics', () => {
+void test('read inventory returns canonical history plus topology diagnostics', () => {
   const f = fixture({ 'analysis.md': '# one', 'analysis-r3.md': '# three', 'analysis-r1.md': '# alias' });
   const result = inspectTaskArtifacts(TASK_ID, 'analysis', { repoRoot: f.repoRoot });
   assert.equal(result.status, 'ready');
@@ -294,7 +294,7 @@ test('read inventory returns canonical history plus topology diagnostics', () =>
   assert.deepEqual(result.diagnostics.map((item) => item.code).sort(), ['NONCANONICAL_NAME', 'ROUND_GAP']);
 });
 
-test('read inventory rejects artifact symlinks', onPlatforms('linux', 'darwin'), () => {
+void test('read inventory rejects artifact symlinks', onPlatforms('linux', 'darwin'), () => {
   const f = fixture();
   const target = path.join(f.taskDir, 'target.md');
   fs.writeFileSync(target, '# target');
@@ -306,7 +306,7 @@ test('read inventory rejects artifact symlinks', onPlatforms('linux', 'darwin'),
   assert.deepEqual(result.diagnostics.map((item) => item.code), ['SYMBOLIC_LINK']);
 });
 
-test('read inventory rejects artifact directories as non-regular files', () => {
+void test('read inventory rejects artifact directories as non-regular files', () => {
   const f = fixture();
   fs.mkdirSync(path.join(f.taskDir, 'analysis.md'));
 
@@ -316,7 +316,7 @@ test('read inventory rejects artifact directories as non-regular files', () => {
   assert.deepEqual(result.diagnostics.map((item) => item.code), ['NON_REGULAR_FILE']);
 });
 
-test('legacy invalidation text is inert and does not filter the physical artifact inventory', () => {
+void test('legacy invalidation text is inert and does not filter the physical artifact inventory', () => {
   const f = fixture({ 'analysis.md': '# analysis\n' }, false);
   const taskPath = path.join(f.taskDir, 'task.md');
   fs.appendFileSync(taskPath, '\n## 产物失效记录\n\nnot a valid legacy table\n');
@@ -329,7 +329,7 @@ test('legacy invalidation text is inert and does not filter the physical artifac
   assert.deepEqual(result.next, { round: 2, name: 'analysis-r2.md' });
 });
 
-test('an open higher round resumes while the prior completed round remains current', () => {
+void test('an open higher round resumes while the prior completed round remains current', () => {
   const f = fixture({
     'analysis.md': STANDARD_ANALYSIS,
     'plan.md': '# Plan 1\n',
@@ -348,7 +348,7 @@ test('an open higher round resumes while the prior completed round remains curre
   assert.equal(context.next?.name, 'plan-r3.md');
 });
 
-test('valid completion facts close started rounds when done rows are deleted, damaged, or reordered', () => {
+void test('valid completion facts close started rounds when done rows are deleted, damaged, or reordered', () => {
   const mutations = [
     (task: string) => task.replace(/^- .*\*\*Plan Task \(Round 2\)\*\*.*\n?/mu, ''),
     (task: string) => task.replace(/^- .*\*\*Plan Task \(Round 2\)\*\*.*$/mu, 'this is not a valid Activity Log row'),
@@ -374,7 +374,7 @@ test('valid completion facts close started rounds when done rows are deleted, da
   }
 });
 
-test('a completed lower round and a genuinely started higher round select the higher round for resume', () => {
+void test('a completed lower round and a genuinely started higher round select the higher round for resume', () => {
   const f = fixture({ 'analysis.md': STANDARD_ANALYSIS, 'plan.md': '# Plan 1\n' });
   const file = path.join(f.taskDir, 'task.md');
   fs.writeFileSync(file, updateTaskFrontmatter(fs.readFileSync(file, 'utf8'), { lifecycle_execution: JSON.stringify({ version: 1, open: [{ family: 'plan', agent: 'codex', startedAt: '2026-01-01 00:02:00+00:00', round: 2 }] }) }));
@@ -387,20 +387,20 @@ test('a completed lower round and a genuinely started higher round select the hi
   assert.equal(context.selection?.artifact.name, 'plan-r2.md');
 });
 
-test('unknown families fail without resolving outside the catalog', () => {
+void test('unknown families fail without resolving outside the catalog', () => {
   const f = fixture();
   const result = inspectTaskArtifacts(TASK_ID, 'unknown', { repoRoot: f.repoRoot });
   assert.equal(result.status, 'failed');
   assert.equal(result.error?.code, 'ARTIFACT_FAMILY_UNKNOWN');
 });
 
-test('completed artifacts preserve source Markdown content', () => {
+void test('completed artifacts preserve source Markdown content', () => {
   const f = fixture({ 'analysis.md': '# Analysis\n\n[local](/workspace/file.md)\n\n@2x\n' });
   const result = validateCompletedArtifact(f.taskDir, 'analysis', 'analysis.md', 1);
   assert.equal(result.ok, true);
 });
 
-test('automatic artifact references use code text and remain idempotent', () => {
+void test('automatic artifact references use code text and remain idempotent', () => {
   const f = fixture({ 'analysis.md': '# Analysis\n' });
   const inventory = inspectTaskArtifacts(TASK_ID, 'analysis', { repoRoot: f.repoRoot });
   assert.equal(inventory.status, 'ready');
@@ -412,7 +412,7 @@ test('automatic artifact references use code text and remain idempotent', () => 
   assert.equal(second.body, first.body);
 });
 
-test('context resolves required latest inputs from review receipts', () => {
+void test('context resolves required latest inputs from review receipts', () => {
   const f = fixture({
     'analysis.md': STANDARD_ANALYSIS,
     'analysis-r2.md': STANDARD_ANALYSIS.replace('# Analysis', '# Analysis 2'),
@@ -432,7 +432,7 @@ test('context resolves required latest inputs from review receipts', () => {
   assert.equal(inspectTaskArtifacts(TASK_ID, 'review-plan', { repoRoot: f.repoRoot }).reviewedInput?.name, 'plan-r2.md');
 });
 
-test('code context selects analysis or plan from the canonical lifecycle path', () => {
+void test('code context selects analysis or plan from the canonical lifecycle path', () => {
   const analysis = (pathName: string) => `# Analysis\n\n## 流程裁定\n\n- **本任务路径**：${pathName}。\n- **判定依据**：事实充分。\n- **未满足的更高路径条件**：没有更高路径事实。\n- **升级触发条件**：出现真实外部边界。\n`;
   const streamlined = fixture({ 'analysis.md': analysis('精简路径') });
   const streamlinedCode = resolveArtifactContext(TASK_ID, 'code', { repoRoot: streamlined.repoRoot });
@@ -450,7 +450,7 @@ test('code context selects analysis or plan from the canonical lifecycle path', 
   assert.equal(rejected.error?.code, 'LIFECYCLE_PATH_INVALID');
 });
 
-test('artifact context accepts available inputs without qualification authorization', () => {
+void test('artifact context accepts available inputs without qualification authorization', () => {
   const f = fixture({
     'analysis.md': '# analysis\n',
     'review-analysis.md': '**\u5ba1\u67e5\u8f93\u5165**\uff1a`analysis.md`\n',
@@ -482,7 +482,7 @@ test('artifact context accepts available inputs without qualification authorizat
   assert.deepEqual(planRecovery.inputs.map((item) => item.name), ['analysis.md', 'review-analysis.md', 'review-plan.md']);
 });
 
-test('artifact context treats qualification data as context outside analysis and plan', () => {
+void test('artifact context treats qualification data as context outside analysis and plan', () => {
   const codeFixture = fixture({ 'analysis.md': STANDARD_ANALYSIS, 'plan.md': '# plan\n', 'code.md': '# legacy code\n' });
   enableQualification(codeFixture);
   writeQualifiedArtifact(codeFixture, 'plan.md');
@@ -508,7 +508,7 @@ test('artifact context treats qualification data as context outside analysis and
   }
 });
 
-test('review references remain optional context after input content changes', () => {
+void test('review references remain optional context after input content changes', () => {
   const f = fixture({
     'analysis.md': '# analysis\n',
     'review-analysis.md': '**审查输入**：`analysis.md`\n'
@@ -528,7 +528,7 @@ test('review references remain optional context after input content changes', ()
   assert.equal(changed.status, 'ready', JSON.stringify(changed.error));
 });
 
-test('change-request reviews create only while they target the latest artifact', () => {
+void test('change-request reviews create only while they target the latest artifact', () => {
   const scenarios: Array<{
     family: 'analysis' | 'plan';
     reviewFamily: 'review-analysis' | 'review-plan';
@@ -588,7 +588,7 @@ test('change-request reviews create only while they target the latest artifact',
   );
 });
 
-test('standard-path code replan routing compares plan content with the code input receipt', () => {
+void test('standard-path code replan routing compares plan content with the code input receipt', () => {
   const f = fixture({
     'analysis.md': STANDARD_ANALYSIS,
     'plan.md': '# old plan\n',
@@ -611,7 +611,7 @@ test('standard-path code replan routing compares plan content with the code inpu
   assert.equal(result.codeMode?.reviewArtifact, null);
 });
 
-test('code fix routing trusts the review receipt when code and review family rounds differ', () => {
+void test('code fix routing trusts the review receipt when code and review family rounds differ', () => {
   const f = fixture();
   enableQualification(f);
   writeQualifiedArtifact(f, 'analysis.md');
@@ -640,7 +640,7 @@ test('code fix routing trusts the review receipt when code and review family rou
   assert.equal(result.codeMode?.reviewArtifact, 'review-code.md');
 });
 
-test('review context preserves a valid receipt for an older input artifact', () => {
+void test('review context preserves a valid receipt for an older input artifact', () => {
   const f = fixture({
     'analysis.md': STANDARD_ANALYSIS,
     'code.md': '# Original code\n',
@@ -657,7 +657,7 @@ test('review context preserves a valid receipt for an older input artifact', () 
   assert.equal(context.reviewedInput?.name, 'code.md');
 });
 
-test('code selection reuses completed work without explicit change evidence', () => {
+void test('code selection reuses completed work without explicit change evidence', () => {
   const f = fixture({ 'analysis.md': STANDARD_ANALYSIS, 'plan.md': '# plan\n', 'code.md': '# code\n' });
   addReceipt(f, {
     event: 'code.completed', output: 'code.md', input: 'plan.md',
@@ -668,7 +668,7 @@ test('code selection reuses completed work without explicit change evidence', ()
   assert.equal(unchanged.selection?.disposition, 'reuse');
 });
 
-test('code selection creates a new round for explicit change evidence', () => {
+void test('code selection creates a new round for explicit change evidence', () => {
   const f = fixture({ 'analysis.md': STANDARD_ANALYSIS, 'plan.md': '# plan\n', 'code.md': '# code\n' });
   addReceipt(f, {
     event: 'code.completed', output: 'code.md', input: 'plan.md',
@@ -685,7 +685,7 @@ test('code selection creates a new round for explicit change evidence', () => {
   assert.equal(result.selection?.artifact.name, 'code-r2.md');
 });
 
-test('revision context does not use file timestamps as authorization', () => {
+void test('revision context does not use file timestamps as authorization', () => {
   const f = fixture({ 'analysis.md': '# analysis', 'review-analysis.md': '**Review Input**: `analysis.md`\n' });
   const reviewPath = path.join(f.taskDir, 'review-analysis.md');
   const analysisPath = path.join(f.taskDir, 'analysis.md');

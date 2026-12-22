@@ -26,7 +26,7 @@ function waitForClose(child: ChildProcess): Promise<ProcessResult> {
   return new Promise((resolve) => child.once('close', (code, signal) => resolve({ code, signal })));
 }
 
-test('project test scripts use the sandbox-control-safe runner', () => {
+void test('project test scripts use the sandbox-control-safe runner', () => {
   const pkg = JSON.parse(fs.readFileSync(filePath('package.json'), 'utf8')) as {
     scripts: Record<string, string>;
   };
@@ -44,7 +44,7 @@ test('project test scripts use the sandbox-control-safe runner', () => {
   }
 });
 
-test('fast smoke skips the build without changing the unit-test selection', () => {
+void test('fast smoke skips the build without changing the unit-test selection', () => {
   const pkg = JSON.parse(fs.readFileSync(filePath('package.json'), 'utf8')) as {
     scripts: Record<string, string>;
   };
@@ -55,7 +55,7 @@ test('fast smoke skips the build without changing the unit-test selection', () =
   assert.match(smoke, /tests\/unit\/\*\*\/\*\.test\.ts/);
 });
 
-test('test runner forwards the configured concurrency to node test', () => {
+void test('test runner forwards the configured concurrency to node test', () => {
   const root = createTempDir('agent-infra-test-runner-concurrency-');
   const fixture = path.join(root, 'concurrency.test.mjs');
   const observed = path.join(root, 'observed.json');
@@ -85,7 +85,7 @@ test('test runner forwards the configured concurrency to node test', () => {
   }
 });
 
-test('test runner uses a canonical isolated home', onPlatforms('linux', 'darwin'), () => {
+void test('test runner uses a canonical isolated home', onPlatforms('linux', 'darwin'), () => {
   const root = createTempDir('agent-infra-test-runner-home-');
   const fixture = path.join(root, 'home.test.mjs');
   const observed = path.join(root, 'observed-home');
@@ -109,7 +109,7 @@ test('test runner uses a canonical isolated home', onPlatforms('linux', 'darwin'
   }
 });
 
-test('invalid test concurrency fails before the build starts', () => {
+void test('invalid test concurrency fails before the build starts', () => {
   const root = createTempDir('agent-infra-test-runner-invalid-concurrency-');
   const npm = path.join(root, 'npm');
   const marker = path.join(root, 'build-started');
@@ -138,7 +138,7 @@ test('invalid test concurrency fails before the build starts', () => {
   }
 });
 
-test('test runner lock serializes independent runs and permits inherited reentry', async () => {
+void test('test runner lock serializes independent runs and permits inherited reentry', async () => {
   const root = createTempDir('agent-infra-test-runner-lock-');
   let first: Awaited<ReturnType<typeof acquireTestRunLock>> | undefined;
   let second: Awaited<ReturnType<typeof acquireTestRunLock>> | undefined;
@@ -170,7 +170,7 @@ test('test runner lock serializes independent runs and permits inherited reentry
   }
 });
 
-test('test runner lock recovers ownership left by a dead process', async () => {
+void test('test runner lock recovers ownership left by a dead process', async () => {
   const root = createTempDir('agent-infra-test-runner-stale-lock-');
   const lockPath = testRunLockPath(root);
   let recovered: Awaited<ReturnType<typeof acquireTestRunLock>> | undefined;
@@ -192,7 +192,7 @@ test('test runner lock recovers ownership left by a dead process', async () => {
   }
 });
 
-test('test runner strips inherited sandbox control authority before loading tests', () => {
+void test('test runner strips inherited sandbox control authority before loading tests', () => {
   const root = createTempDir('agent-infra-test-runner-');
   const fixture = path.join(root, 'environment.test.mjs');
   fs.writeFileSync(fixture, [
@@ -232,7 +232,7 @@ test('test runner strips inherited sandbox control authority before loading test
   }
 });
 
-test('test runner strips inherited sandbox control authority before building', onPlatforms('linux', 'darwin'), () => {
+void test('test runner strips inherited sandbox control authority before building', onPlatforms('linux', 'darwin'), () => {
   const root = createTempDir('agent-infra-test-runner-build-');
   const npm = path.join(root, 'npm');
   const observed = path.join(root, 'observed.json');
@@ -267,7 +267,7 @@ test('test runner strips inherited sandbox control authority before building', o
   }
 });
 
-test('test runner preserves a failing test exit code', () => {
+void test('test runner preserves a failing test exit code', () => {
   const root = createTempDir('agent-infra-test-runner-failure-');
   const fixture = path.join(root, 'failure.test.mjs');
   fs.writeFileSync(fixture, [
@@ -286,7 +286,7 @@ test('test runner preserves a failing test exit code', () => {
   }
 });
 
-test('test runner forwards termination signals', onPlatforms('linux', 'darwin'), async () => {
+void test('test runner forwards termination signals', onPlatforms('linux', 'darwin'), async () => {
   const root = createTempDir('agent-infra-test-runner-signal-');
   const fixture = path.join(root, 'signal.test.mjs');
   const ready = path.join(root, 'ready');
@@ -320,7 +320,7 @@ test('test runner forwards termination signals', onPlatforms('linux', 'darwin'),
   }
 });
 
-test('test runner terminates the complete build process group', onPlatforms('linux', 'darwin'), async () => {
+void test('test runner terminates the complete build process group', onPlatforms('linux', 'darwin'), async () => {
   const root = createTempDir('agent-infra-test-runner-tree-');
   const npm = path.join(root, 'npm');
   const ready = path.join(root, 'grandchild.pid');
@@ -382,7 +382,7 @@ test('test runner terminates the complete build process group', onPlatforms('lin
   }
 });
 
-test('Windows process tree termination invokes taskkill for the captured PID', async () => {
+void test('Windows process tree termination invokes taskkill for the captured PID', async () => {
   const child = { pid: 1234, kill: () => assert.fail('direct fallback was not expected') } as unknown as ChildProcess;
   const killer = new EventEmitter() as ChildProcess;
   const calls: unknown[][] = [];
@@ -400,7 +400,7 @@ test('Windows process tree termination invokes taskkill for the captured PID', a
   ]]);
 });
 
-test('Windows process tree termination falls back when taskkill fails', async () => {
+void test('Windows process tree termination falls back when taskkill fails', async () => {
   const signals: NodeJS.Signals[] = [];
   const child = {
     pid: 1234,
@@ -420,7 +420,7 @@ test('Windows process tree termination falls back when taskkill fails', async ()
   assert.deepEqual(signals, ['SIGTERM']);
 });
 
-test('Windows process tree termination kills the complete build tree', onPlatforms('win32'), async () => {
+void test('Windows process tree termination kills the complete build tree', onPlatforms('win32'), async () => {
   const root = createTempDir('agent-infra-test-runner-win-tree-');
   const build = path.join(root, 'build.mjs');
   const ready = path.join(root, 'processes.json');
@@ -476,7 +476,7 @@ test('Windows process tree termination kills the complete build tree', onPlatfor
   }
 });
 
-test('sandbox control safe env strips mixed-case authority keys', () => {
+void test('sandbox control safe env strips mixed-case authority keys', () => {
   assert.deepEqual(sandboxControlSafeEnv({
     agent_infra_control_token: 'live-token',
     Agent_Infra_Control_Dir: 'live-channel',

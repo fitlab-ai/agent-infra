@@ -78,7 +78,7 @@ function taskRoot(root: string): string {
   return path.join(fixtureHome, '.agent-infra', 'task-workspaces', project);
 }
 
-test('task-create candidate validation rejects unknown fields and invalid slugs', () => {
+void test('task-create candidate validation rejects unknown fields and invalid slugs', () => {
   assert.throws(
     () => validateTaskCreateCandidate({ ...candidate, unexpected: true }),
     /TASK_CREATE_PAYLOAD_INVALID/
@@ -89,7 +89,7 @@ test('task-create candidate validation rejects unknown fields and invalid slugs'
   );
 });
 
-test('local task creation rejects an invalid explicit version before creating workspace state', () => {
+void test('local task creation rejects an invalid explicit version before creating workspace state', () => {
   const root = fixture();
   try {
     assert.throws(
@@ -102,7 +102,7 @@ test('local task creation rejects an invalid explicit version before creating wo
   }
 });
 
-test('canonical candidate digest ignores JSON key order but preserves value changes', () => {
+void test('canonical candidate digest ignores JSON key order but preserves value changes', () => {
   const reordered = {
     taskInput: {
       openQuestions: [], acceptanceCriteria: ['The task is visible on the host.'], alternatives: [],
@@ -127,7 +127,7 @@ test('canonical candidate digest ignores JSON key order but preserves value chan
   );
 });
 
-test('local task creation is idempotent and rejects key reuse with changed content', () => {
+void test('local task creation is idempotent and rejects key reuse with changed content', () => {
   const root = fixture();
   try {
     const options = {
@@ -164,7 +164,7 @@ test('local task creation is idempotent and rejects key reuse with changed conte
   }
 });
 
-test('local task creation keeps constraint and candidate qualification tables separate', () => {
+void test('local task creation keeps constraint and candidate qualification tables separate', () => {
   const root = fixture();
   try {
     const result = createLocalTask(qualificationCandidate, {
@@ -189,7 +189,7 @@ test('local task creation keeps constraint and candidate qualification tables se
   }
 });
 
-test('local task creation supports 50 qualification candidates with unique parser-safe ids', () => {
+void test('local task creation supports 50 qualification candidates with unique parser-safe ids', () => {
   const root = fixture();
   const wideCandidate: TaskCreateCandidateV1 = {
     ...qualificationCandidate,
@@ -216,7 +216,7 @@ test('local task creation supports 50 qualification candidates with unique parse
   }
 });
 
-test('local task creation rejects an invalid qualification template before publishing state', () => {
+void test('local task creation rejects an invalid qualification template before publishing state', () => {
   const root = fixture();
   try {
     const templatePath = path.join(root, '.agents', 'templates', 'task.md');
@@ -236,7 +236,7 @@ test('local task creation rejects an invalid qualification template before publi
   }
 });
 
-test('service-captured host qualification failure remains an accepted terminal result', async () => {
+void test('service-captured host qualification failure remains an accepted terminal result', async () => {
   const root = fixture();
   try {
     const templatePath = path.join(root, '.agents', 'templates', 'task.md');
@@ -267,7 +267,7 @@ test('service-captured host qualification failure remains an accepted terminal r
   }
 });
 
-test('local task creation safely restores missing runtime workspace directories', () => {
+void test('local task creation safely restores missing runtime workspace directories', () => {
   const root = fixture();
   try {
     fs.rmSync(taskRoot(root), { recursive: true });
@@ -283,7 +283,7 @@ test('local task creation safely restores missing runtime workspace directories'
   }
 });
 
-test('local task creation rejects a symbolic-link workspace without writing outside the repository', onPlatforms('linux', 'darwin'), () => {
+void test('local task creation rejects a symbolic-link workspace without writing outside the repository', onPlatforms('linux', 'darwin'), () => {
   const root = fixture();
   const outside = createTempDir('agent-infra-task-create-outside-');
   try {
@@ -297,7 +297,7 @@ test('local task creation rejects a symbolic-link workspace without writing outs
   }
 });
 
-test('local task creation uses the OS home and rejects a linked managed root when HOME is unset', onPlatforms('linux', 'darwin'), (t) => {
+void test('local task creation uses the OS home and rejects a linked managed root when HOME is unset', onPlatforms('linux', 'darwin'), (t) => {
   const home = createTempDir('agent-infra-task-create-home-');
   const root = fixture(home);
   const outside = createTempDir('agent-infra-task-create-outside-');
@@ -318,7 +318,7 @@ test('local task creation uses the OS home and rejects a linked managed root whe
   assert.deepEqual(fs.readdirSync(outside), []);
 });
 
-test('same-second task creation advances to the next free TASK-id', () => {
+void test('same-second task creation advances to the next free TASK-id', () => {
   const root = fixture();
   try {
     const options = {
@@ -339,7 +339,7 @@ test('same-second task creation advances to the next free TASK-id', () => {
   }
 });
 
-test('local task creation recovers matching summaries in every lifecycle state', () => {
+void test('local task creation recovers matching summaries in every lifecycle state', () => {
   const states = ['active', 'blocked', 'completed', 'archive'] as const;
   for (const state of states) {
     const root = fixture();
@@ -380,7 +380,7 @@ test('local task creation recovers matching summaries in every lifecycle state',
   }
 });
 
-test('platform failure preserves the local task and records a warning intent', async () => {
+void test('platform failure preserves the local task and records a warning intent', async () => {
   const root = fixture();
   let warningTask: string | null = null;
   try {
@@ -413,7 +413,7 @@ test('platform failure preserves the local task and records a warning intent', a
   }
 });
 
-test('task-create result parser keeps strict envelope and status invariants', () => {
+void test('task-create result parser keeps strict envelope and status invariants', () => {
   const result = {
     status: 'applied',
     changed: true,
@@ -437,7 +437,7 @@ test('task-create result parser keeps strict envelope and status invariants', ()
   assert.throws(() => parseTaskCreateResult({ ...result, status: 'failed' }), /TASK_CREATE_RESULT_INVALID/);
 });
 
-test('task creation runs platform steps after local persistence and verifies last', async () => {
+void test('task creation runs platform steps after local persistence and verifies last', async () => {
   const root = fixture();
   const calls: string[] = [];
   try {
@@ -479,7 +479,7 @@ test('task creation runs platform steps after local persistence and verifies las
   }
 });
 
-test('non-active idempotent task-create replay returns its state without platform work', async () => {
+void test('non-active idempotent task-create replay returns its state without platform work', async () => {
   const root = fixture();
   try {
     const created = createLocalTask(candidate, { repoRoot: root, agentInfraVersion: 'v0.9.5' });
@@ -505,7 +505,7 @@ test('non-active idempotent task-create replay returns its state without platfor
   }
 });
 
-test('task-create result projection preserves control recovery evidence without changing the domain result', async () => {
+void test('task-create result projection preserves control recovery evidence without changing the domain result', async () => {
   const root = fixture();
   try {
     const domainResult = await createTask(candidate, {
@@ -530,7 +530,7 @@ test('task-create result projection preserves control recovery evidence without 
   }
 });
 
-test('task-create output-unavailable fallback is a failed result with inspectable recovery evidence', () => {
+void test('task-create output-unavailable fallback is a failed result with inspectable recovery evidence', () => {
   const result = taskCreateOutputUnavailableResult('fedcba9876543210fedcba9876543210');
   assert.equal(result.status, 'failed');
   assert.equal(result.changed, false);

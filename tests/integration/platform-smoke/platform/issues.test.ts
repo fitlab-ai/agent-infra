@@ -90,7 +90,7 @@ function contextResponse(args: string[]) {
   return null;
 }
 
-test('issue creation without coordination fails closed before any write', async () => {
+void test('issue creation without coordination fails closed before any write', async () => {
   const root = fixture();
   let posts = 0;
   const client = clientFor((args) => {
@@ -104,14 +104,14 @@ test('issue creation without coordination fails closed before any write', async 
   assert.equal(posts, 0);
 });
 
-test('direct review publication without coordination fails before contacting the provider', async () => {
+void test('direct review publication without coordination fails before contacting the provider', async () => {
   // @ts-expect-error Normal writes require a coordinator.
   const output = await executeReview({ prNumber: 1, identity: { scope: 'pr1', round: 1, commitSha: 'abc' }, event: 'COMMENT', body: 'x' });
   assert.equal(output.status, 'failed');
   assert.equal(output.error?.code, 'PLATFORM_COORDINATOR_REQUIRED');
 });
 
-test('issue inspection normalizes stable remote identity and metadata', async () => {
+void test('issue inspection normalizes stable remote identity and metadata', async () => {
   const root = fixture('7');
   const result = await inspectPlatformIssue('TASK-20260101-000001', {
     cwd: root,
@@ -127,7 +127,7 @@ test('issue inspection normalizes stable remote identity and metadata', async ()
   assert.equal(result.issue?.nodeId, 'I_7');
 });
 
-test('issue create binds exactly once and replay inspects the existing binding', async () => {
+void test('issue create binds exactly once and replay inspects the existing binding', async () => {
   const root = fixture();
   let posts = 0;
   const client = clientFor((args, input) => {
@@ -150,7 +150,7 @@ test('issue create binds exactly once and replay inspects the existing binding',
   assert.equal(posts, 1);
 });
 
-test('issue create preserves the created identity when task binding fails', async () => {
+void test('issue create preserves the created identity when task binding fails', async () => {
   const root = fixture();
   const taskPath = path.join(taskWorkspaceRoot(root), 'active', 'TASK-20260101-000001', 'task.md');
   let posts = 0;
@@ -174,7 +174,7 @@ test('issue create preserves the created identity when task binding fails', asyn
   assert.equal(posts, 1);
 });
 
-test('issue sync plans dry-run without writes and applies incremental label writes', async () => {
+void test('issue sync plans dry-run without writes and applies incremental label writes', async () => {
   const root = fixture('7');
   let patches = 0;
   let labels = ['status: blocked'];
@@ -209,7 +209,7 @@ test('issue sync plans dry-run without writes and applies incremental label writ
   assert.equal(patches, 0);
 });
 
-test('issue metadata sync reports push-required skips when push and triage are unavailable', async () => {
+void test('issue metadata sync reports push-required skips when push and triage are unavailable', async () => {
   const root = fixture('7');
   try {
     for (const triage of [true, false]) {
@@ -242,7 +242,7 @@ test('issue metadata sync reports push-required skips when push and triage are u
   }
 });
 
-test('issue in-label sync requires the task-bound base and uses it for diff evidence', async () => {
+void test('issue in-label sync requires the task-bound base and uses it for diff evidence', async () => {
   const missingBase = fixture('7');
   try {
     const client = clientFor((args) => contextResponse(args) || (args.some((arg) => arg.endsWith('/labels?per_page=100')) ? [{ name: 'in: core' }] : {
@@ -311,7 +311,7 @@ test('issue in-label sync requires the task-bound base and uses it for diff evid
   }
 });
 
-test('issue sync upgrades a deterministic in-label failure after status success to partial', async () => {
+void test('issue sync upgrades a deterministic in-label failure after status success to partial', async () => {
   const root = inLabelIssueFixture();
   let labels = ['status: blocked', 'keep'];
   try {
@@ -346,7 +346,7 @@ test('issue sync upgrades a deterministic in-label failure after status success 
   }
 });
 
-test('issue sync reports changed when the post-write in-label reread fails', async () => {
+void test('issue sync reports changed when the post-write in-label reread fails', async () => {
   const root = inLabelIssueFixture();
   let labels = ['keep'];
   let issueReads = 0;
@@ -378,7 +378,7 @@ test('issue sync reports changed when the post-write in-label reread fails', asy
   }
 });
 
-test('requirement anchors follow the deterministically selected Issue Form', () => {
+void test('requirement anchors follow the deterministically selected Issue Form', () => {
   const root = fixture('7');
   const formDir = path.join(root, '.github', 'ISSUE_TEMPLATE');
   fs.mkdirSync(formDir, { recursive: true });
@@ -397,7 +397,7 @@ test('requirement anchors follow the deterministically selected Issue Form', () 
   ]);
 });
 
-test('requirements sync plans, applies once, and converges on replay', async () => {
+void test('requirements sync plans, applies once, and converges on replay', async () => {
   const root = fixture('7');
   let patches = 0;
   let body = 'Intro\n\n## Requirements\n\nN/A\n';
@@ -434,7 +434,7 @@ test('requirements sync plans, applies once, and converges on replay', async () 
   assert.equal(patches, 1);
 });
 
-test('requirements sync degrades without an anchor and fails before writes on ambiguity', async () => {
+void test('requirements sync degrades without an anchor and fails before writes on ambiguity', async () => {
   const root = fixture('7');
   let patches = 0;
   let body = 'Hand-written issue\n';
@@ -464,7 +464,7 @@ test('requirements sync degrades without an anchor and fails before writes on am
   assert.equal(patches, 0);
 });
 
-test('issue sync flattens paginated milestones and converges on a specific version', async () => {
+void test('issue sync flattens paginated milestones and converges on a specific version', async () => {
   const root = fixture('7');
   let patches = 0;
   let currentMilestone = '0.8.x';
@@ -498,7 +498,7 @@ test('issue sync flattens paginated milestones and converges on a specific versi
   assert.equal(patches, 1);
 });
 
-test('issue sync resolves organization schema and migrates type before pinned fields', async () => {
+void test('issue sync resolves organization schema and migrates type before pinned fields', async () => {
   const root = fixture('7');
   const taskPath = path.join(taskWorkspaceRoot(root),  'active', 'TASK-20260101-000001', 'task.md');
   fs.writeFileSync(taskPath, fs.readFileSync(taskPath, 'utf8').replace('type: feature', 'type: feature\npriority: 高'));

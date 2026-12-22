@@ -40,7 +40,7 @@ function errorDetails(run: () => unknown): { code: string; path: string } {
   assert.fail('Expected normalization to fail');
 }
 
-test('agent client vocabulary is closed, unique, and recognized by the shared guard', () => {
+void test('agent client vocabulary is closed, unique, and recognized by the shared guard', () => {
   assert.deepEqual(AGENT_CLIENT_IDS, ['claude-code', 'codex', 'antigravity-cli', 'opencode', 'traecli']);
   assert.equal(new Set(AGENT_CLIENT_IDS).size, AGENT_CLIENT_IDS.length);
   assert.deepEqual(AGENT_CLIENT_CAPABILITY_IDS, [
@@ -65,7 +65,7 @@ test('agent client vocabulary is closed, unique, and recognized by the shared gu
   assert.equal(isAgentClientId('other'), false);
 });
 
-test('schema is JSON-safe and expresses the canonical tuple order', () => {
+void test('schema is JSON-safe and expresses the canonical tuple order', () => {
   const json = JSON.stringify(AGENT_CLIENTS_SCHEMA);
   assert.deepEqual(JSON.parse(json), AGENT_CLIENTS_SCHEMA);
 
@@ -100,7 +100,7 @@ test('schema is JSON-safe and expresses the canonical tuple order', () => {
   );
 });
 
-test('canonical input is normalized without mutation and preserves the required order', () => {
+void test('canonical input is normalized without mutation and preserves the required order', () => {
   const input = canonical();
   const before = structuredClone(input);
   const result = normalizeAgentClients({ agentClients: input });
@@ -114,7 +114,7 @@ test('canonical input is normalized without mutation and preserves the required 
   assert.notEqual(second.canonical, result.canonical);
 });
 
-test('canonical config rejects a reordered client array instead of silently sorting it', () => {
+void test('canonical config rejects a reordered client array instead of silently sorting it', () => {
   const input = [...canonical()].reverse();
   const error = errorDetails(() => normalizeAgentClients({ agentClients: input }));
 
@@ -124,7 +124,7 @@ test('canonical config rejects a reordered client array instead of silently sort
   });
 });
 
-test('serializer returns a new stable array and does not mutate state', () => {
+void test('serializer returns a new stable array and does not mutate state', () => {
   const state = structuredClone(ALL_ENABLED);
   const before = structuredClone(state);
   const first = serializeAgentClients(state);
@@ -136,7 +136,7 @@ test('serializer returns a new stable array and does not mutate state', () => {
   assert.deepEqual(state, before);
 });
 
-test('canonical validation reports stable structural error codes', () => {
+void test('canonical validation reports stable structural error codes', () => {
   const cases: Array<[string, unknown]> = [
     ['INVALID_AGENT_CLIENTS', null],
     ['MISSING_AGENT_CLIENT', canonical().slice(0, 3)],
@@ -170,7 +170,7 @@ test('canonical validation reports stable structural error codes', () => {
   );
 });
 
-test('legacy fields are rejected after canonical validation and do not affect state', () => {
+void test('legacy fields are rejected after canonical validation and do not affect state', () => {
   assert.deepEqual(
     errorDetails(() => normalizeAgentClients({
       agentClients: canonical(),
@@ -194,7 +194,7 @@ test('legacy fields are rejected after canonical validation and do not affect st
   );
 });
 
-test('agent client config rejects unsupported sandbox tool configuration shapes', () => {
+void test('agent client config rejects unsupported sandbox tool configuration shapes', () => {
   for (const [sandbox, path] of [
     [{ tools: ['agent-infra', 'codex'] }, 'sandbox.tools'],
     [{ tools: { ids: ['agent-infra'], definitions: {} }, customTools: [] }, 'sandbox.customTools'],
@@ -207,7 +207,7 @@ test('agent client config rejects unsupported sandbox tool configuration shapes'
   }
 });
 
-test('canonical normalization preserves non-client sandbox tools without projecting them', () => {
+void test('canonical normalization preserves non-client sandbox tools without projecting them', () => {
   const input = {
     agentClients: canonical(['codex'], ['claude-code']),
     sandbox: { tools: { ids: ['agent-infra', 'custom-tool'], definitions: {} } }

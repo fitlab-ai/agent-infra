@@ -66,7 +66,7 @@ function taskComment(taskId: string, frontmatterLines: string[] = []) {
   ].join("\n");
 }
 
-test("find-existing-task reports no match when comments have no sync marker", () => {
+void test("find-existing-task reports no match when comments have no sync marker", () => {
   const result = parseStdout(runScript([
     comment("plain comment")
   ]));
@@ -74,7 +74,7 @@ test("find-existing-task reports no match when comments have no sync marker", ()
   assert.deepEqual(result, { found: false });
 });
 
-test("find-existing-task recovers frontmatter from a single task candidate", () => {
+void test("find-existing-task recovers frontmatter from a single task candidate", () => {
   const result = parseStdout(runScript([
     comment("<!-- sync-issue:TASK-20260412-114725:analysis -->\n# 分析", "2026-04-12T03:55:00Z"),
     comment(taskComment("TASK-20260412-114725", [
@@ -93,7 +93,7 @@ test("find-existing-task recovers frontmatter from a single task candidate", () 
   assert.equal(result.frontmatter.current_step, "review");
 });
 
-test("find-existing-task selects the earliest candidate deterministically", () => {
+void test("find-existing-task selects the earliest candidate deterministically", () => {
   const result = parseStdout(runScript([
     comment(taskComment("TASK-20260426-120458", ["id: TASK-20260426-120458"]), "2026-04-26T04:04:58Z"),
     comment(taskComment("TASK-20260412-114725", ["id: TASK-20260412-114725"]), "2026-04-12T03:51:33Z")
@@ -104,7 +104,7 @@ test("find-existing-task selects the earliest candidate deterministically", () =
   assert.equal(result.candidates, undefined);
 });
 
-test("find-existing-task keeps the task id when no task comment exists", () => {
+void test("find-existing-task keeps the task id when no task comment exists", () => {
   const result = parseStdout(runScript([
     comment("<!-- sync-issue:TASK-20260412-114725:analysis -->\n# 分析")
   ]));
@@ -114,7 +114,7 @@ test("find-existing-task keeps the task id when no task comment exists", () => {
   assert.equal(result.frontmatter, undefined);
 });
 
-test("find-existing-task keeps the task id when frontmatter is damaged", () => {
+void test("find-existing-task keeps the task id when frontmatter is damaged", () => {
   const result = parseStdout(runScript([
     comment([
       "<!-- sync-issue:TASK-20260412-114725:task -->",
@@ -133,7 +133,7 @@ test("find-existing-task keeps the task id when frontmatter is damaged", () => {
   assert.equal(result.frontmatter, undefined);
 });
 
-test("find-existing-task skips damaged frontmatter lines when useful fields remain", () => {
+void test("find-existing-task skips damaged frontmatter lines when useful fields remain", () => {
   const result = parseStdout(runScript([
     comment(taskComment("TASK-20260412-114725", [
       "id: TASK-20260412-114725",
@@ -148,14 +148,14 @@ test("find-existing-task skips damaged frontmatter lines when useful fields rema
   assert.equal(result.frontmatter.created_at, "2026-04-12 11:47:25+08:00");
 });
 
-test("find-existing-task exits 1 when stdin is not valid JSON", () => {
+void test("find-existing-task exits 1 when stdin is not valid JSON", () => {
   const result = runScript([], { rawInput: "{not json" });
 
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Cannot parse stdin as JSON/);
 });
 
-test("find-existing-task reports no match for empty stdin", () => {
+void test("find-existing-task reports no match for empty stdin", () => {
   const result = runScript([]);
 
   assert.equal(result.status, 0, result.stderr);

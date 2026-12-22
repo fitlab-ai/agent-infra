@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { buildLabelDefinitions, buildMilestonePlan } from '../../../lib/platform/repository-metadata.ts';
 
-test('milestone planning preserves SemVer precedence and the compatibility baseline', () => {
+void test('milestone planning preserves SemVer precedence and the compatibility baseline', () => {
   const plan = buildMilestonePlan(['v1.2.3', 'v1.3.0-rc.1', 'v1.2.3-alpha.10', 'v999.0.0-01'], false);
 
   assert.deepEqual(plan.baseline, { version: '1.3.0', source: 'git tag v1.3.0-rc.1' });
@@ -16,7 +16,7 @@ test('milestone planning preserves SemVer precedence and the compatibility basel
   ]);
 });
 
-test('milestone planning adds the next minor line at patch zero and history targets', () => {
+void test('milestone planning adds the next minor line at patch zero and history targets', () => {
   const plan = buildMilestonePlan(['v1.2.0', 'v1.1.4'], true);
 
   assert.deepEqual(plan.desired.map((item) => `${item.title}:${item.state}`), [
@@ -31,7 +31,7 @@ test('milestone planning adds the next minor line at patch zero and history targ
   ]);
 });
 
-test('invalid tags fall back without reading a manifest and label mappings stay deterministic', () => {
+void test('invalid tags fall back without reading a manifest and label mappings stay deterministic', () => {
   const plan = buildMilestonePlan(['v1.0.0-01', 'release'], false);
   assert.deepEqual(plan.baseline, { version: '0.1.0', source: 'compatibility default' });
 

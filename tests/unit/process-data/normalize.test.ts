@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { normalizeResources } from '../../../lib/process-data/normalize.ts';
 
-test('resource normalization uses stable resource identity instead of page identity', () => {
+void test('resource normalization uses stable resource identity instead of page identity', () => {
   const records = normalizeResources([{
     sourceKind: 'github-rest',
     sourceIdentity: 'issue:7',

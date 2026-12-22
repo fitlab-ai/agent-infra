@@ -23,7 +23,7 @@ function setMtime(dir: string, name: string, epochSeconds: number): void {
   fs.utimesSync(path.join(dir, name), epochSeconds, epochSeconds);
 }
 
-test('enumerateArtifacts orders by mtime ascending (oldest first)', () => {
+void test('enumerateArtifacts orders by mtime ascending (oldest first)', () => {
   const dir = mkTaskDir(['task.md', 'analysis.md', 'plan.md', 'code.md']);
   // Deliberately non-alphabetical timestamps; task.md is newest (as in real
   // tasks, since it is rewritten every workflow step) so it lands last.
@@ -35,7 +35,7 @@ test('enumerateArtifacts orders by mtime ascending (oldest first)', () => {
   assert.deepEqual(names, ['analysis.md', 'plan.md', 'code.md', 'task.md']);
 });
 
-test('enumerateArtifacts falls back to filename ascending when mtimes are equal', () => {
+void test('enumerateArtifacts falls back to filename ascending when mtimes are equal', () => {
   const dir = mkTaskDir(['plan.md', 'analysis.md', 'review-plan.md']);
   setMtime(dir, 'plan.md', 5000);
   setMtime(dir, 'analysis.md', 5000);
@@ -44,7 +44,7 @@ test('enumerateArtifacts falls back to filename ascending when mtimes are equal'
   assert.deepEqual(names, ['analysis.md', 'plan.md', 'review-plan.md']);
 });
 
-test('enumerateArtifacts assigns 1-based indices in mtime order', () => {
+void test('enumerateArtifacts assigns 1-based indices in mtime order', () => {
   const dir = mkTaskDir(['task.md', 'analysis.md', 'plan.md']);
   setMtime(dir, 'analysis.md', 100);
   setMtime(dir, 'plan.md', 200);
@@ -60,7 +60,7 @@ test('enumerateArtifacts assigns 1-based indices in mtime order', () => {
   );
 });
 
-test('enumerateArtifacts skips subdirectories and dotfiles', () => {
+void test('enumerateArtifacts skips subdirectories and dotfiles', () => {
   const dir = mkTaskDir(['task.md', 'analysis.md', '.hidden'], ['sandbox-verify']);
   const names = enumerateArtifacts(dir)
     .map((a) => a.name)
@@ -68,7 +68,7 @@ test('enumerateArtifacts skips subdirectories and dotfiles', () => {
   assert.deepEqual(names, ['analysis.md', 'task.md']);
 });
 
-test('enumerateArtifacts returns absolute path, size and mtime per entry', () => {
+void test('enumerateArtifacts returns absolute path, size and mtime per entry', () => {
   const dir = mkTaskDir(['task.md']);
   const [entry] = enumerateArtifacts(dir);
   assert.ok(entry);
@@ -79,14 +79,14 @@ test('enumerateArtifacts returns absolute path, size and mtime per entry', () =>
   assert.equal(typeof entry.mtimeMs, 'number');
 });
 
-test('resolveArtifact resolves a filename with or without the .md suffix', () => {
+void test('resolveArtifact resolves a filename with or without the .md suffix', () => {
   const dir = mkTaskDir(['task.md', 'analysis.md']);
   const expected = path.join(dir, 'analysis.md');
   assert.equal(resolveArtifact(dir, 'analysis'), expected);
   assert.equal(resolveArtifact(dir, 'analysis.md'), expected);
 });
 
-test('resolveArtifact resolves a numeric index to the same path as enumeration', () => {
+void test('resolveArtifact resolves a numeric index to the same path as enumeration', () => {
   const dir = mkTaskDir(['task.md', 'analysis.md', 'plan.md']);
   setMtime(dir, 'task.md', 100);
   setMtime(dir, 'analysis.md', 200);
@@ -95,17 +95,17 @@ test('resolveArtifact resolves a numeric index to the same path as enumeration',
   assert.equal(resolveArtifact(dir, '3'), path.join(dir, 'plan.md'));
 });
 
-test('resolveArtifact throws on a non-existent artifact name', () => {
+void test('resolveArtifact throws on a non-existent artifact name', () => {
   const dir = mkTaskDir(['task.md']);
   assert.throws(() => resolveArtifact(dir, 'nope'), /not found in task directory/);
 });
 
-test('resolveArtifact throws on an out-of-range index', () => {
+void test('resolveArtifact throws on an out-of-range index', () => {
   const dir = mkTaskDir(['task.md']);
   assert.throws(() => resolveArtifact(dir, '999'), /invalid artifact index 999/);
 });
 
-test('resolveArtifact rejects names containing path separators', () => {
+void test('resolveArtifact rejects names containing path separators', () => {
   const dir = mkTaskDir(['task.md']);
   assert.throws(() => resolveArtifact(dir, '../task'), /must not contain path separators/);
 });

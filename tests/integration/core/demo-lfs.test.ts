@@ -5,7 +5,7 @@ import fs from "node:fs";
 
 import { filePath, gitSafeEnv } from "../../helpers.ts";
 
-test("canonical demo is configured for Git LFS and satisfies the asset contract", () => {
+void test("canonical demo is configured for Git LFS and satisfies the asset contract", () => {
   const gifPath = filePath("assets/demo-init.gif");
   const gif = fs.readFileSync(gifPath);
   const attributes = spawnSync(

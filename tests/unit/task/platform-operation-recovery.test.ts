@@ -14,7 +14,7 @@ import { createTaskWorkspaceFixture } from '../../helpers.ts';
 
 const TASK_ID = 'TASK-20260101-000001';
 
-test('Issue metadata recovery compares each label operation by its owned prefix', () => {
+void test('Issue metadata recovery compares each label operation by its owned prefix', () => {
   const finalLabels = ['in: core', 'status: cancelled', 'type: bug'];
   const statusPlan = ['in: old', 'status: cancelled', 'type: bug'];
   const inPlan = ['in: core', 'status: open', 'type: bug'];
@@ -25,7 +25,7 @@ test('Issue metadata recovery compares each label operation by its owned prefix'
   assert.equal(labelsMatchOwnedPrefix(finalLabels, inPlan, 'status:'), false);
 });
 
-test('Issue metadata recovery confirms requested fields while ignoring unrelated remote fields', () => {
+void test('Issue metadata recovery confirms requested fields while ignoring unrelated remote fields', () => {
   const actual = { Priority: 'High', Team: 'Platform' };
 
   assert.equal(fieldsMatchExpected(actual, { Priority: 'High' }), true);
@@ -49,7 +49,7 @@ function writePlatformConfig(repoRoot: string, platform: Record<string, unknown>
   fs.writeFileSync(configPath, JSON.stringify({ ...current, delivery: { remote: 'origin', baseRef: 'main' }, platform }));
 }
 
-test('recovery supersedes an old comment digest when its task projection changed', async () => {
+void test('recovery supersedes an old comment digest when its task projection changed', async () => {
   const f = fixture();
   try {
     const first = inspectPlatformCommentOperation(TASK_ID, { kind: 'task', agent: 'codex', cwd: f.repoRoot });
@@ -77,7 +77,7 @@ test('recovery supersedes an old comment digest when its task projection changed
   }
 });
 
-test('recovery removes an already queued replacement and continues to the next comment', async () => {
+void test('recovery removes an already queued replacement and continues to the next comment', async () => {
   const f = fixture();
   try {
     fs.mkdirSync(path.join(f.repoRoot, '.agents'), { recursive: true });
@@ -109,7 +109,7 @@ test('recovery removes an already queued replacement and continues to the next c
   }
 });
 
-test('each automatic recovery run retries the head three times and records cumulative attempts', async () => {
+void test('each automatic recovery run retries the head three times and records cumulative attempts', async () => {
   const f = fixture();
   const callsPath = path.join(f.repoRoot, 'provider-calls.txt');
   try {
@@ -136,7 +136,7 @@ test('each automatic recovery run retries the head three times and records cumul
   }
 });
 
-test('recovery retries the failed head and leaves later writes queued', async () => {
+void test('recovery retries the failed head and leaves later writes queued', async () => {
   const f = fixture();
   const callsPath = path.join(f.repoRoot, 'provider-calls.txt');
   try {
@@ -172,7 +172,7 @@ test('recovery retries the failed head and leaves later writes queued', async ()
   }
 });
 
-test('human supplied retry count overrides the automatic retry budget even when errors say non-retryable', async () => {
+void test('human supplied retry count overrides the automatic retry budget even when errors say non-retryable', async () => {
   const f = fixture();
   const callsPath = path.join(f.repoRoot, 'provider-calls.txt');
   try {
@@ -199,7 +199,7 @@ test('human supplied retry count overrides the automatic retry budget even when 
   }
 });
 
-test('PR recovery preserves its typed intent when a replay does not succeed', async () => {
+void test('PR recovery preserves its typed intent when a replay does not succeed', async () => {
   const f = fixture();
   const intent = { action: 'create' as const, baseRef: 'main', headRef: 'feature' };
   try {
@@ -218,7 +218,7 @@ test('PR recovery preserves its typed intent when a replay does not succeed', as
 });
 
 
-test('capability-skipped metadata before a PR converges without replaying later writes', async () => {
+void test('capability-skipped metadata before a PR converges without replaying later writes', async () => {
   const f = fixture();
   const callsPath = path.join(f.repoRoot, 'provider-calls.txt');
   try {
@@ -240,7 +240,7 @@ test('capability-skipped metadata before a PR converges without replaying later 
 });
 
 
-test('required PR retry drains its prefix but leaves a later deferred failure untouched', async () => {
+void test('required PR retry drains its prefix but leaves a later deferred failure untouched', async () => {
   const f = fixture();
   try {
     fs.writeFileSync(f.taskFile, `---\nid: ${TASK_ID}\nplatform_issue_identity: '{"kind":"number","value":7}'\nstatus: active\n---\n`);
@@ -257,7 +257,7 @@ test('required PR retry drains its prefix but leaves a later deferred failure un
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('PR creation recovery uses delivered head when provider omits verifyHead', async () => {
+void test('PR creation recovery uses delivered head when provider omits verifyHead', async () => {
   const f = fixture();
   try {
     const header = `---\nid: ${TASK_ID}\nplatform_issue_identity: '{"kind":"number","value":7}'\nstatus: active\nagent_infra_version: v0.12.1\nbranch: feature\ndelivery_remote: origin\ndelivery_base_ref: main\npr_delivery_fact: '{"version":2,"state":"unbound","reason":"initial"}'\n`;

@@ -7,7 +7,7 @@ import { resolveSandboxControlTransport } from '../../../lib/sandbox/environment
 import { writeSandboxControlIdentitySentinel } from '../../../lib/sandbox/control/identity-sentinel.ts';
 import { createTempDir, onPlatforms } from '../../helpers.ts';
 
-test('isSandbox distinguishes direct host from a verified mounted sandbox', () => {
+void test('isSandbox distinguishes direct host from a verified mounted sandbox', () => {
   const root = createTempDir('sandbox-environment-');
   const statusDir = path.join(root, 'status');
   const generation = 'sandbox-environment-generation';
@@ -32,7 +32,7 @@ test('isSandbox distinguishes direct host from a verified mounted sandbox', () =
   }
 });
 
-test('isSandbox fails closed when sandbox configuration or its explicit marker is incomplete', () => {
+void test('isSandbox fails closed when sandbox configuration or its explicit marker is incomplete', () => {
   const root = createTempDir('sandbox-environment-incomplete-');
   const statusDir = path.join(root, 'status');
   fs.mkdirSync(statusDir);
@@ -62,7 +62,7 @@ test('isSandbox fails closed when sandbox configuration or its explicit marker i
   }
 });
 
-test('task-bound sandbox requires the complete mounted control root while branch-only does not', () => {
+void test('task-bound sandbox requires the complete mounted control root while branch-only does not', () => {
   const root = createTempDir('sandbox-environment-task-root-');
   const statusDir = path.join(root, 'status');
   fs.mkdirSync(statusDir);
@@ -90,7 +90,7 @@ test('task-bound sandbox requires the complete mounted control root while branch
   }
 });
 
-test('a present status directory without sandbox markers fails closed', onPlatforms('linux'), () => {
+void test('a present status directory without sandbox markers fails closed', onPlatforms('linux'), () => {
   const root = createTempDir('sandbox-environment-probe-');
   fs.mkdirSync(path.join(root, 'status'));
   try {
@@ -103,7 +103,7 @@ test('a present status directory without sandbox markers fails closed', onPlatfo
   }
 });
 
-test('invalid fixed and configured status paths fail closed on Linux', onPlatforms('linux'), () => {
+void test('invalid fixed and configured status paths fail closed on Linux', onPlatforms('linux'), () => {
   const root = createTempDir('sandbox-environment-invalid-status-');
   const file = path.join(root, 'file');
   fs.writeFileSync(file, 'not a directory');

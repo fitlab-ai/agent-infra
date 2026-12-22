@@ -7,7 +7,7 @@ const RUNTIME = path.resolve(process.cwd(), '.agents/scripts/task-short-id.js');
 const TEMPLATE = path.resolve(process.cwd(), 'templates/.agents/scripts/task-short-id.js');
 const CONFIG = path.resolve(process.cwd(), '.agents/.airc.json');
 
-test('task-short-id compatibility adapter preserves the project runtime shebang', () => {
+void test('task-short-id compatibility adapter preserves the project runtime shebang', () => {
   const runtimeContent = fs.readFileSync(RUNTIME, 'utf8');
   assert.equal(
     runtimeContent.split(/\r?\n/, 1)[0],

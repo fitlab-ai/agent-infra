@@ -7,7 +7,7 @@ import {
   formatWorkflowWarningSummary
 } from '../../../lib/task/workflow-warnings.ts';
 
-test('parseWorkflowWarnings reads Chinese and English warning sections', () => {
+void test('parseWorkflowWarnings reads Chinese and English warning sections', () => {
   const zh = [
     '# 任务',
     '',
@@ -23,7 +23,7 @@ test('parseWorkflowWarnings reads Chinese and English warning sections', () => {
   assert.equal(parseWorkflowWarnings(en).length, 1);
 });
 
-test('parseWorkflowWarnings restores escaped pipes and filters open warnings', () => {
+void test('parseWorkflowWarnings restores escaped pipes and filters open warnings', () => {
   const content = [
     '## Workflow Warnings',
     '',
@@ -39,7 +39,7 @@ test('parseWorkflowWarnings restores escaped pipes and filters open warnings', (
   assert.deepEqual(getOpenWorkflowWarnings(content).map((warning) => warning.id), ['WW-1']);
 });
 
-test('parseWorkflowWarnings restores escaped backslashes before pipes', () => {
+void test('parseWorkflowWarnings restores escaped backslashes before pipes', () => {
   const content = String.raw`## Workflow Warnings
 
 | id | time | step | severity | code | status | target | message | action | resolved_at | resolution |
@@ -51,7 +51,7 @@ test('parseWorkflowWarnings restores escaped backslashes before pipes', () => {
   assert.equal(warning!.action, 'rerun a\\|b');
 });
 
-test('parseWorkflowWarnings accepts CRLF line endings', () => {
+void test('parseWorkflowWarnings accepts CRLF line endings', () => {
   const content = [
     '## Workflow Warnings',
     '',
@@ -63,7 +63,7 @@ test('parseWorkflowWarnings accepts CRLF line endings', () => {
   assert.equal(parseWorkflowWarnings(content).length, 1);
 });
 
-test('parseWorkflowWarnings preserves aggregated validation error order', () => {
+void test('parseWorkflowWarnings preserves aggregated validation error order', () => {
   const content = [
     '## Workflow Warnings',
     '',
@@ -81,7 +81,7 @@ test('parseWorkflowWarnings preserves aggregated validation error order', () => 
   });
 });
 
-test('formatWorkflowWarningSummary includes actionable fields', () => {
+void test('formatWorkflowWarningSummary includes actionable fields', () => {
   const warnings = parseWorkflowWarnings([
     '## Workflow Warnings',
     '',

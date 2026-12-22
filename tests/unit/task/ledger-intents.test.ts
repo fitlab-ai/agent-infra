@@ -30,7 +30,7 @@ function completeReview(taskDir: string, name: string, family: 'review-analysis'
   ]);
 }
 
-test('finding upsert allocates per-stage ids and replays as no-op', () => {
+void test('finding upsert allocates per-stage ids and replays as no-op', () => {
   const f = fixture();
   try {
     const request = {
@@ -47,7 +47,7 @@ test('finding upsert allocates per-stage ids and replays as no-op', () => {
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('finding natural identity rejects conflicting retries and allocates ordered ordinals', () => {
+void test('finding natural identity rejects conflicting retries and allocates ordered ordinals', () => {
   const f = fixture();
   try {
     const options = { repoRoot: f.repoRoot, metadataProvider: () => METADATA };
@@ -60,7 +60,7 @@ test('finding natural identity rejects conflicting retries and allocates ordered
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('finding upsert derives the ledger round from the canonical review artifact', () => {
+void test('finding upsert derives the ledger round from the canonical review artifact', () => {
   const f = fixture();
   try {
     const result = applyLedgerIntent({
@@ -72,7 +72,7 @@ test('finding upsert derives the ledger round from the canonical review artifact
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('ledger intents reject unsafe rounds and preserve stage restrictions without writes', () => {
+void test('ledger intents reject unsafe rounds and preserve stage restrictions without writes', () => {
   const f = fixture();
   try {
     const before = fs.readFileSync(f.taskMd, 'utf8');
@@ -93,7 +93,7 @@ test('ledger intents reject unsafe rounds and preserve stage restrictions withou
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('finding response and review enforce the handshake matrix and round', () => {
+void test('finding response and review enforce the handshake matrix and round', () => {
   const f = fixture(['| PL-1 | plan | 1 | major | open | review-plan.md#PL-1 |']);
   try {
     const responded = applyLedgerIntent({
@@ -115,7 +115,7 @@ test('finding response and review enforce the handshake matrix and round', () =>
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('finding review closes open minor findings in the same round for every stage', () => {
+void test('finding review closes open minor findings in the same round for every stage', () => {
   for (const [id, stage, reviewArtifact] of [
     ['AN-1', 'analysis', 'review-analysis.md'],
     ['PL-1', 'plan', 'review-plan.md'],
@@ -139,7 +139,7 @@ test('finding review closes open minor findings in the same round for every stag
   }
 });
 
-test('finding review rejects same-round close for non-minor open findings', () => {
+void test('finding review rejects same-round close for non-minor open findings', () => {
   for (const severity of ['blocker', 'major'] as const) {
     const f = fixture([`| CD-1 | code | 1 | ${severity} | open | review-code.md#CD-1 |`]);
     try {
@@ -155,7 +155,7 @@ test('finding review rejects same-round close for non-minor open findings', () =
   }
 });
 
-test('finding review accepts every legal disposition and rejects every other disposition', () => {
+void test('finding review accepts every legal disposition and rejects every other disposition', () => {
   const matrix = {
     accepted: ['closed', 'open', 'needs-human-decision'],
     adjusted: ['confirmed', 'open', 'needs-human-decision'],
@@ -180,7 +180,7 @@ test('finding review accepts every legal disposition and rejects every other dis
   }
 });
 
-test('finding review can refresh evidence without closing an open finding', () => {
+void test('finding review can refresh evidence without closing an open finding', () => {
   const f = fixture(['| CD-1 | code | 6 | minor | open | review-code-r6.md#old-anchor |']);
   try {
     const result = applyLedgerIntent({
@@ -194,7 +194,7 @@ test('finding review can refresh evidence without closing an open finding', () =
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('finding responses cover all executor states and reopening remains evidence-driven across rounds', () => {
+void test('finding responses cover all executor states and reopening remains evidence-driven across rounds', () => {
   for (const [index, status] of (['accepted', 'adjusted', 'refuted', 'cannot-judge'] as const).entries()) {
     const f = fixture([`| CD-1 | code | 1 | major | open | review-code.md#CD-1 |`]);
     try {
@@ -215,7 +215,7 @@ test('finding responses cover all executor states and reopening remains evidence
   } finally { fs.rmSync(limited.repoRoot, { recursive: true, force: true }); }
 });
 
-test('legacy rework tables rebuild without inventing findings for format-only data', () => {
+void test('legacy rework tables rebuild without inventing findings for format-only data', () => {
   for (const row of ['', `| RI-1 | PL-1 | review-plan.md | ${'a'.repeat(64)} | plan | consumed | 2026-01-01T00:00:00.000Z | 2026-01-01T00:01:00.000Z |`]) {
     const f = fixture();
     try {
@@ -229,7 +229,7 @@ test('legacy rework tables rebuild without inventing findings for format-only da
   }
 });
 
-test('current rework tables rebuild as byte-stable no-ops for empty and terminal state', () => {
+void test('current rework tables rebuild as byte-stable no-ops for empty and terminal state', () => {
   for (const row of ['', `| RI-1 | PL-1 | review-plan.md | ${'a'.repeat(64)} | plan | design | ${'b'.repeat(64)} | ${'c'.repeat(64)} | consumed | 2026-01-01T00:00:00.000Z | 2026-01-01T00:01:00.000Z |`]) {
     const f = fixture();
     try {
@@ -242,7 +242,7 @@ test('current rework tables rebuild as byte-stable no-ops for empty and terminal
   }
 });
 
-test('legacy pending rebuild validates and converts a grouped review binding', () => {
+void test('legacy pending rebuild validates and converts a grouped review binding', () => {
   const f = fixture(['| PL-1 | plan | 1 | major | open | review-plan.md#1 |']);
   try {
     const reviewPath = path.join(path.dirname(f.taskMd), 'review-plan.md');
@@ -263,7 +263,7 @@ test('legacy pending rebuild validates and converts a grouped review binding', (
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('rework intent semantic evidence survives review renames and blocks unchanged retries across history', () => {
+void test('rework intent semantic evidence survives review renames and blocks unchanged retries across history', () => {
   const f = fixture(['| PL-1 | plan | 1 | major | open | review-plan.md#1 |']);
   try {
     const taskDir = path.dirname(f.taskMd);
@@ -292,7 +292,7 @@ test('rework intent semantic evidence survives review renames and blocks unchang
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('rework intent resolves evidence anchors followed by heading punctuation', () => {
+void test('rework intent resolves evidence anchors followed by heading punctuation', () => {
   for (const separator of ['：', ':', '.', '、']) {
     const f = fixture(['| PL-1 | plan | 2 | major | open | review-plan-r2.md#PL-1-check |']);
     try {
@@ -307,7 +307,7 @@ test('rework intent resolves evidence anchors followed by heading punctuation', 
   }
 });
 
-test('rework intent permits a new classification once and blocks its unchanged retry', () => {
+void test('rework intent permits a new classification once and blocks its unchanged retry', () => {
   const f = fixture(['| PL-1 | plan | 1 | major | open | review-plan.md#1 |']);
   try {
     const reviewPath = path.join(path.dirname(f.taskMd), 'review-plan.md');
@@ -332,7 +332,7 @@ test('rework intent permits a new classification once and blocks its unchanged r
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('rework task facts ignore formatting-only whitespace and retain real requirement changes', () => {
+void test('rework task facts ignore formatting-only whitespace and retain real requirement changes', () => {
   const f = fixture(['| PL-1 | plan | 1 | major | open | review-plan.md#1 |']);
   try {
     const reviewPath = path.join(path.dirname(f.taskMd), 'review-plan.md');
@@ -363,7 +363,7 @@ test('rework task facts ignore formatting-only whitespace and retain real requir
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('rework intent rejects a missing review evidence anchor without changing task bytes', () => {
+void test('rework intent rejects a missing review evidence anchor without changing task bytes', () => {
   const f = fixture(['| PL-1 | plan | 1 | major | open | review-plan.md#9 |']);
   try {
     const reviewPath = path.join(path.dirname(f.taskMd), 'review-plan.md');
@@ -378,7 +378,7 @@ test('rework intent rejects a missing review evidence anchor without changing ta
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('decision ids are global and decision upsert is dry-run safe', () => {
+void test('decision ids are global and decision upsert is dry-run safe', () => {
   const f = fixture([
     '| HD-2 | analysis | - | decision | human-decided | task.md#HDR-1 |',
     '| CD-7 | code | 1 | minor | closed | review-code.md#CD-7 |'
@@ -395,7 +395,7 @@ test('decision ids are global and decision upsert is dry-run safe', () => {
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('code escalation atomically declares implementation intent and replays without a new id', () => {
+void test('code escalation atomically declares implementation intent and replays without a new id', () => {
   const f = fixture(['| CD-1 | code | 2 | major | adjusted | code-r2.md#CD-1 |']);
   try {
     const options = { repoRoot: f.repoRoot, metadataProvider: () => METADATA };
@@ -411,7 +411,7 @@ test('code escalation atomically declares implementation intent and replays with
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('implementation intent is required only for code escalation', () => {
+void test('implementation intent is required only for code escalation', () => {
   const code = fixture(['| CD-1 | code | 2 | major | adjusted | code-r2.md#CD-1 |']);
   try {
     const before = fs.readFileSync(code.taskMd);
@@ -432,7 +432,7 @@ test('implementation intent is required only for code escalation', () => {
   } finally { fs.rmSync(plan.repoRoot, { recursive: true, force: true }); }
 });
 
-test('ledger intents translate shared table parser failures into ledger domain errors', () => {
+void test('ledger intents translate shared table parser failures into ledger domain errors', () => {
   const duplicate = fixture([
     '| CD-1 | code | 1 | minor | open | review-code.md#minor-1 |',
     '| CD-1 | code | 1 | minor | open | review-code.md#minor-1 |'

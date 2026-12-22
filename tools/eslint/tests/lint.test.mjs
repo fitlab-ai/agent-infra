@@ -203,3 +203,47 @@ for (const [name, file, source] of [
     } finally { rmSync(f.root, { recursive: true, force: true }); }
   });
 }
+
+test('npm lint enforces floating promise handling', () => {
+  const f = fixture();
+  try {
+    f.write('declare function work(): Promise<number>; export function probe() { work(); }\n');
+    let result = f.lint();
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout + result.stderr, /@typescript-eslint\/no-floating-promises/);
+    f.write('declare function work(): Promise<number>; export async function wait() { await work(); } export function transfer() { return work(); } export function handle() { work().catch(() => {}); }\n');
+    result = f.lint();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  } finally { rmSync(f.root, { recursive: true, force: true }); }
+});
+
+test('explicitly discarded module registrations retain ordering and failure reporting', () => {
+  const source = `
+    import test from 'node:test';
+    import assert from 'node:assert/strict';
+    const seen = [];
+    for (const n of [1, 2]) void test('registration ' + n, () => { seen.push(n); });
+    void test('nested failure', async (t) => {
+      await t.test('child', async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        console.log('child reached assertion');
+        assert.fail('expected child failure');
+      });
+    });
+    void test('ordering', () => { assert.deepEqual(seen, [1, 2]); });
+  `;
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', source], {
+    encoding: 'utf8',
+    env: { ...process.env, NODE_TEST_CONTEXT: undefined }
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /ok 1 - registration 1/);
+  assert.match(result.stdout, /ok 2 - registration 2/);
+  assert.match(result.stdout, /not ok 3 - nested failure/);
+  assert.match(result.stdout, /not ok 1 - child/);
+  const childReached = result.stdout.indexOf('child reached assertion');
+  assert.ok(childReached >= 0 && childReached < result.stdout.indexOf('not ok 1 - child'));
+  assert.match(result.stdout, /error: 'expected child failure'/);
+  assert.match(result.stdout, /code: 'ERR_ASSERTION'/);
+  assert.match(result.stdout, /ok 4 - ordering/);
+});

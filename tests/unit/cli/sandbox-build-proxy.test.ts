@@ -6,7 +6,7 @@ import {
   redactBuildProxyValues
 } from '../../../lib/sandbox/build-proxy.ts';
 
-test('prepareBuildProxy passes names in argv and values only in the child environment', () => {
+void test('prepareBuildProxy passes names in argv and values only in the child environment', () => {
   const plan = prepareBuildProxy(true, {
     HTTP_PROXY: 'http://user:secret@proxy.test:8080',
     HTTPS_PROXY: 'https://proxy.test:8443',
@@ -24,7 +24,7 @@ test('prepareBuildProxy passes names in argv and values only in the child enviro
   assert.ok(!plan.args.join(' ').includes('canary-password'));
 });
 
-test('prepareBuildProxy is inert when disabled and rejects an empty enabled input', () => {
+void test('prepareBuildProxy is inert when disabled and rejects an empty enabled input', () => {
   const hostEnv = { HTTP_PROXY: 'secret' };
   const disabled = prepareBuildProxy(false, hostEnv, 'native');
   assert.deepEqual(disabled.args, []);
@@ -36,7 +36,7 @@ test('prepareBuildProxy is inert when disabled and rejects an empty enabled inpu
   );
 });
 
-test('assertBuildProxyCompatibility accepts boundary versions and rejects any old builder node', () => {
+void test('assertBuildProxyCompatibility accepts boundary versions and rejects any old builder node', () => {
   const calls: string[][] = [];
   assert.doesNotThrow(() => assertBuildProxyCompatibility('native', (_engine, _cmd, args) => {
     calls.push(args);
@@ -57,13 +57,13 @@ test('assertBuildProxyCompatibility accepts boundary versions and rejects any ol
   );
 });
 
-test('assertBuildProxyCompatibility accepts OrbStack BuildKit version output', () => {
+void test('assertBuildProxyCompatibility accepts OrbStack BuildKit version output', () => {
   assert.doesNotThrow(() => assertBuildProxyCompatibility('orbstack', (_engine, _cmd, args) =>
     args[0] === 'version' ? '26.1.0' : 'BuildKit version: v0.29.0'
   ));
 });
 
-test('redactBuildProxyValues replaces longer secrets first', () => {
+void test('redactBuildProxyValues replaces longer secrets first', () => {
   assert.equal(
     redactBuildProxyValues('https://user:secret@proxy.test secret', ['secret', 'https://user:secret@proxy.test']),
     '[REDACTED_BUILD_PROXY] [REDACTED_BUILD_PROXY]'

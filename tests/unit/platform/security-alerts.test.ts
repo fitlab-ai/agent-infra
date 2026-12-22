@@ -16,7 +16,7 @@ function fixtureRoot(config: Record<string, unknown>): string {
   return root;
 }
 
-test('security runtime reads provider data and closes an open alert', async () => {
+void test('security runtime reads provider data and closes an open alert', async () => {
   const root = fixtureRoot({ state: 'open' });
   try {
     clearProviderSessions();
@@ -34,7 +34,7 @@ test('security runtime reads provider data and closes an open alert', async () =
   }
 });
 
-test('security runtime no-ops closed alerts and degrades without a capability', async () => {
+void test('security runtime no-ops closed alerts and degrades without a capability', async () => {
   const closedRoot = fixtureRoot({ state: 'dismissed' });
   try {
     clearProviderSessions();
