@@ -62,6 +62,8 @@ import type { SandboxTool, TmpfsSeedEntry } from '../tools.ts';
 import {
   assertFreshSandboxReady,
   hydrateTmpfsSeedEntries,
+  matchSandboxBindMounts,
+  projectionOutsideWritableMounts,
   prepareTmpfsMounts,
   startSandboxControlBroker
 } from '../recovery.ts';
@@ -79,6 +81,8 @@ import { atomicWriteJson } from '../control/state.ts';
 import { inspectSandboxControlContainer } from '../control/container-identity.ts';
 import { hostJoin, toEnginePath, volumeArg } from '../engines/wsl2-paths.ts';
 import { sandboxCoreBindMounts } from '../mounts.ts';
+import type { SandboxBindMountDeclaration } from '../mounts.ts';
+import { CODEX_TASK_PROJECTION_MOUNT, codexTaskProjectionDir } from '../control/codex-task-projection.ts';
 import { materializeSandboxGitMetadata } from '../git-metadata.ts';
 import {
   assertSandboxTaskSource,
@@ -970,6 +974,43 @@ function runEngineTaskCommand(engine: string, cmd: string, args: string[], opts:
   return runTaskCommand(command.cmd, command.args, opts);
 }
 
+function prepareCodexProjection(workspace: SandboxWorkspaceKey, root: string, generation: string): string | null {
+  if (workspace.mode !== 'task-bound') return null;
+  const directory = codexTaskProjectionDir(root, workspace.taskId, generation);
+  for (const entry of [path.dirname(path.dirname(directory)), path.dirname(directory), directory]) {
+    if (!fs.existsSync(entry)) fs.mkdirSync(entry, { mode: 0o755 });
+    const stat = fs.lstatSync(entry);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('SANDBOX_CODEX_PROJECTION_DIRECTORY_INVALID');
+  }
+  return directory;
+}
+
+function codexProjectionVolume(engine: string, directory: string | null): string[] {
+  return directory ? ['-v', volumeArg(engine, directory, CODEX_TASK_PROJECTION_MOUNT, ':ro')] : [];
+}
+
+function publishVerifiedCodexProjection(params: {
+  engine: string; containerId: string; directory: string | null; workspace: SandboxWorkspaceKey;
+  generation: string; coreMounts: SandboxBindMountDeclaration[];
+}): void {
+  const { engine, containerId, directory, workspace, generation, coreMounts } = params;
+  if (!directory || workspace.mode !== 'task-bound') return;
+  let mounts: unknown;
+  try {
+    const raw = runEngineTaskCommand(engine, 'docker', ['inspect', '--format', '{{json .Mounts}}', containerId], { noInput: true });
+    mounts = JSON.parse(raw);
+  } catch { return; }
+  const targets = new Set([`/task-workspace/active/${workspace.taskId}`, `/task-workspace/completed/${workspace.taskId}`]);
+  const taskMounts = coreMounts.filter((mount) => targets.has(mount.containerPath));
+  const projectionMount = { hostPaths: [directory], containerPath: CODEX_TASK_PROJECTION_MOUNT, readOnly: true };
+  if (!Array.isArray(mounts) || taskMounts.length !== 2
+    || !matchSandboxBindMounts(engine, [...taskMounts, projectionMount], mounts)
+    || !projectionOutsideWritableMounts(directory, mounts)) return;
+  atomicWriteJson(path.join(directory, 'verified.json'), {
+    version: 1, taskId: workspace.taskId, generation, containerId
+  }, 0o644, false);
+}
+
 // `docker run` args for mounting a tool's containerMount as an in-container
 // tmpfs. containerMount is an in-container path, so it is NOT engine-converted.
 export function buildTmpfsRunArgs(containerMount: string, tmpfs: { size?: string; exec?: boolean }): string[] {
@@ -1575,8 +1616,8 @@ export async function create(
               branch,
               repoRoot: effectiveConfig.repoRoot
             });
-            const buildCoreVolumes = (): string[] => {
-              return sandboxCoreBindMounts(effectiveConfig, branch, {
+            const projectionDir = prepareCodexProjection(target.workspace, control.root, control.generation);
+            const buildCoreMounts = () => sandboxCoreBindMounts(effectiveConfig, branch, {
                 gitCommonDir: gitMetadata.commonDir,
                 worktreeGitFile: gitMetadata.worktreeGitFile,
                 worktree,
@@ -1593,12 +1634,18 @@ export async function create(
                     taskId: target.workspace.taskId
                   }
                   : {})
-              }).flatMap(({ hostPaths, containerPath, readOnly }) => [
+              });
+            const coreMounts = buildCoreMounts();
+            const buildCoreVolumes = (): string[] => {
+              return coreMounts.flatMap(({ hostPaths, containerPath, readOnly }) => [
                 '-v',
                 volumeArg(engine, hostPaths[0]!, containerPath, readOnly ? ':ro' : '')
               ]);
             };
-            const coreVolumes = buildCoreVolumes();
+            const coreVolumes = [
+              ...buildCoreVolumes(),
+              ...codexProjectionVolume(engine, projectionDir)
+            ];
             // Mount each declared seed read-only at an isolated staging path.
             // After docker run mounts the empty tmpfs, the container's default
             // user copies these entries into it so the runtime targets are normal,
@@ -1749,6 +1796,10 @@ export async function create(
                 for (const [key, expected] of Object.entries(expectedLabels)) {
                   if (labels[key] !== expected) throw new Error('SANDBOX_CONTROL_CONTAINER_IDENTITY_MISMATCH');
                 }
+                publishVerifiedCodexProjection({
+                  engine, containerId, directory: projectionDir, workspace: target.workspace,
+                  generation: control.generation, coreMounts
+                });
                 finalizeSandboxControlManifest(control, {
                   engine,
                   id: containerId,

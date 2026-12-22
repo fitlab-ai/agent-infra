@@ -128,6 +128,8 @@ ai sandbox create feature/proxy --inherit-proxy
 
 `ai sandbox start` 和 `ai sandbox exec` 在执行用户工作前共享同一套 ready 检查。已停止的容器启动后，agent-infra 会修复 tmpfs owner/mode，重水合容器内仍有 staging mount 的全部 seed，重建内置 Codex prompts 链接，并验证 mount topology、shell aliases、Codex 可用性、状态目录可写性以及本次实际复制的条目。已在运行的容器只接受无损结构检查：只要现有 seed target 可写，即使内容、时间戳或 inode 与宿主 staging 副本不同也会原样保留。恢复不会重放 custom `postSetupCmds`，custom `versionCmd` 结果仍只是 advisory。
 
+新建的任务绑定沙箱中，受管 Bash 入口可在新建普通交互式 Codex 会话时，通过 `--add-dir` 加入当前任务的 active 和 completed 两个精确目录。只有宿主只读投影新鲜且容器与任务挂载均已核验时才会添加；证据缺失或冲突时原样传递命令。`codex resume` 原样传递，不追加权限；旧的未授权会话需要时由使用者关闭并新开。已有进程不会自动重启。刷新镜像并重新创建沙箱后，需新建交互 shell 并用 `type -a codex` 检查命令解析：用户定义的 `codex` 别名或函数优先于受管入口。显式权限参数和未识别的参数形式保持原样。
+
 ## 按任务隔离的工作区身份
 
 每个沙箱都有显式 workspace identity。branch-only 沙箱对 `active`、`completed`、`blocked`、`archive` 使用互不重叠的只读目录挂载。task-bound 沙箱把 `active` 目录挂载替换为只读的 `/task-workspace/active/.short-ids.json` 文件，继续只读挂载 `completed`、`blocked`、`archive`，并且只把 `/task-workspace/active/<TASK-id>` 覆盖为可写。任务工作区独立挂载到 `/task-workspace`，项目 worktree 仍挂载到 `/workspace`，宿主任务根不会整体挂载。其他状态下的任务仍不可见。
