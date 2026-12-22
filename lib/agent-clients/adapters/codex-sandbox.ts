@@ -14,7 +14,7 @@ function configureCodexTaskRoots(toolDir: string, workspace: SandboxWorkspaceKey
   const configPath = path.join(toolDir, 'config.toml');
   const config = toml.parse(fs.readFileSync(configPath, 'utf8')) as JsonObject;
   const section = config.sandbox_workspace_write;
-  if (section !== undefined && !isJsonObjectRecord(section)) {
+  if (section !== undefined && (!isJsonObjectRecord(section) || Object.getPrototypeOf(section) !== null)) {
     throw new Error('Codex sandbox_workspace_write must be a table');
   }
   const settings = section ?? {};
