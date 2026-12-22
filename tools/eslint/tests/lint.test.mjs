@@ -224,7 +224,11 @@ test('explicitly discarded module registrations retain ordering and failure repo
     const seen = [];
     for (const n of [1, 2]) void test('registration ' + n, () => { seen.push(n); });
     void test('nested failure', async (t) => {
-      await t.test('child', async () => { await Promise.resolve(); assert.fail('expected child failure'); });
+      await t.test('child', async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        console.log('child reached assertion');
+        assert.fail('expected child failure');
+      });
     });
     void test('ordering', () => { assert.deepEqual(seen, [1, 2]); });
   `;
@@ -237,5 +241,9 @@ test('explicitly discarded module registrations retain ordering and failure repo
   assert.match(result.stdout, /ok 2 - registration 2/);
   assert.match(result.stdout, /not ok 3 - nested failure/);
   assert.match(result.stdout, /not ok 1 - child/);
+  const childReached = result.stdout.indexOf('child reached assertion');
+  assert.ok(childReached >= 0 && childReached < result.stdout.indexOf('not ok 1 - child'));
+  assert.match(result.stdout, /error: 'expected child failure'/);
+  assert.match(result.stdout, /code: 'ERR_ASSERTION'/);
   assert.match(result.stdout, /ok 4 - ordering/);
 });
