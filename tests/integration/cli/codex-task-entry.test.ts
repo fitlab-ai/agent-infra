@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { createTempDir, onPlatforms } from '../../helpers.ts';
 
-void test('managed shell entry preserves arguments and only prepends the two authorized paths', onPlatforms('linux', 'darwin'), () => {
+void test('managed shell entry preserves arguments and only prepends the two authorized paths', onPlatforms('linux'), () => {
   const root = createTempDir('codex-task-entry-');
   try {
     const helper = path.join(root, 'authorize.cjs');

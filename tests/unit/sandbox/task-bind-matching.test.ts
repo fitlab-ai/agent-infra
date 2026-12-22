@@ -27,3 +27,17 @@ void test('projection must be outside all writable bind sources', () => {
   assert.equal(projectionOutsideWritableMounts('/host/private/task', [{ Type: 'bind', Source: '/host/other', Destination: '/run/agent-infra/codex-task/other', RW: true }], resolve), false);
   assert.equal(projectionOutsideWritableMounts('/host/private/task', [{ Type: 'bind', Source: '/host/unknown', RW: true }], () => { throw new Error('unavailable'); }), false);
 });
+
+void test('WSL mount sources resolve on Windows before projection isolation is checked', () => {
+  const task = 'TASK-20261222-103656';
+  const expected = [{ hostPaths: [`C:\\host\\active\\${task}`], containerPath: `/task-workspace/active/${task}`, readOnly: false }];
+  const mount = { Type: 'bind', Source: `/mnt/c/host/active/${task}`, Destination: expected[0]!.containerPath, RW: true };
+  const hostResolve = (value: string) => {
+    if (!/^[A-Z]:\\/u.test(value)) throw new Error('not a Windows host path');
+    return value;
+  };
+  assert.equal(matchSandboxBindMounts('wsl2', expected, [mount]), true);
+  assert.equal(projectionOutsideWritableMounts('C:\\host\\private\\projection', [mount], hostResolve, 'wsl2', 'win32'), true);
+  assert.equal(projectionOutsideWritableMounts('C:\\host\\private\\projection', [{ ...mount, Source: '/mnt/c/host/private' }], hostResolve, 'wsl2', 'win32'), false);
+  assert.equal(projectionOutsideWritableMounts('C:\\host\\private\\projection', [{ ...mount, Source: '/var/lib/docker/unknown' }], hostResolve, 'wsl2', 'win32'), false);
+});

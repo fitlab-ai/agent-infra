@@ -31,6 +31,11 @@ export function windowsPathToWslPath(value: string): string {
   return `/mnt/${drive.toLowerCase()}/${normalizedRest}`;
 }
 
+export function wslPathToWindowsPath(value: string): string {
+  const match = value.match(/^\/mnt\/([A-Za-z])(?:\/(.*))?$/);
+  return match ? `${match[1]!.toUpperCase()}:\\${(match[2] ?? '').replace(/\//g, '\\')}` : value;
+}
+
 export function toEnginePath(engine: string, value: string): string {
   if (engine !== 'wsl2') {
     return value;

@@ -79,7 +79,7 @@ import {
 } from '../control/lifecycle.ts';
 import { atomicWriteJson } from '../control/state.ts';
 import { inspectSandboxControlContainer } from '../control/container-identity.ts';
-import { hostJoin, toEnginePath, volumeArg } from '../engines/wsl2-paths.ts';
+import { hostJoin, toEnginePath, volumeArg, wslPathToWindowsPath } from '../engines/wsl2-paths.ts';
 import { sandboxCoreBindMounts } from '../mounts.ts';
 import type { SandboxBindMountDeclaration } from '../mounts.ts';
 import { CODEX_TASK_PROJECTION_MOUNT, codexTaskProjectionDir } from '../control/codex-task-projection.ts';
@@ -498,12 +498,7 @@ function normalizeWorktreePath(worktreePath: string): string {
     return '';
   }
 
-  const wslMount = process.platform === 'win32'
-    ? worktreePath.match(/^\/mnt\/([A-Za-z])(?:\/(.*))?$/)
-    : null;
-  const hostPath = wslMount
-    ? `${wslMount[1]!.toUpperCase()}:\\${(wslMount[2] ?? '').replace(/\//g, '\\')}`
-    : worktreePath;
+  const hostPath = process.platform === 'win32' ? wslPathToWindowsPath(worktreePath) : worktreePath;
 
   try {
     const normalized = fs.existsSync(hostPath) ? fs.realpathSync(hostPath) : path.resolve(hostPath);
@@ -1005,7 +1000,7 @@ function publishVerifiedCodexProjection(params: {
   const projectionMount = { hostPaths: [directory], containerPath: CODEX_TASK_PROJECTION_MOUNT, readOnly: true };
   if (!Array.isArray(mounts) || taskMounts.length !== 2
     || !matchSandboxBindMounts(engine, [...taskMounts, projectionMount], mounts)
-    || !projectionOutsideWritableMounts(directory, mounts)) return;
+    || !projectionOutsideWritableMounts(directory, mounts, undefined, engine)) return;
   atomicWriteJson(path.join(directory, 'verified.json'), {
     version: 1, taskId: workspace.taskId, generation, containerId
   }, 0o644, false);

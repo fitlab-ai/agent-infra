@@ -20,7 +20,7 @@ import type {
   SandboxRecoveryRepair
 } from './tool-types.ts';
 import type { SandboxConfig } from './config.ts';
-import { toEnginePath } from './engines/wsl2-paths.ts';
+import { toEnginePath, wslPathToWindowsPath } from './engines/wsl2-paths.ts';
 import { sandboxCoreBindMounts } from './mounts.ts';
 import type { SandboxBindMountDeclaration } from './mounts.ts';
 import { CODEX_TASK_PROJECTION_MOUNT } from './control/codex-task-projection.ts';
@@ -712,11 +712,22 @@ export function matchSandboxBindMounts(
   });
 }
 
+function resolveWritableMountSource(
+  source: string, engine: string, platform: NodeJS.Platform, resolve: (source: string) => string
+): string {
+  if (engine !== 'wsl2' || platform !== 'win32') return resolve(source);
+  const hostPath = wslPathToWindowsPath(source);
+  if (!/^[A-Za-z]:[\\/]/u.test(hostPath)) throw new Error('SANDBOX_MOUNT_SOURCE_UNKNOWN');
+  return resolve(hostPath);
+}
+
 export function projectionOutsideWritableMounts(
-  projection: string, actual: readonly DockerMount[], resolve: (source: string) => string = fs.realpathSync.native
+  projection: string, actual: readonly DockerMount[], resolve: (source: string) => string = fs.realpathSync.native,
+  engine = 'docker', platform: NodeJS.Platform = process.platform
 ): boolean {
   try {
     const target = resolve(projection);
+    const hostPaths = platform === 'win32' ? path.win32 : path;
     return actual.every((mount) => {
       if (typeof mount.RW !== 'boolean') return false;
       if (!mount.RW) return true;
@@ -726,9 +737,9 @@ export function projectionOutsideWritableMounts(
         || mount.Destination.startsWith(`${CODEX_TASK_PROJECTION_MOUNT}/`)) return false;
       if (mount.Type === 'tmpfs') return true;
       if (typeof mount.Source !== 'string') return false;
-      const source = resolve(mount.Source);
-      const relative = path.relative(source, target);
-      return relative !== '' && (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative));
+      const source = resolveWritableMountSource(mount.Source, engine, platform, resolve);
+      const relative = hostPaths.relative(source, target);
+      return relative !== '' && (relative === '..' || relative.startsWith(`..${hostPaths.sep}`) || hostPaths.isAbsolute(relative));
     });
   } catch {
     return false;
