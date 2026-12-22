@@ -2,6 +2,7 @@ import { defineAgentClientAdapter } from '../adapter.ts';
 import { hostJoin } from '../../sandbox/engines/wsl2-paths.ts';
 import {
   codexBeforeContainerCreateHook,
+  codexBeforeSeedStagingHook,
   codexRecoveryChecks
 } from './codex-sandbox.ts';
 
@@ -55,11 +56,10 @@ const codexAdapter = defineAgentClientAdapter({
       ]
     }),
     aliases: [
-      { name: 'codex-new', command: '_agent_infra_codex_new() { if [[ ${AGENT_INFRA_SANDBOX-} == 1 && ${AGENT_INFRA_TASK_ID-} =~ ^TASK-[0-9]{8}-[0-9]{6}$ ]]; then command codex --add-dir "/task-workspace/active/$AGENT_INFRA_TASK_ID" --add-dir "/task-workspace/completed/$AGENT_INFRA_TASK_ID" "$@"; else command codex "$@"; fi; }; _agent_infra_codex_new' },
       { name: 'codex-yolo', command: 'codex --yolo; tput ed' },
       { name: 'xy', command: 'codex --yolo; tput ed' }
     ],
-    hooks: [codexBeforeContainerCreateHook],
+    hooks: [codexBeforeContainerCreateHook, codexBeforeSeedStagingHook],
     recoveryChecks: codexRecoveryChecks
   }
 });

@@ -178,6 +178,7 @@ function hooksByPhase(
   const phases: SandboxHookPhase[] = [
     'prepare',
     'before-container-create',
+    'before-seed-staging',
     'after-container-start',
     'before-enter'
   ];

@@ -1122,45 +1122,6 @@ void test("ensureSandboxAliasesFile creates the default aliases once", async () 
   }
 });
 
-void test("codex-new forwards exact task roots and preserves caller arguments", onPlatforms("linux", "darwin"), async () => {
-  const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
-  const root = createTempDir("agent-infra-codex-new-");
-  try {
-    const aliases = sandboxCreate.ensureSandboxAliasesFile(root).path;
-    const stub = path.join(root, "codex");
-    const script = path.join(root, "invoke.sh");
-    fs.writeFileSync(stub, '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o755 });
-    fs.writeFileSync(script, 'shopt -s expand_aliases\nsource "$ALIASES"\ncodex-new "$@"\n');
-    const id = "TASK-20261222-103656";
-    const roots = ["--add-dir", `/task-workspace/active/${id}`, "--add-dir", `/task-workspace/completed/${id}`];
-    const cases = [
-      ["gpt-6.1-terra", "high", "fast"],
-      ["gpt-6.2-sol", "medium", "fast"],
-      ["gpt-6.3-astra", "medium", "standard"]
-    ] as const;
-    const invoke = (args: string[], sandbox: string, taskId: string) => {
-      const result = spawnSync("bash", [script, ...args], {
-        env: { PATH: `${root}:/usr/bin:/bin`, ALIASES: aliases, AGENT_INFRA_SANDBOX: sandbox, AGENT_INFRA_TASK_ID: taskId },
-        encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 5_000
-      });
-      assert.equal(result.status, 0, result.stderr);
-      return result.stdout.trimEnd().split("\n");
-    };
-    for (const [model, effort, tier] of cases) {
-      const args = ["-m", model, "-c", `model_reasoning_effort=${effort}`, "-c", `service_tier=${tier}`, "--ask-for-approval", "on-request", "-c", "sandbox_workspace_write.network_access=false"];
-      assert.deepEqual(invoke(args, "1", id), [...roots, ...args]);
-    }
-    const args = ["-m", "model", "-c", "service_tier=fast"];
-    for (const [sandbox, taskId] of [["1", ""], ["1", "../other"], ["1", `${id}/other`], ["0", id]] as const) {
-      assert.deepEqual(invoke(args, sandbox, taskId), args);
-    }
-    fs.writeFileSync(script, 'shopt -s expand_aliases\nsource "$ALIASES"\ncodex "$@"\n');
-    assert.deepEqual(invoke(["-m", "model", "resume", "session"], "1", id), ["-m", "model", "resume", "session"]);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
 void test("ensureSandboxAliasesFile creates parent directories for the consolidated alias path", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-sandbox-aliases-nested-");

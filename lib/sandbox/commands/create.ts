@@ -1488,8 +1488,8 @@ export async function create(
               },
               runCommand: runBoundedSandboxHookCommand
             });
-            const assertBeforeCreateHook = (): void => {
-              const beforeCreateFailure = beforeCreateResults.find(
+            const assertBeforeCreateHook = (results = beforeCreateResults): void => {
+              const beforeCreateFailure = results.find(
                 (result) => result.status === 'fatal'
               );
               if (beforeCreateFailure) {
@@ -1556,6 +1556,19 @@ export async function create(
               }
               replacementCutover = beginSandboxControlReplacement(controlPaths.root, replacementLease);
             }
+
+            const seedHooks = await runSandboxHooks({
+              hooks: capabilityPlan.hooksByPhase['before-seed-staging'],
+              phase: 'before-seed-staging',
+              context: {
+                config: effectiveConfig,
+                plan: capabilityPlan,
+                create: { hostHome: effectiveConfig.home, project: effectiveConfig.project,
+                  workspace: target.workspace, resolvedTools: effectiveResolvedTools }
+              },
+              runCommand: runBoundedSandboxHookCommand
+            });
+            assertBeforeCreateHook(seedHooks);
 
             const control = materializeSandboxControl({
               base: effectiveConfig.controlBase,

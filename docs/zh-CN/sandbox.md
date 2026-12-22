@@ -30,8 +30,6 @@ ai sandbox start --recreate <task-ref-or-branch>
 
 `ai sandbox create` 在首次运行时会自动生成宿主机侧的 `~/.agent-infra/aliases/sandbox.sh`。该文件内置了 Claude、Codex、Antigravity CLI 和 OpenCode 的 yolo 快捷命令模板，你可以直接修改；每次创建沙箱时，这个文件都会同步到容器内的 `/home/devuser/.bash_aliases`。
 
-在任务绑定沙箱中，使用 `codex-new` 新开 Codex 会话，可自动传入当前任务的 active 和 completed 目录。模型及其他选项照常传入，例如 `codex-new -m MODEL`。恢复会话使用原生 `codex resume`。既有 alias 文件刷新后，新 Bash 加载该受管别名；现有 shell 不会自动重启。同名用户别名按现有受管块的加载顺序处理。
-
 默认沙箱镜像也会安装 agent-infra CLI npm 包，并把 `ai` 与 `agent-infra` 暴露在容器 `PATH` 上。在任务绑定 worktree 中，生命周期技能和适用的任务命令会从当前 symbolic branch 严格反查 `task.md.branch` 完全匹配的唯一 active task；可用 `--task <ref>` / `-t <ref>` 显式选择其他任务，位置 task ref 会被拒绝。带其他位置操作数的命令使用无歧义形式，例如 `ai task cat analysis`、`ai task decisions --item 1` 和 `ai decide --item PL-1 <decision>`。`ai task grep <pattern>` 也只解析当前分支唯一任务；需要选择其他任务时使用 `--task <ref>`。已有沙箱镜像和容器需要刷新重建并重新创建后，才会获得这个新增的托管工具。
 
 沙箱镜像也会预装 `gh`。如果宿主机上的 `gh auth token` 能成功返回 token，`ai sandbox create` 会把它以 `GH_TOKEN` 环境变量注入容器，让你在沙箱里直接使用 `gh`，无需额外登录配置。
