@@ -16,6 +16,22 @@ void test('only ordinary new invocations with a fresh matching projection gain e
   const filesystem = { realpathSync: (value: string) => value, statSync: () => ({ isDirectory: () => true }) };
   assert.deepEqual(authorize([], env, projection, 10000, filesystem), dirs);
   assert.deepEqual(authorize(['--model', 'model'], env, projection, 10000, filesystem), dirs);
+  for (const args of [
+    ['-m', 'gpt-6.1-terra', '-c', 'model_reasoning_effort=high', '-c', 'service_tier=fast'],
+    ['-m', 'gpt-6.2-sol', '-c', 'model_reasoning_effort=medium', '-c', 'service_tier=fast'],
+    ['-m', 'gpt-6.3-astra', '-c', 'model_reasoning_effort=medium', '-c', 'service_tier=standard'],
+    ['-m', 'gpt-6.1-terra', '-c', 'model_reasoning_effort=high'],
+    ['-m', 'gpt-6.2-sol', '-c', 'model_reasoning_effort=medium'],
+  ]) assert.deepEqual(authorize(args, env, projection, 10000, filesystem), dirs, args.join(' '));
+  for (const args of [
+    ['-c', 'sandbox_mode=workspace-write'], ['-c', 'approval_policy=never'],
+    ['-c', 'sandbox_workspace_write.network_access=true'], ['--sandbox', 'workspace-write'],
+    ['--ask-for-approval', 'never'], ['-c', 'model_reasoning_effort=low'],
+    ['-c', 'service_tier=unknown'], ['-c', 'service_tier=fast', '-c', 'service_tier=fast'],
+    ['-c', 'service_tier=fast', '-c', 'service_tier=standard'],
+    ['-c', 'model_reasoning_effort=high', '-c', 'model_reasoning_effort=medium'],
+    ['-c', 'model_reasoning_effort=high', 'resume', 'session'], ['-c'],
+  ]) assert.deepEqual(authorize(args, env, projection, 10000, filesystem), [], args.join(' '));
   assert.deepEqual(authorize(['inspect the task'], env, projection, 10000, filesystem), dirs);
   assert.deepEqual(authorize(['resume', 'session'], env, projection, 10000, filesystem), []);
   assert.deepEqual(authorize(['exec', 'command'], env, projection, 10000, filesystem), []);
