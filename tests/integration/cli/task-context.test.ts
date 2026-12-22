@@ -27,7 +27,7 @@ function task(repoRoot: string, state: string, id: string, branch: string, body 
   fs.writeFileSync(path.join(dir, 'task.md'), body || `---\nid: ${id}\nbranch: ${branch}\n---\n`);
 }
 
-test('resolveTaskContext requires one exact active branch match', () => {
+void test('resolveTaskContext requires one exact active branch match', () => {
   const repoRoot = fixture();
   task(repoRoot, 'active', 'TASK-20260719-000001', 'feature/current');
   task(repoRoot, 'blocked', 'TASK-20260719-000002', 'feature/current');
@@ -37,7 +37,7 @@ test('resolveTaskContext requires one exact active branch match', () => {
   if (result.ok) assert.equal(result.taskId, 'TASK-20260719-000001');
 });
 
-test('resolveTaskContext rejects zero, multiple, detached, and damaged active contexts', () => {
+void test('resolveTaskContext rejects zero, multiple, detached, and damaged active contexts', () => {
   const repoRoot = fixture();
   let result = resolveTaskContext(undefined, { repoRoot });
   assert.equal(result.ok, false);
@@ -62,7 +62,7 @@ test('resolveTaskContext rejects zero, multiple, detached, and damaged active co
   if (!result.ok) assert.equal(result.code, 'TASK_CONTEXT_UNREADABLE');
 });
 
-test('resolveTaskContext delegates explicit refs to existing resolution', () => {
+void test('resolveTaskContext delegates explicit refs to existing resolution', () => {
   const repoRoot = fixture();
   task(repoRoot, 'completed', 'TASK-20260719-000003', 'other');
   const result = resolveTaskContext('TASK-20260719-000003', { repoRoot });
@@ -70,7 +70,7 @@ test('resolveTaskContext delegates explicit refs to existing resolution', () => 
   if (result.ok) assert.equal(result.state, 'completed');
 });
 
-test('parseTaskScope extracts one task flag and preserves other operands', () => {
+void test('parseTaskScope extracts one task flag and preserves other operands', () => {
   assert.deepEqual(parseTaskScope(['--task', '24', 'reason', 'text']), {
     taskRef: '24', positionals: ['reason', 'text'], explicit: true
   });
@@ -83,7 +83,7 @@ test('parseTaskScope extracts one task flag and preserves other operands', () =>
   assert.throws(() => parseTaskScope(['-t', '1', '--task', '2']), /duplicate/);
 });
 
-test('internal task-context emits a stable read-only envelope', () => {
+void test('internal task-context emits a stable read-only envelope', () => {
   const repoRoot = fixture();
   task(repoRoot, 'active', 'TASK-20260719-000001', 'feature/current');
   for (const args of [

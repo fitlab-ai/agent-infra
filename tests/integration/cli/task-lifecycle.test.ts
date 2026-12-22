@@ -28,7 +28,7 @@ function run(root: string, args: string[], env: NodeJS.ProcessEnv = sandboxContr
   });
 }
 
-test('task-lifecycle CLI stays inside its fixture with sandbox control authority removed', () => {
+void test('task-lifecycle CLI stays inside its fixture with sandbox control authority removed', () => {
   const f = fixture();
   const env = sandboxControlSafeEnv({ ...process.env });
   const result = run(f.root, [TASK_ID, 'cancel', '--agent', 'codex', '--reason', 'test cancellation'], env);
@@ -37,7 +37,7 @@ test('task-lifecycle CLI stays inside its fixture with sandbox control authority
   assert.equal(fs.existsSync(path.join(taskWorkspaceRoot(f.root),  'completed', TASK_ID, 'task.md')), true);
 });
 
-test('task-lifecycle CLI prints one JSON result and uses domain exit codes', () => {
+void test('task-lifecycle CLI prints one JSON result and uses domain exit codes', () => {
   const f = fixture();
   const dry = run(f.root, [TASK_ID, 'cancel', '--agent', 'codex', '--reason', 'test cancellation', '--dry-run']);
   assert.equal(dry.status, 0, dry.stderr);
@@ -51,7 +51,7 @@ test('task-lifecycle CLI prints one JSON result and uses domain exit codes', () 
   assert.equal(JSON.parse(conflict.stdout).error.code, 'LIFECYCLE_INTENT_CONFLICT');
 });
 
-test('task-lifecycle CLI rejects unknown and duplicate options as one JSON failure', () => {
+void test('task-lifecycle CLI rejects unknown and duplicate options as one JSON failure', () => {
   const f = fixture();
   for (const args of [
     [TASK_ID, 'complete', '--agent', 'codex', '--unknown', 'x'],
@@ -76,7 +76,7 @@ function stagingFixture({ initGit = true } = {}) {
   return { root, staging };
 }
 
-test('task-lifecycle CLI restore applies staging for a task that does not exist locally', () => {
+void test('task-lifecycle CLI restore applies staging for a task that does not exist locally', () => {
   const f = stagingFixture();
   const result = run(f.root, [RESTORE_TASK_ID, 'restore', '--agent', 'codex', '--staging-dir', f.staging, '--issue-number', '42']);
   assert.equal(result.status, 0, result.stderr);
@@ -87,7 +87,7 @@ test('task-lifecycle CLI restore applies staging for a task that does not exist 
   assert.equal(fs.existsSync(f.staging), false);
 });
 
-test('task-lifecycle CLI restore rejects a non-numeric staging identity instead of skipping the comparison', () => {
+void test('task-lifecycle CLI restore rejects a non-numeric staging identity instead of skipping the comparison', () => {
   const f = stagingFixture();
   const taskPath = path.join(f.staging, 'task.md');
   fs.writeFileSync(taskPath, fs.readFileSync(taskPath, 'utf8').replace('"kind":"number","value":42', '"kind":"id","value":"wrong-opaque-id"'));
@@ -98,7 +98,7 @@ test('task-lifecycle CLI restore rejects a non-numeric staging identity instead 
   assert.equal(fs.existsSync(path.join(taskWorkspaceRoot(f.root),  'active', RESTORE_TASK_ID)), false);
 });
 
-test('task-lifecycle CLI restore rejects short ids and malformed TASK-ids with LIFECYCLE_IDENTITY_INVALID', () => {
+void test('task-lifecycle CLI restore rejects short ids and malformed TASK-ids with LIFECYCLE_IDENTITY_INVALID', () => {
   const f = stagingFixture();
   for (const ref of ['1', 'not-a-task-id']) {
     const result = run(f.root, [ref, 'restore', '--agent', 'codex', '--staging-dir', f.staging, '--issue-number', '42']);
@@ -107,14 +107,14 @@ test('task-lifecycle CLI restore rejects short ids and malformed TASK-ids with L
   }
 });
 
-test('task-lifecycle CLI restore fails closed with REPO_ROOT_NOT_FOUND outside a git repository', () => {
+void test('task-lifecycle CLI restore fails closed with REPO_ROOT_NOT_FOUND outside a git repository', () => {
   const f = stagingFixture({ initGit: false });
   const result = run(f.root, [RESTORE_TASK_ID, 'restore', '--agent', 'codex', '--staging-dir', f.staging, '--issue-number', '42']);
   assert.equal(result.status, 1);
   assert.equal(JSON.parse(result.stdout).error.code, 'REPO_ROOT_NOT_FOUND');
 });
 
-test('task-lifecycle reports missing activity log without blocking the task move', () => {
+void test('task-lifecycle reports missing activity log without blocking the task move', () => {
   const f = fixture();
   const taskFile = path.join(f.dir, 'task.md');
   fs.writeFileSync(taskFile, `---\nid: ${TASK_ID}\nstatus: active\ncurrent_step: code-review\nupdated_at: old\nagent_infra_version: v0.9.11-alpha.0\ntarget_date:\n---\n\n# Task\n\n## Review Disagreement Ledger\n\n| id | stage | round | severity | status | evidence |\n|----|-------|-------|----------|--------|----------|\n`);
@@ -126,7 +126,7 @@ test('task-lifecycle reports missing activity log without blocking the task move
   assert.match(completed, /^cancel_reason:/m);
 });
 
-test('task-lifecycle rejects an invalid source state before moving the task', () => {
+void test('task-lifecycle rejects an invalid source state before moving the task', () => {
   const f = fixture();
   fs.mkdirSync(path.join(taskWorkspaceRoot(f.root),  'blocked'), { recursive: true });
   fs.renameSync(f.dir, path.join(taskWorkspaceRoot(f.root),  'blocked', TASK_ID));

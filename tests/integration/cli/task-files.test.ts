@@ -41,7 +41,7 @@ function runCli(args: string[], cwd: string) {
   return spawnSync('node', [CLI_PATH, ...args], { cwd, encoding: 'utf8' });
 }
 
-test('ai task files <ref> prints a numbered artifact table', () => {
+void test('ai task files <ref> prints a numbered artifact table', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000007';
   writeTaskWithArtifacts(activeDir, taskId);
@@ -61,14 +61,14 @@ test('ai task files <ref> prints a numbered artifact table', () => {
   assert.doesNotMatch(out.stdout, /sandbox-verify/);
 });
 
-test('ai task files rejects an unknown ref', () => {
+void test('ai task files rejects an unknown ref', () => {
   const { repoRoot } = mkFixture();
   const out = runCli(['task', 'files', '--task', 'not-a-task'], repoRoot);
   assert.notEqual(out.status, 0);
   assert.match(out.stderr, /ai task files:/);
 });
 
-test('ai task files without a ref requires a matching current context', () => {
+void test('ai task files without a ref requires a matching current context', () => {
   const { repoRoot } = mkFixture();
   const out = runCli(['task', 'files'], repoRoot);
   assert.equal(out.status, 1);

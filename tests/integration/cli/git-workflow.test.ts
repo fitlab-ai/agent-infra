@@ -15,7 +15,7 @@ function run(root: string, args: string[]) {
   return spawnSync(process.execPath, [INTERNAL_CLI_PATH, 'git-workflow', ...args], { cwd: root, encoding: 'utf8', env: gitSafeEnv() });
 }
 
-test('git-workflow CLI commits explicit paths and verifies remote refs', () => {
+void test('git-workflow CLI commits explicit paths and verifies remote refs', () => {
   const root = createTempDir('git-workflow-cli-');
   const remote = createTempDir('git-workflow-remote-');
   try {
@@ -54,7 +54,7 @@ test('git-workflow CLI commits explicit paths and verifies remote refs', () => {
   }
 });
 
-test('git-workflow commit reports push failure and recovers through push-only commit retry', () => {
+void test('git-workflow commit reports push failure and recovers through push-only commit retry', () => {
   const root = createTempDir('git-workflow-policy-');
   const remote = createTempDir('git-workflow-policy-remote-');
   const missingRemote = path.join(remote, 'missing.git');
@@ -102,7 +102,7 @@ test('git-workflow commit reports push failure and recovers through push-only co
   }
 });
 
-test('git-workflow commit rejects a branch/ref mismatch before pushing', () => {
+void test('git-workflow commit rejects a branch/ref mismatch before pushing', () => {
   const root = createTempDir('git-workflow-policy-mismatch-');
   const remote = createTempDir('git-workflow-policy-mismatch-remote-');
   try {
@@ -133,7 +133,7 @@ test('git-workflow commit rejects a branch/ref mismatch before pushing', () => {
   }
 });
 
-test('git-workflow push-rebased ignores a retained REBASE_HEAD after a completed rewrite', () => {
+void test('git-workflow push-rebased ignores a retained REBASE_HEAD after a completed rewrite', () => {
   const root = createTempDir('git-workflow-rebase-cli-');
   const remote = createTempDir('git-workflow-rebase-remote-');
   try {

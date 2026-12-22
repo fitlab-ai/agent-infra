@@ -115,7 +115,7 @@ function remoteHead(remote: string, branch = BRANCH): string | null {
   return output || null;
 }
 
-test('task delivery creates, reuses, and safely updates a task branch', () => {
+void test('task delivery creates, reuses, and safely updates a task branch', () => {
   const f = fixture();
   const first = deliverTaskBranch(TASK_ID, { repoRoot: f.root, agent: 'codex' });
   assert.equal(first.status, 'applied');
@@ -139,7 +139,7 @@ test('task delivery creates, reuses, and safely updates a task branch', () => {
   assert.equal(remoteHead(f.remote), nextHead);
 });
 
-test('task delivery refuses an unknown remote branch drift', () => {
+void test('task delivery refuses an unknown remote branch drift', () => {
   const f = fixture();
   assert.equal(deliverTaskBranch(TASK_ID, { repoRoot: f.root, agent: 'codex' }).status, 'applied');
   const external = createTempDir('task-delivery-external-');
@@ -165,7 +165,7 @@ test('task delivery refuses an unknown remote branch drift', () => {
   assert.notEqual(remoteHead(f.remote), nextHead);
 });
 
-test('task delivery does not use review state as an authorization gate', () => {
+void test('task delivery does not use review state as an authorization gate', () => {
   const f = fixture();
   fs.appendFileSync(f.taskPath, `\n## 产物失效记录\n\nmalformed legacy history\n`);
 

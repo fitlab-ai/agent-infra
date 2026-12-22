@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 
 import { createTempDir, INTERNAL_CLI_PATH } from '../../helpers.ts';
 
-test('platform-security validates input before resolving a provider', () => {
+void test('platform-security validates input before resolving a provider', () => {
   const root = createTempDir('platform-security-cli-');
   try {
     const result = spawnSync(process.execPath, [

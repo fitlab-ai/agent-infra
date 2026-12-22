@@ -108,7 +108,7 @@ function proxyEnvLines(content: string): string[] {
     .filter((line) => /^(?:http_proxy|HTTP_PROXY|https_proxy|HTTPS_PROXY|all_proxy|ALL_PROXY|no_proxy|NO_PROXY)=/.test(line));
 }
 
-test("collectHostProxyEntries returns only non-empty standard proxy variables in fixed order", async () => {
+void test("collectHostProxyEntries returns only non-empty standard proxy variables in fixed order", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   const entries = sandboxCreate.collectHostProxyEntries({
@@ -134,7 +134,7 @@ test("collectHostProxyEntries returns only non-empty standard proxy variables in
   ]);
 });
 
-test("collectHostProxyEntries does not duplicate case-insensitive environment keys", async () => {
+void test("collectHostProxyEntries does not duplicate case-insensitive environment keys", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const env = new Proxy<NodeJS.ProcessEnv>({
     HTTP_PROXY: "http://proxy.example:8080",
@@ -155,7 +155,7 @@ test("collectHostProxyEntries does not duplicate case-insensitive environment ke
   ]);
 });
 
-test("buildContainerEnvFile appends proxy entries after tool env and before GH_TOKEN", async () => {
+void test("buildContainerEnvFile appends proxy entries after tool env and before GH_TOKEN", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-proxy-env-file-");
 
@@ -187,7 +187,7 @@ test("buildContainerEnvFile appends proxy entries after tool env and before GH_T
   }
 });
 
-test("buildContainerEnvFile rejects newlines in additional proxy entries and cleans up", async () => {
+void test("buildContainerEnvFile rejects newlines in additional proxy entries and cleans up", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-proxy-env-file-newline-");
 
@@ -202,7 +202,7 @@ test("buildContainerEnvFile rejects newlines in additional proxy entries and cle
   }
 });
 
-test("sandbox create inherits host proxy variables only when explicitly requested", { timeout: 90_000 }, () => {
+void test("sandbox create inherits host proxy variables only when explicitly requested", { timeout: 90_000 }, () => {
   const tmpDir = createTempDir("agent-infra-sandbox-proxy-cli-");
 
   try {

@@ -61,7 +61,7 @@ function run(repoRoot: string, args: string[]) {
   return spawnSync(process.execPath, [CLI_PATH, ...args], { cwd: repoRoot, encoding: 'utf8' });
 }
 
-test('read-only task commands use implicit context and explicit task flags', () => {
+void test('read-only task commands use implicit context and explicit task flags', () => {
   const data = fixture();
   for (const args of [
     ['task', 'show'], ['task', 'show', '--task', TASK_ID], ['task', 'files'],
@@ -72,7 +72,7 @@ test('read-only task commands use implicit context and explicit task flags', () 
   }
 });
 
-test('public task commands reject positional task refs and accept both scope aliases', () => {
+void test('public task commands reject positional task refs and accept both scope aliases', () => {
   const data = fixture();
   for (const args of [
     ['task', 'show', TASK_ID],
@@ -91,7 +91,7 @@ test('public task commands reject positional task refs and accept both scope ali
   }
 });
 
-test('decisions and decide use --item without confusing it with task refs', () => {
+void test('decisions and decide use --item without confusing it with task refs', () => {
   const data = fixture();
   const detail = run(data.repoRoot, ['task', 'decisions', '--item', '1']);
   assert.equal(detail.status, 0, detail.stderr);
@@ -102,7 +102,7 @@ test('decisions and decide use --item without confusing it with task refs', () =
   assert.match(fs.readFileSync(data.taskMd, 'utf8'), /human-decided/);
 });
 
-test('grep defaults to current context and supports --current/--task while -i remains ignore-case', () => {
+void test('grep defaults to current context and supports --current/--task while -i remains ignore-case', () => {
   const data = fixture();
   const implicit = run(data.repoRoot, ['task', 'grep', '-i', 'DETAIL']);
   assert.equal(implicit.status, 0, implicit.stderr);
@@ -114,7 +114,7 @@ test('grep defaults to current context and supports --current/--task while -i re
   assert.equal(legacy.status, 1);
 });
 
-test('implicit context failures never select one of multiple tasks', () => {
+void test('implicit context failures never select one of multiple tasks', () => {
   const data = fixture();
   const other = path.join(taskWorkspaceRoot(data.repoRoot),  'active', 'TASK-20260719-000002');
   fs.mkdirSync(other, { recursive: true });

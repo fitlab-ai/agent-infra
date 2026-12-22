@@ -18,7 +18,7 @@ function outputDir(outputPath: string): string {
   return outputPath.replace(/[\\/]clipboard\.png$/u, "");
 }
 
-test("win32 clipboard adapter probes powershell.exe and Get-Clipboard", async () => {
+void test("win32 clipboard adapter probes powershell.exe and Get-Clipboard", async () => {
   const { createWin32ClipboardAdapter } = await loadFreshEsm<Win32Module>("lib/sandbox/clipboard/win32.js");
   const calls: Array<{ cmd: string; args: string[]; timeout?: number }> = [];
   const available = createWin32ClipboardAdapter({
@@ -46,7 +46,7 @@ test("win32 clipboard adapter probes powershell.exe and Get-Clipboard", async ()
   });
 });
 
-test("win32 clipboard adapter saves PNG to a parameterized temporary path", async () => {
+void test("win32 clipboard adapter saves PNG to a parameterized temporary path", async () => {
   const { createWin32ClipboardAdapter } = await loadFreshEsm<Win32Module>("lib/sandbox/clipboard/win32.js");
   let outputPath = "";
   let script = "";
@@ -81,7 +81,7 @@ test("win32 clipboard adapter saves PNG to a parameterized temporary path", asyn
   assert.equal(removedDir, outputDir(outputPath));
 });
 
-test("win32 clipboard adapter returns null and cleans up when PowerShell fails", async () => {
+void test("win32 clipboard adapter returns null and cleans up when PowerShell fails", async () => {
   const { createWin32ClipboardAdapter } = await loadFreshEsm<Win32Module>("lib/sandbox/clipboard/win32.js");
   let outputPath = "";
   let removedDir = "";
@@ -102,7 +102,7 @@ test("win32 clipboard adapter returns null and cleans up when PowerShell fails",
   assert.equal(removedDir, outputDir(outputPath));
 });
 
-test("win32 clipboard adapter rejects invalid PNG output", async () => {
+void test("win32 clipboard adapter rejects invalid PNG output", async () => {
   const { createWin32ClipboardAdapter } = await loadFreshEsm<Win32Module>("lib/sandbox/clipboard/win32.js");
   let outputPath = "";
   let removedDir = "";

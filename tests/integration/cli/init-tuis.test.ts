@@ -53,7 +53,7 @@ function makeInput(parts: {
   ].join("\n") + "\n";
 }
 
-test("ai init default-selects all built-in TUIs on bare Enter", () => {
+void test("ai init default-selects all built-in TUIs on bare Enter", () => {
   const tmpDir = createTempDir("ai-init-tuis-default-");
   try {
     execFileSync(process.execPath, cliArgs("init"), {
@@ -72,7 +72,7 @@ test("ai init default-selects all built-in TUIs on bare Enter", () => {
   }
 });
 
-test("ai init persists subset selection and skips seed for disabled TUIs", () => {
+void test("ai init persists subset selection and skips seed for disabled TUIs", () => {
   const tmpDir = createTempDir("ai-init-tuis-subset-");
   try {
     const output = execFileSync(process.execPath, cliArgs("init"), {
@@ -104,7 +104,7 @@ test("ai init persists subset selection and skips seed for disabled TUIs", () =>
   }
 });
 
-test("ai init persists tuis: [] when user types 'none' and skips all built-in seed installs", () => {
+void test("ai init persists tuis: [] when user types 'none' and skips all built-in seed installs", () => {
   const tmpDir = createTempDir("ai-init-tuis-none-");
   try {
     const output = execFileSync(process.execPath, cliArgs("init"), {
@@ -131,7 +131,7 @@ test("ai init persists tuis: [] when user types 'none' and skips all built-in se
   }
 });
 
-test("ai init persists tuis in canonical prompt order even when user types reversed", () => {
+void test("ai init persists tuis in canonical prompt order even when user types reversed", () => {
   const tmpDir = createTempDir("ai-init-tuis-order-");
   try {
     execFileSync(process.execPath, cliArgs("init"), {
@@ -149,7 +149,7 @@ test("ai init persists tuis in canonical prompt order even when user types rever
   }
 });
 
-test("ai init rejects duplicate selection (1,1) with non-zero exit", () => {
+void test("ai init rejects duplicate selection (1,1) with non-zero exit", () => {
   const tmpDir = createTempDir("ai-init-tuis-dup-");
   try {
     const result = spawnSync(process.execPath, cliArgs("init"), {
@@ -167,7 +167,7 @@ test("ai init rejects duplicate selection (1,1) with non-zero exit", () => {
   }
 });
 
-test("ai init rejects whitespace-only TUI input with non-zero exit", () => {
+void test("ai init rejects whitespace-only TUI input with non-zero exit", () => {
   const tmpDir = createTempDir("ai-init-tuis-blank-");
   try {
     const result = spawnSync(process.execPath, cliArgs("init"), {
@@ -185,7 +185,7 @@ test("ai init rejects whitespace-only TUI input with non-zero exit", () => {
   }
 });
 
-test("ai init rejects out-of-range selection (6) with non-zero exit", () => {
+void test("ai init rejects out-of-range selection (6) with non-zero exit", () => {
   const tmpDir = createTempDir("ai-init-tuis-oor-");
   try {
     const result = spawnSync(process.execPath, cliArgs("init"), {

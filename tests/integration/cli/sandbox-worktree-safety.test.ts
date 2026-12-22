@@ -377,7 +377,7 @@ async function cleanRmOneFixture(
   return { worktree, share };
 }
 
-test("sandbox rm retries control and workspace cleanup after the container is already gone", async () => {
+void test("sandbox rm retries control and workspace cleanup after the container is already gone", async () => {
   const tmpDir = createTempDir("agent-infra-rm-partial-retry-");
   const branch = "feature/partial-retry";
   try {
@@ -455,7 +455,7 @@ test("sandbox rm retries control and workspace cleanup after the container is al
   }
 });
 
-test("sandbox rm removes an empty control container parent after control cleanup", async () => {
+void test("sandbox rm removes an empty control container parent after control cleanup", async () => {
   const tmpDir = createTempDir("agent-infra-rm-empty-control-parent-");
   const branch = "feature/empty-control-parent";
   try {
@@ -523,7 +523,7 @@ test("sandbox rm removes an empty control container parent after control cleanup
   }
 });
 
-test("worktree safety snapshot binds staged, unstaged, and unusual untracked content", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("worktree safety snapshot binds staged, unstaged, and unusual untracked content", onPlatforms("linux", "darwin", "win32"), async () => {
   const safety = await loadFreshEsm<SafetyModule>("lib/sandbox/worktree-safety.js");
   const fixture = createLinkedWorktree();
   try {
@@ -559,7 +559,7 @@ test("worktree safety snapshot binds staged, unstaged, and unusual untracked con
   }
 });
 
-test("recovered worktree safety uses an isolated branch snapshot after metadata loss", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("recovered worktree safety uses an isolated branch snapshot after metadata loss", onPlatforms("linux", "darwin", "win32"), async () => {
   const safety = await loadFreshEsm<SafetyModule>("lib/sandbox/worktree-safety.js");
   const fixture = createLinkedWorktree();
   try {
@@ -590,7 +590,7 @@ test("recovered worktree safety uses an isolated branch snapshot after metadata 
   }
 });
 
-test("recovered worktree safety rejects a symlinked .git metadata pointer", onPlatforms("linux", "darwin"), async () => {
+void test("recovered worktree safety rejects a symlinked .git metadata pointer", onPlatforms("linux", "darwin"), async () => {
   const safety = await loadFreshEsm<SafetyModule>("lib/sandbox/worktree-safety.js");
   const fixture = createLinkedWorktree();
   try {
@@ -613,7 +613,7 @@ test("recovered worktree safety rejects a symlinked .git metadata pointer", onPl
   }
 });
 
-test("recovered worktree safety rejects a symlinked admin directory", onPlatforms("linux", "darwin"), async () => {
+void test("recovered worktree safety rejects a symlinked admin directory", onPlatforms("linux", "darwin"), async () => {
   const safety = await loadFreshEsm<SafetyModule>("lib/sandbox/worktree-safety.js");
   const fixture = createLinkedWorktree();
   try {
@@ -640,7 +640,7 @@ test("recovered worktree safety rejects a symlinked admin directory", onPlatform
   }
 });
 
-test("recovered worktree safety accepts clearly partial admin metadata", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("recovered worktree safety accepts clearly partial admin metadata", onPlatforms("linux", "darwin", "win32"), async () => {
   const safety = await loadFreshEsm<SafetyModule>("lib/sandbox/worktree-safety.js");
   const fixture = createLinkedWorktree();
   try {
@@ -664,7 +664,7 @@ test("recovered worktree safety accepts clearly partial admin metadata", onPlatf
   }
 });
 
-test("recovered worktree safety resolves the common Git directory from a linked repo root", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("recovered worktree safety resolves the common Git directory from a linked repo root", onPlatforms("linux", "darwin", "win32"), async () => {
   const safety = await loadFreshEsm<SafetyModule>("lib/sandbox/worktree-safety.js");
   const root = createTempDir("agent-infra-worktree-linked-root-");
   const mainRepo = path.join(root, "main");
@@ -698,7 +698,7 @@ test("recovered worktree safety resolves the common Git directory from a linked 
   }
 });
 
-test("recovered worktree safety accepts clearly damaged HEAD or index metadata", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("recovered worktree safety accepts clearly damaged HEAD or index metadata", onPlatforms("linux", "darwin", "win32"), async () => {
   const safety = await loadFreshEsm<SafetyModule>("lib/sandbox/worktree-safety.js");
   for (const damagedFile of ["HEAD", "index"]) {
     const fixture = createLinkedWorktree();
@@ -729,7 +729,7 @@ test("recovered worktree safety accepts clearly damaged HEAD or index metadata",
   }
 });
 
-test("recovered worktree safety rejects damaged content with inconsistent admin pointers", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("recovered worktree safety rejects damaged content with inconsistent admin pointers", onPlatforms("linux", "darwin", "win32"), async () => {
   const safety = await loadFreshEsm<SafetyModule>("lib/sandbox/worktree-safety.js");
   const cases = [
     { damagedFile: "HEAD", pointerFile: "gitdir" },
@@ -769,7 +769,7 @@ test("recovered worktree safety rejects damaged content with inconsistent admin 
   }
 });
 
-test("explicit discard permits later content changes but rejects another branch", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("explicit discard permits later content changes but rejects another branch", onPlatforms("linux", "darwin", "win32"), async () => {
   const safety = await loadFreshEsm<SafetyModule>("lib/sandbox/worktree-safety.js");
   const fixture = createLinkedWorktree();
   try {
@@ -789,7 +789,7 @@ test("explicit discard permits later content changes but rejects another branch"
   }
 });
 
-test("interactive single-worktree authorization uses a separate default-no discard confirmation", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("interactive single-worktree authorization uses a separate default-no discard confirmation", onPlatforms("linux", "darwin", "win32"), async () => {
   const rm = await loadFreshEsm<RmModule>("lib/sandbox/removal.js");
   const fixture = createLinkedWorktree();
   try {
@@ -817,7 +817,7 @@ test("interactive single-worktree authorization uses a separate default-no disca
   }
 });
 
-test("worktree safety snapshot parses rename, delete, and conflict records", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("worktree safety snapshot parses rename, delete, and conflict records", onPlatforms("linux", "darwin", "win32"), async () => {
   const safety = await loadFreshEsm<SafetyModule>("lib/sandbox/worktree-safety.js");
   const fixture = createLinkedWorktree();
   try {
@@ -856,7 +856,7 @@ test("worktree safety snapshot parses rename, delete, and conflict records", onP
   }
 });
 
-test("managed worktree removal requires a matching clean permit", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("managed worktree removal requires a matching clean permit", onPlatforms("linux", "darwin", "win32"), async () => {
   const safety = await loadFreshEsm<SafetyModule>("lib/sandbox/worktree-safety.js");
   const managedFs = await loadFreshEsm<ManagedFsModule>("lib/sandbox/managed-fs.js");
   const fixture = createLinkedWorktree();
@@ -874,7 +874,7 @@ test("managed worktree removal requires a matching clean permit", onPlatforms("l
   }
 });
 
-test("managed worktree removal preserves a dirty target authorized as clean", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("managed worktree removal preserves a dirty target authorized as clean", onPlatforms("linux", "darwin", "win32"), async () => {
   const safety = await loadFreshEsm<SafetyModule>("lib/sandbox/worktree-safety.js");
   const managedFs = await loadFreshEsm<ManagedFsModule>("lib/sandbox/managed-fs.js");
   const fixture = createLinkedWorktree();
@@ -894,7 +894,7 @@ test("managed worktree removal preserves a dirty target authorized as clean", on
   }
 });
 
-test("managed worktree removal only uses the registered-path fallback when explicitly allowed", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("managed worktree removal only uses the registered-path fallback when explicitly allowed", onPlatforms("linux", "darwin", "win32"), async () => {
   const safety = await loadFreshEsm<SafetyModule>("lib/sandbox/worktree-safety.js");
   const managedFs = await loadFreshEsm<ManagedFsModule>("lib/sandbox/managed-fs.js");
   const fixture = createLinkedWorktree();
@@ -923,7 +923,7 @@ test("managed worktree removal only uses the registered-path fallback when expli
   }
 });
 
-test("sandbox rm clean path uses injectable default-yes confirmations and removes selected state", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("sandbox rm clean path uses injectable default-yes confirmations and removes selected state", onPlatforms("linux", "darwin", "win32"), async () => {
   const rm = await loadFreshEsm<RmModule>("lib/sandbox/removal.js");
   const safety = await loadFreshEsm<SafetyModule>("lib/sandbox/worktree-safety.js");
   const tmpDir = createTempDir("agent-infra-rm-clean-confirm-");
@@ -948,7 +948,7 @@ test("sandbox rm clean path uses injectable default-yes confirmations and remove
   }
 });
 
-test("sandbox rm adds owner-write to read-only tool directories and retries once", onPlatforms("linux", "darwin"), async () => {
+void test("sandbox rm adds owner-write to read-only tool directories and retries once", onPlatforms("linux", "darwin"), async () => {
   const rm = await loadFreshEsm<RmModule>("lib/sandbox/removal.js");
   const safety = await loadFreshEsm<SafetyModule>("lib/sandbox/worktree-safety.js");
   const tmpDir = createTempDir("agent-infra-rm-readonly-tool-");
@@ -1027,7 +1027,7 @@ test("sandbox rm adds owner-write to read-only tool directories and retries once
   }
 });
 
-test("sandbox rm preserves task short id after inaccessible tool cleanup and retries by that id", onPlatforms("linux", "darwin"), async () => {
+void test("sandbox rm preserves task short id after inaccessible tool cleanup and retries by that id", onPlatforms("linux", "darwin"), async () => {
   const rm = await loadFreshEsm<RmModule>("lib/sandbox/removal.js");
   const tmpDir = createTempDir("agent-infra-rm-tool-inaccessible-retry-");
   const branch = "feature/inaccessible-tool-retry";
@@ -1102,7 +1102,7 @@ test("sandbox rm preserves task short id after inaccessible tool cleanup and ret
   }
 });
 
-test("sandbox rm retries only EACCES and EPERM tool removal errors", onPlatforms("linux", "darwin"), async (t) => {
+void test("sandbox rm retries only EACCES and EPERM tool removal errors", onPlatforms("linux", "darwin"), async (t) => {
   for (const code of ["EACCES", "EPERM"] as const) {
     await t.test(`${code} retries once and then removes the candidate`, async () => {
       const rm = await loadFreshEsm<RmModule>("lib/sandbox/removal.js");
@@ -1189,7 +1189,7 @@ test("sandbox rm retries only EACCES and EPERM tool removal errors", onPlatforms
   });
 });
 
-test("sandbox rm continues cleanup and reports tool directories that remain after retry", onPlatforms("linux", "darwin"), async () => {
+void test("sandbox rm continues cleanup and reports tool directories that remain after retry", onPlatforms("linux", "darwin"), async () => {
   const rm = await loadFreshEsm<RmModule>("lib/sandbox/removal.js");
   const safety = await loadFreshEsm<SafetyModule>("lib/sandbox/worktree-safety.js");
   const tmpDir = createTempDir("agent-infra-rm-tool-failure-");
@@ -1269,7 +1269,7 @@ test("sandbox rm continues cleanup and reports tool directories that remain afte
   }
 });
 
-test("sandbox rm preserves another registered worktree", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("sandbox rm preserves another registered worktree", onPlatforms("linux", "darwin", "win32"), async () => {
   const rm = await loadFreshEsm<RmModule>("lib/sandbox/removal.js");
   const safety = await loadFreshEsm<SafetyModule>("lib/sandbox/worktree-safety.js");
   const tmpDir = createTempDir("agent-infra-rm-preserve-worktree-");
@@ -1310,7 +1310,7 @@ test("sandbox rm preserves another registered worktree", onPlatforms("linux", "d
   }
 });
 
-test("sandbox rm releases a stale short id after task-bound cleanup", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("sandbox rm releases a stale short id after task-bound cleanup", onPlatforms("linux", "darwin", "win32"), async () => {
   const rm = await loadFreshEsm<RmModule>("lib/sandbox/removal.js");
   const tmpDir = createTempDir("agent-infra-rm-stale-short-id-");
   const branch = "feature/stale-short-id";
@@ -1346,7 +1346,7 @@ test("sandbox rm releases a stale short id after task-bound cleanup", onPlatform
   }
 });
 
-test("sandbox rm preserves a stale short id when container removal cannot be confirmed", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("sandbox rm preserves a stale short id when container removal cannot be confirmed", onPlatforms("linux", "darwin", "win32"), async () => {
   const rm = await loadFreshEsm<RmModule>("lib/sandbox/removal.js");
   const tmpDir = createTempDir("agent-infra-rm-unconfirmed-short-id-");
   const branch = "feature/unconfirmed-short-id";
@@ -1385,7 +1385,7 @@ test("sandbox rm preserves a stale short id when container removal cannot be con
   }
 });
 
-test("sandbox rm deletes an active task sandbox without auxiliary preflight", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("sandbox rm deletes an active task sandbox without auxiliary preflight", onPlatforms("linux", "darwin", "win32"), async () => {
   const rm = await loadFreshEsm<RmModule>("lib/sandbox/removal.js");
   const tmpDir = createTempDir("agent-infra-rm-auxiliary-preflight-active-");
   const branch = "feature/auxiliary-preflight-active";
@@ -1438,7 +1438,7 @@ test("sandbox rm deletes an active task sandbox without auxiliary preflight", on
   }
 });
 
-test("sandbox purge deletes despite malformed auxiliary evidence", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("sandbox purge deletes despite malformed auxiliary evidence", onPlatforms("linux", "darwin", "win32"), async () => {
   const rm = await loadFreshEsm<RmModule>("lib/sandbox/removal.js");
   const tmpDir = createTempDir("agent-infra-rm-auxiliary-preflight-purge-");
   const branch = "feature/auxiliary-preflight-purge";
@@ -1461,7 +1461,7 @@ test("sandbox purge deletes despite malformed auxiliary evidence", onPlatforms("
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
-test("sandbox prune preserves every orphan group when an orphan worktree is dirty", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox prune preserves every orphan group when an orphan worktree is dirty", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-prune-dirty-");
   const cleanBranch = "feature/clean-prune";
   const dirtyBranch = "feature/dirty-prune";

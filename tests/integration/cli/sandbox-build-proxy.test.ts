@@ -3,7 +3,7 @@ import test from 'node:test';
 import { prepareBuildProxy } from '../../../lib/sandbox/build-proxy.ts';
 import { buildSandboxImageArgs } from '../../../lib/sandbox/image-build.ts';
 
-test('sandbox image build argv contains proxy names but never proxy values', () => {
+void test('sandbox image build argv contains proxy names but never proxy values', () => {
   const canary = 'http://user:canary-password@proxy.invalid:8080';
   const proxy = prepareBuildProxy(true, { HTTP_PROXY: canary }, 'native');
   const args = buildSandboxImageArgs({

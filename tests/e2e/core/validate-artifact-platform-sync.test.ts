@@ -61,7 +61,7 @@ const summaryCommentWithSha = (sha: string) => (
   `<!-- sync-pr:TASK-20260328-000001:summary -->\n<!-- last-commit: ${sha} -->\n## Review Summary\n\nLooks good.`
 );
 
-test("validate-artifact audits PR metadata for an opaque canonical identity", () => withTempRoot("agent-infra-platform-sync-opaque-pr-", async (tempRoot) => {
+void test("validate-artifact audits PR metadata for an opaque canonical identity", () => withTempRoot("agent-infra-platform-sync-opaque-pr-", async (tempRoot) => {
   const ctx = setupPlatformSyncEnv(tempRoot);
   const prIdentity = { kind: "id" as const, value: "pr-42" };
   const issueIdentity = { kind: "id" as const, value: "issue-42" };
@@ -102,7 +102,7 @@ test("validate-artifact audits PR metadata for an opaque canonical identity", ()
   }
 }));
 
-test(
+void test(
   "platform-sync preserves shell metacharacters through Windows .cmd and PATHEXT lookup",
   onPlatforms("win32"),
   async () => withTempRoot("agent-infra-platform-sync-win32-", async (tempRoot) => {
@@ -129,7 +129,7 @@ test(
   })
 );
 
-test("platform-sync reads Issue metadata through the shared REST snapshot adapter", async () => {
+void test("platform-sync reads Issue metadata through the shared REST snapshot adapter", async () => {
   await withTempRoot("agent-infra-platform-sync-shared-", async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     const argsPath = path.join(tempRoot, "gh-args.jsonl");
@@ -144,7 +144,7 @@ test("platform-sync reads Issue metadata through the shared REST snapshot adapte
   });
 });
 
-test("platform-sync computes in: labels from the repository when the task workspace is external", async () => {
+void test("platform-sync computes in: labels from the repository when the task workspace is external", async () => {
   await withTempRoot("agent-infra-platform-sync-external-workspace-", async (tempRoot) => {
     const repositoryRoot = path.join(tempRoot, "repository");
     const ctx = setupPlatformSyncEnv(repositoryRoot);
@@ -173,7 +173,7 @@ test("platform-sync computes in: labels from the repository when the task worksp
   });
 });
 
-test("platform-sync computes in: labels from a moved task worktree", async () => {
+void test("platform-sync computes in: labels from a moved task worktree", async () => {
   await withTempRoot("agent-infra-platform-sync-moved-worktree-", async (tempRoot) => {
     const repositoryRoot = path.join(tempRoot, "repository");
     const registeredWorktree = path.join(tempRoot, "registered-worktree");
@@ -212,7 +212,7 @@ test("platform-sync computes in: labels from a moved task worktree", async () =>
   });
 });
 
-test("platform-sync performs no GitHub operation when the repository selects none", async () => {
+void test("platform-sync performs no GitHub operation when the repository selects none", async () => {
   await withTempRoot("agent-infra-platform-sync-none-", async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     const argsPath = path.join(tempRoot, "gh-args.jsonl");
@@ -228,7 +228,7 @@ test("platform-sync performs no GitHub operation when the repository selects non
   });
 });
 
-test("requirements sync converges before the complete-task platform gate", async () => {
+void test("requirements sync converges before the complete-task platform gate", async () => {
   await withProjectTempRoot("agent-infra-requirements-convergence-", async (tempRoot) => {
     initIsolatedGitRepo(tempRoot, { remote: "git@github.com:fitlab-ai/agent-infra.git" });
     const verifyConfig = path.join(tempRoot, ".agents", "skills", "complete-task", "config");
@@ -292,7 +292,7 @@ test("requirements sync converges before the complete-task platform gate", async
   });
 });
 
-test("platform-sync compares artifact comments after the same sanitization used by comment sync", async () => {
+void test("platform-sync compares artifact comments after the same sanitization used by comment sync", async () => {
   await withTempRoot("agent-infra-platform-sync-sanitized-artifact-", async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     const taskContent = buildTaskContent({ platform_issue_identity: '\'{"kind":"number","value":65}\'' });
@@ -321,7 +321,7 @@ test("platform-sync compares artifact comments after the same sanitization used 
   });
 });
 
-test("platform-sync compares task comments after the same sanitization used by comment sync", async () => {
+void test("platform-sync compares task comments after the same sanitization used by comment sync", async () => {
   await withTempRoot("agent-infra-platform-sync-sanitized-task-", async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     const taskContent = `${buildTaskContent({ platform_issue_identity: '\'{"kind":"number","value":65}\'' })}\n\n<!-- sync-pr:TASK-20260328-000001:summary -->`;
@@ -346,7 +346,7 @@ test("platform-sync compares task comments after the same sanitization used by c
   });
 });
 
-test("platform-sync rejects a task comment that exceeds the final rendered byte limit", async () => {
+void test("platform-sync rejects a task comment that exceeds the final rendered byte limit", async () => {
   await withTempRoot("agent-infra-platform-sync-large-task-", async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     const taskContent = `${buildTaskContent({ platform_issue_identity: '\'{"kind":"number","value":65}\'' })}\n## Requirements\n${'x'.repeat(COMMENT_BYTE_LIMIT + 1)}`;
@@ -690,7 +690,7 @@ for (const c of implementSyncCases) {
   }));
 }
 
-test("platform-sync does not read disabled PR comment audits for code and review workflows", async () => {
+void test("platform-sync does not read disabled PR comment audits for code and review workflows", async () => {
   for (const skill of ["code-task", "review-code"] as const) {
     for (const bound of [true, false]) {
       await withTempRoot(`agent-infra-platform-sync-disabled-pr-${skill}-`, async (tempRoot) => {
@@ -735,7 +735,7 @@ test("platform-sync does not read disabled PR comment audits for code and review
   }
 });
 
-test("validate-artifact platform-sync hard-fails malformed artifact comment input", async () => {
+void test("validate-artifact platform-sync hard-fails malformed artifact comment input", async () => {
   await withTempRoot("agent-infra-platform-sync-malformed-artifact-", async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     const taskContent = buildTaskContent({ platform_issue_identity: '\'{"kind":"number","value":65}\'' });
@@ -759,7 +759,7 @@ test("validate-artifact platform-sync hard-fails malformed artifact comment inpu
   });
 });
 
-test("validate-artifact platform-sync preserves source @ content when comparing artifact data", () => withTempRoot("agent-infra-platform-sync-content-policy-", async (tempRoot) => {
+void test("validate-artifact platform-sync preserves source @ content when comparing artifact data", () => withTempRoot("agent-infra-platform-sync-content-policy-", async (tempRoot) => {
   const ctx = setupPlatformSyncEnv(tempRoot);
   const taskContent = buildTaskContent({ platform_issue_identity: '\'{"kind":"number","value":65}\'' });
   const artifactContent = `${loadFixture("valid-code.md")}@2x\n`;
@@ -780,7 +780,7 @@ test("validate-artifact platform-sync preserves source @ content when comparing 
   assertPayloadStatus(result, { type: "platform-sync", status: "pass" });
 }));
 
-test("validate-artifact platform-sync compares sanitized artifact content", () => withTempRoot("agent-infra-platform-sync-sanitized-content-", async (tempRoot) => {
+void test("validate-artifact platform-sync compares sanitized artifact content", () => withTempRoot("agent-infra-platform-sync-sanitized-content-", async (tempRoot) => {
   const ctx = setupPlatformSyncEnv(tempRoot);
   const taskContent = buildTaskContent({ platform_issue_identity: '\'{"kind":"number","value":65}\'' });
   const artifactContent = `${loadFixture("valid-code.md")}\n<!-- artifact-section:code:summary -->\n`;
@@ -805,7 +805,7 @@ test("validate-artifact platform-sync compares sanitized artifact content", () =
   assertPayloadStatus(result, { type: "platform-sync", status: "pass" });
 }));
 
-test("validate-artifact platform-sync compares sanitized task content", () => withTempRoot("agent-infra-platform-sync-sanitized-task-", async (tempRoot) => {
+void test("validate-artifact platform-sync compares sanitized task content", () => withTempRoot("agent-infra-platform-sync-sanitized-task-", async (tempRoot) => {
   const ctx = setupPlatformSyncEnv(tempRoot);
   const taskContent = `${buildTaskContent({ platform_issue_identity: '\'{"kind":"number","value":65}\'' })}\n<!-- task-section:summary -->\n`;
   const artifactContent = loadFixture("valid-code.md");
@@ -827,7 +827,7 @@ test("validate-artifact platform-sync compares sanitized task content", () => wi
   assertPayloadStatus(result, { type: "platform-sync", status: "pass" });
 }));
 
-test("validate-artifact platform-sync preserves source @ content when comparing task data", () => withTempRoot("agent-infra-platform-sync-task-content-policy-", async (tempRoot) => {
+void test("validate-artifact platform-sync preserves source @ content when comparing task data", () => withTempRoot("agent-infra-platform-sync-task-content-policy-", async (tempRoot) => {
   const ctx = setupPlatformSyncEnv(tempRoot);
   const taskContent = `${buildTaskContent({ platform_issue_identity: '\'{"kind":"number","value":65}\'' })}\n@2x\n`;
   const artifactContent = loadFixture("valid-code.md");
@@ -913,7 +913,7 @@ for (const c of issueFieldCases) {
   }));
 }
 
-test("validate-artifact platform-sync skips Issue field verification when fields are inapplicable or unavailable", async () => (
+void test("validate-artifact platform-sync skips Issue field verification when fields are inapplicable or unavailable", async () => (
   withTempRoot("agent-infra-platform-sync-issue-fields-skip-", async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     write(path.join(ctx.taskDir, "task.md"), buildTaskContent({
@@ -1101,7 +1101,7 @@ for (const c of createPrCases) {
   }));
 }
 
-test("validate-artifact platform-sync passes for complete-manual-validation when PR summary shows either passed manual-validation heading", () => (
+void test("validate-artifact platform-sync passes for complete-manual-validation when PR summary shows either passed manual-validation heading", () => (
   withTempRoot("agent-infra-platform-sync-manual-validation-pass-", async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     const taskContent = buildTaskContent({
@@ -1143,7 +1143,7 @@ test("validate-artifact platform-sync passes for complete-manual-validation when
   })
 ));
 
-test("validate-artifact platform-sync fails for complete-manual-validation when PR summary lacks the passed heading", () => (
+void test("validate-artifact platform-sync fails for complete-manual-validation when PR summary lacks the passed heading", () => (
   withTempRoot("agent-infra-platform-sync-manual-validation-fail-", async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     const taskContent = buildTaskContent({
@@ -1268,7 +1268,7 @@ for (const c of commitCases) {
   }));
 }
 
-test("validate-artifact platform-sync passes for commit with last-commit from task branch worktree", () => (
+void test("validate-artifact platform-sync passes for commit with last-commit from task branch worktree", () => (
   withTempRoot("agent-infra-platform-sync-commit-worktree-pass-", async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     const branch = "agent-infra-feature-pr";
@@ -1293,7 +1293,7 @@ test("validate-artifact platform-sync passes for commit with last-commit from ta
   })
 ));
 
-test("validate-artifact platform-sync falls back to taskDir HEAD when task branch is missing", () => (
+void test("validate-artifact platform-sync falls back to taskDir HEAD when task branch is missing", () => (
   withTempRoot("agent-infra-platform-sync-commit-no-branch-", async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     const mainSha = createHeadCommit(tempRoot);
@@ -1313,7 +1313,7 @@ test("validate-artifact platform-sync falls back to taskDir HEAD when task branc
   })
 ));
 
-test("validate-artifact platform-sync fails closed while computing in: labels for an unmatched task branch", () => (
+void test("validate-artifact platform-sync fails closed while computing in: labels for an unmatched task branch", () => (
   withTempRoot("agent-infra-platform-sync-commit-unmatched-branch-", async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     const mainSha = createHeadCommit(tempRoot);
@@ -1346,7 +1346,7 @@ test("validate-artifact platform-sync fails closed while computing in: labels fo
   })
 ));
 
-test("validate-artifact platform-sync blocks after retry exhaustion on gh network errors", () => (
+void test("validate-artifact platform-sync blocks after retry exhaustion on gh network errors", () => (
   withTempRoot("agent-infra-gate-blocked-", async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     const taskDir = ctx.taskDir;
@@ -1422,7 +1422,7 @@ for (const c of retryCases) {
   }));
 }
 
-test("platform-sync reports status labels on closed issues as a soft audit without triage permission", async () => (
+void test("platform-sync reports status labels on closed issues as a soft audit without triage permission", async () => (
   withTempRoot("agent-infra-platform-sync-closed-status-", async (tempRoot) => {
     const ctx = setupPlatformSyncEnv(tempRoot);
     write(path.join(ctx.taskDir, "task.md"), buildTaskContent({ platform_issue_identity: '\'{"kind":"number","value":65}\'' }));

@@ -348,7 +348,7 @@ function prepare(
   });
 }
 
-test('coordinator resumes a started-only generation with the persisted identity', async (t) => {
+void test('coordinator resumes a started-only generation with the persisted identity', async (t) => {
   const fixture = createFixture();
   t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
   const started = applyTaskEvent({
@@ -366,7 +366,7 @@ test('coordinator resumes a started-only generation with the persisted identity'
   assert.equal(countStarted(fixture.taskPath), 1);
 });
 
-test('coordinator archives a committed generation before preparing the new head', async (t) => {
+void test('coordinator archives a committed generation before preparing the new head', async (t) => {
   const fixture = createFixture();
   t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
   const old = committedGeneration(fixture, 'mv-old', fixture.baseSha, 'b'.repeat(64), 'manual-validation.md');
@@ -382,7 +382,7 @@ test('coordinator archives a committed generation before preparing the new head'
   assert.equal(countStarted(fixture.taskPath), 1);
 });
 
-test('coordinator fails closed when the archived receipt is invalid', async (t) => {
+void test('coordinator fails closed when the archived receipt is invalid', async (t) => {
   const fixture = createFixture();
   t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
   const old = committedGeneration(fixture, 'mv-invalid-history', fixture.baseSha, 'b'.repeat(64), 'manual-validation.md');
@@ -400,7 +400,7 @@ test('coordinator fails closed when the archived receipt is invalid', async (t) 
   assert.equal(old.transaction.phase, 'committed');
 });
 
-test('coordinator retries after archive completion without duplicating the started event', async (t) => {
+void test('coordinator retries after archive completion without duplicating the started event', async (t) => {
   const fixture = createFixture();
   t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
   const old = committedGeneration(fixture, 'mv-archived', fixture.baseSha, 'b'.repeat(64), 'manual-validation.md');
@@ -416,7 +416,7 @@ test('coordinator retries after archive completion without duplicating the start
   assert.equal(countStarted(fixture.taskPath), 1);
 });
 
-test('coordinator recovers a receipt-first archive interruption on the same retry identity', async (t) => {
+void test('coordinator recovers a receipt-first archive interruption on the same retry identity', async (t) => {
   const fixture = createFixture();
   t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
   const fault = { injected: false };
@@ -452,7 +452,7 @@ test('coordinator recovers a receipt-first archive interruption on the same retr
   assert.equal(countStarted(fixture.taskPath), 1);
 });
 
-test('actual coordinator execution converges on replay without repeated remote writes', async (t) => {
+void test('actual coordinator execution converges on replay without repeated remote writes', async (t) => {
   for (const missingLog of [false, true]) {
     const fixture = createFixture();
     t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
@@ -474,7 +474,7 @@ test('actual coordinator execution converges on replay without repeated remote w
   }
 });
 
-test('opaque PR identity completes the manual-validation transaction lifecycle', async (t) => {
+void test('opaque PR identity completes the manual-validation transaction lifecycle', async (t) => {
   const fixture = createFixture();
   t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
   configureOpaqueIdentity(fixture);
@@ -489,7 +489,7 @@ test('opaque PR identity completes the manual-validation transaction lifecycle',
   assert.match(fs.readFileSync(fixture.taskPath, 'utf8'), /\*\*Complete Manual Validation\*\* by codex — Manual validation passed/u);
 });
 
-test('opaque PR identity recovers a failed final summary promotion on coordinator retry', async (t) => {
+void test('opaque PR identity recovers a failed final summary promotion on coordinator retry', async (t) => {
   const fixture = createFixture();
   t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
   configureOpaqueIdentity(fixture, { failFinalOnce: true });
@@ -510,7 +510,7 @@ test('opaque PR identity recovers a failed final summary promotion on coordinato
   assert.equal(retry.receipt?.prHeadSha, fixture.headSha);
 });
 
-test('coordinator replaces the Chinese manual-validation section and preserves canonical report order', async (t) => {
+void test('coordinator replaces the Chinese manual-validation section and preserves canonical report order', async (t) => {
   const fixture = createFixture();
   t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
   fs.writeFileSync(fixture.summaryPath, JSON.stringify(manualSummaryContent()));
@@ -535,7 +535,7 @@ test('coordinator replaces the Chinese manual-validation section and preserves c
 });
 
 
-test('manual validation preparation exposes missing log warning on first call and replay', async () => {
+void test('manual validation preparation exposes missing log warning on first call and replay', async () => {
   const f = createFixture();
   try {
     fs.writeFileSync(f.taskPath, fs.readFileSync(f.taskPath, 'utf8').replace(/## Activity Log\n[\s\S]*?(?=\n## |$)/u, ''));

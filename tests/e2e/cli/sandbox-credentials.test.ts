@@ -38,7 +38,7 @@ function taintedSecurityError(stderr: string = "") {
   return error;
 }
 
-test("Claude credential preflight hook uses typed project context", async () => {
+void test("Claude credential preflight hook uses typed project context", async () => {
   const home = createTempDir("agent-infra-claude-hook-");
   const source = path.join(home, "credentials.json");
   fs.writeFileSync(source, validBlob());
@@ -73,7 +73,7 @@ test("Claude credential preflight hook uses typed project context", async () => 
   }
 });
 
-test("redactCommandError strips credential-shaped tokens", async () => {
+void test("redactCommandError strips credential-shaped tokens", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
 
   const redacted = credentials.redactCommandError([
@@ -92,7 +92,7 @@ test("redactCommandError strips credential-shaped tokens", async () => {
   assert.match(redacted, /Bearer \[REDACTED\]/);
 });
 
-test("redactCommandError preserves benign short lookalikes", async () => {
+void test("redactCommandError preserves benign short lookalikes", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
 
   assert.equal(
@@ -101,7 +101,7 @@ test("redactCommandError preserves benign short lookalikes", async () => {
   );
 });
 
-test("env override helpers validate absolute credential file paths", async () => {
+void test("env override helpers validate absolute credential file paths", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
 
   assert.equal(credentials.claudeCredentialsEnvOverride({}), null);
@@ -121,7 +121,7 @@ test("env override helpers validate absolute credential file paths", async () =>
   );
 });
 
-test("buildLockedGuidance includes macOS env override seed instructions", async () => {
+void test("buildLockedGuidance includes macOS env override seed instructions", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const guidance = credentials.buildLockedGuidance();
 
@@ -132,7 +132,7 @@ test("buildLockedGuidance includes macOS env override seed instructions", async 
   assert.doesNotMatch(guidance, /\$HOME\/\.claude\/\.credentials\.json/);
 });
 
-test("extractClaudeCredentialsBlob reads the full Claude Code credentials blob from macOS Keychain", async () => {
+void test("extractClaudeCredentialsBlob reads the full Claude Code credentials blob from macOS Keychain", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const rawBlob = validBlob();
 
@@ -158,7 +158,7 @@ test("extractClaudeCredentialsBlob reads the full Claude Code credentials blob f
   });
 });
 
-test("extractClaudeCredentialsBlob returns null when macOS Keychain lookup fails", async () => {
+void test("extractClaudeCredentialsBlob returns null when macOS Keychain lookup fails", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
 
   withPlatform("darwin", () => {
@@ -168,7 +168,7 @@ test("extractClaudeCredentialsBlob returns null when macOS Keychain lookup fails
   });
 });
 
-test("extractClaudeCredentialsBlob returns null for empty macOS Keychain output", async () => {
+void test("extractClaudeCredentialsBlob returns null for empty macOS Keychain output", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
 
   withPlatform("darwin", () => {
@@ -176,7 +176,7 @@ test("extractClaudeCredentialsBlob returns null for empty macOS Keychain output"
   });
 });
 
-test("extractClaudeCredentialsBlob returns null for invalid macOS Keychain JSON", async () => {
+void test("extractClaudeCredentialsBlob returns null for invalid macOS Keychain JSON", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
 
   withPlatform("darwin", () => {
@@ -184,7 +184,7 @@ test("extractClaudeCredentialsBlob returns null for invalid macOS Keychain JSON"
   });
 });
 
-test("extractClaudeCredentialsBlob returns null when macOS credentials lack required scopes", async () => {
+void test("extractClaudeCredentialsBlob returns null when macOS credentials lack required scopes", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
 
   withPlatform("darwin", () => {
@@ -198,7 +198,7 @@ test("extractClaudeCredentialsBlob returns null when macOS credentials lack requ
   });
 });
 
-test("extractClaudeCredentialsBlob returns null when Linux credentials file is missing", async () => {
+void test("extractClaudeCredentialsBlob returns null when Linux credentials file is missing", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-claude-token-missing-");
 
@@ -211,7 +211,7 @@ test("extractClaudeCredentialsBlob returns null when Linux credentials file is m
   }
 });
 
-test("extractClaudeCredentialsBlob returns null for invalid Linux credentials JSON", async () => {
+void test("extractClaudeCredentialsBlob returns null for invalid Linux credentials JSON", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-claude-token-invalid-");
   const claudeDir = path.join(tmpDir, ".claude");
@@ -227,7 +227,7 @@ test("extractClaudeCredentialsBlob returns null for invalid Linux credentials JS
   }
 });
 
-test("extractClaudeCredentialsBlob returns null when Linux credentials lack required scopes", async () => {
+void test("extractClaudeCredentialsBlob returns null when Linux credentials lack required scopes", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-claude-token-scopes-");
   const claudeDir = path.join(tmpDir, ".claude");
@@ -249,7 +249,7 @@ test("extractClaudeCredentialsBlob returns null when Linux credentials lack requ
   }
 });
 
-test("extractClaudeCredentialsBlob reads Linux credentials from the Claude config directory", async () => {
+void test("extractClaudeCredentialsBlob reads Linux credentials from the Claude config directory", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-claude-token-");
   const claudeDir = path.join(tmpDir, ".claude");
@@ -266,7 +266,7 @@ test("extractClaudeCredentialsBlob reads Linux credentials from the Claude confi
   }
 });
 
-test("credential path helpers and writer manage the shared credential file", async () => {
+void test("credential path helpers and writer manage the shared credential file", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-claude-credentials-write-");
   const credentialsDir = path.join(tmpDir, ".agent-infra", "credentials", "demo", "claude-code");
@@ -292,7 +292,7 @@ test("credential path helpers and writer manage the shared credential file", asy
   }
 });
 
-test("Claude provider auth detection accepts settings env tokens and apiKeyHelper", async () => {
+void test("Claude provider auth detection accepts settings env tokens and apiKeyHelper", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
 
   assert.equal(credentials.hasClaudeProviderAuthInSettings({
@@ -315,7 +315,7 @@ test("Claude provider auth detection accepts settings env tokens and apiKeyHelpe
   assert.equal(credentials.hasClaudeProviderAuthInSettings("not-json-object"), false);
 });
 
-test("Claude provider auth detection reads settings.json conservatively", async () => {
+void test("Claude provider auth detection reads settings.json conservatively", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-claude-provider-auth-");
   const settingsPath = path.join(tmpDir, ".claude", "settings.json");
@@ -334,7 +334,7 @@ test("Claude provider auth detection reads settings.json conservatively", async 
   }
 });
 
-test("prepareClaudeCredentials writes credentials only when claude-code is enabled", async () => {
+void test("prepareClaudeCredentials writes credentials only when claude-code is enabled", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const writes: Array<[string, string, string]> = [];
 
@@ -363,7 +363,7 @@ test("prepareClaudeCredentials writes credentials only when claude-code is enabl
   assert.equal(extractCalled, false);
 });
 
-test("prepareClaudeCredentials returns SKIPPED and writes nothing when credentials are missing", async () => {
+void test("prepareClaudeCredentials returns SKIPPED and writes nothing when credentials are missing", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   let writeCalled = false;
 
@@ -382,7 +382,7 @@ test("prepareClaudeCredentials returns SKIPPED and writes nothing when credentia
   assert.equal(writeCalled, false);
 });
 
-test("prepareClaudeCredentials accepts provider auth when OAuth credentials are missing or stale", async () => {
+void test("prepareClaudeCredentials accepts provider auth when OAuth credentials are missing or stale", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
 
   for (const inspection of [
@@ -407,7 +407,7 @@ test("prepareClaudeCredentials accepts provider auth when OAuth credentials are 
   }
 });
 
-test("prepareClaudeCredentials accepts provider auth when keychain extraction is empty", async () => {
+void test("prepareClaudeCredentials accepts provider auth when keychain extraction is empty", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   let writeCalled = false;
 
@@ -427,7 +427,7 @@ test("prepareClaudeCredentials accepts provider auth when keychain extraction is
   assert.equal(writeCalled, false);
 });
 
-test("prepareClaudeCredentials rejects stale and keychain error states", async () => {
+void test("prepareClaudeCredentials rejects stale and keychain error states", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
 
   for (const inspection of [
@@ -449,7 +449,7 @@ test("prepareClaudeCredentials rejects stale and keychain error states", async (
   }
 });
 
-test("prepareClaudeCredentials reports keychain locked guidance", async () => {
+void test("prepareClaudeCredentials reports keychain locked guidance", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
 
   assert.throws(() => credentials.prepareClaudeCredentials(
@@ -468,7 +468,7 @@ test("prepareClaudeCredentials reports keychain locked guidance", async () => {
   });
 });
 
-test("inspectClaudeKeychainStatus reports macOS credential states", async () => {
+void test("inspectClaudeKeychainStatus reports macOS credential states", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
 
   withPlatform("darwin", () => {
@@ -491,7 +491,7 @@ test("inspectClaudeKeychainStatus reports macOS credential states", async () => 
   });
 });
 
-test("inspectClaudeKeychainStatus reads env override without touching keychain", async () => {
+void test("inspectClaudeKeychainStatus reads env override without touching keychain", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-claude-env-inspect-");
   const overridePath = path.join(tmpDir, "credentials.json");
@@ -514,7 +514,7 @@ test("inspectClaudeKeychainStatus reads env override without touching keychain",
   }
 });
 
-test("inspectClaudeKeychainStatus reports Linux credential states", async () => {
+void test("inspectClaudeKeychainStatus reports Linux credential states", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-claude-inspect-");
   const credentialsPath = path.join(tmpDir, ".claude", ".credentials.json");
@@ -542,7 +542,7 @@ test("inspectClaudeKeychainStatus reports Linux credential states", async () => 
   }
 });
 
-test("inspectClaudeMountFile reports mounted credential states", async () => {
+void test("inspectClaudeMountFile reports mounted credential states", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-claude-mount-inspect-");
   const targetPath = path.join(tmpDir, ".agent-infra", "credentials", "demo", "claude-code", ".credentials.json");
@@ -564,7 +564,7 @@ test("inspectClaudeMountFile reports mounted credential states", async () => {
   }
 });
 
-test("discoverProjects lists project credential copies only", async () => {
+void test("discoverProjects lists project credential copies only", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-claude-discover-");
 
@@ -583,7 +583,7 @@ test("discoverProjects lists project credential copies only", async () => {
   }
 });
 
-test("writeClaudeCredentialsToHost updates macOS Keychain credentials", async () => {
+void test("writeClaudeCredentialsToHost updates macOS Keychain credentials", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const rawBlob = validBlob();
 
@@ -610,7 +610,7 @@ test("writeClaudeCredentialsToHost updates macOS Keychain credentials", async ()
   });
 });
 
-test("writeClaudeCredentialsToHost returns a soft failure when macOS Keychain write fails", async () => {
+void test("writeClaudeCredentialsToHost returns a soft failure when macOS Keychain write fails", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
 
   withPlatform("darwin", () => {
@@ -628,7 +628,7 @@ test("writeClaudeCredentialsToHost returns a soft failure when macOS Keychain wr
   });
 });
 
-test("writeClaudeCredentialsToHost returns locked guidance without leaking OAuth data", async () => {
+void test("writeClaudeCredentialsToHost returns locked guidance without leaking OAuth data", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
 
   withPlatform("darwin", () => {
@@ -648,7 +648,7 @@ test("writeClaudeCredentialsToHost returns locked guidance without leaking OAuth
   });
 });
 
-test("writeClaudeCredentialsToHost writes env override file without touching keychain", async () => {
+void test("writeClaudeCredentialsToHost writes env override file without touching keychain", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-claude-env-write-");
   const overridePath = path.join(tmpDir, "credentials.json");
@@ -671,7 +671,7 @@ test("writeClaudeCredentialsToHost writes env override file without touching key
   }
 });
 
-test("writeClaudeCredentialsToHost atomically replaces Linux host credentials", async () => {
+void test("writeClaudeCredentialsToHost atomically replaces Linux host credentials", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-claude-host-write-");
   const targetPath = path.join(tmpDir, ".claude", ".credentials.json");
@@ -692,7 +692,7 @@ test("writeClaudeCredentialsToHost atomically replaces Linux host credentials", 
   }
 });
 
-test("writeClaudeCredentialsToHost preserves Linux host credentials when rename fails", async () => {
+void test("writeClaudeCredentialsToHost preserves Linux host credentials when rename fails", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-claude-host-rename-fail-");
   const targetDir = path.join(tmpDir, ".claude");
@@ -720,7 +720,7 @@ test("writeClaudeCredentialsToHost preserves Linux host credentials when rename 
   }
 });
 
-test("formatRemaining handles unavailable or coarse states", async () => {
+void test("formatRemaining handles unavailable or coarse states", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const now = 1_700_000_000_000;
   const originalNow = Date.now;
@@ -735,7 +735,7 @@ test("formatRemaining handles unavailable or coarse states", async () => {
   }
 });
 
-test("reconcileClaudeCredentials writes project files when host credentials are newer", async () => {
+void test("reconcileClaudeCredentials writes project files when host credentials are newer", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-reconcile-host-newer-");
   const hostBlob = validBlob({ accessToken: "host", expiresAt: 200 });
@@ -762,7 +762,7 @@ test("reconcileClaudeCredentials writes project files when host credentials are 
   }
 });
 
-test("reconcileClaudeCredentials writes host credentials when a project file is newer", async () => {
+void test("reconcileClaudeCredentials writes host credentials when a project file is newer", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-reconcile-file-newer-");
   const hostBlob = validBlob({ accessToken: "host", expiresAt: 100 });
@@ -790,7 +790,7 @@ test("reconcileClaudeCredentials writes host credentials when a project file is 
   }
 });
 
-test("reconcileClaudeCredentials picks the freshest credentials across multiple project files", async () => {
+void test("reconcileClaudeCredentials picks the freshest credentials across multiple project files", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-reconcile-multi-");
   const hostBlob = validBlob({ accessToken: "host", expiresAt: 100 });
@@ -822,7 +822,7 @@ test("reconcileClaudeCredentials picks the freshest credentials across multiple 
   }
 });
 
-test("reconcileClaudeCredentials keeps host authoritative but does not overwrite mount when host expiresAt is unknown", async () => {
+void test("reconcileClaudeCredentials keeps host authoritative but does not overwrite mount when host expiresAt is unknown", async () => {
   // Host is selected as authoritative (chooseAuthoritativeEndpoint early-returns
   // host when its expiresAt is non-numeric) but shouldWriteEndpoint stays
   // conservative: it refuses to overwrite a mount that is already OK with a
@@ -855,7 +855,7 @@ test("reconcileClaudeCredentials keeps host authoritative but does not overwrite
   }
 });
 
-test("reconcileClaudeCredentials reports KEYCHAIN_WRITE_FAILED when host write fails", async () => {
+void test("reconcileClaudeCredentials reports KEYCHAIN_WRITE_FAILED when host write fails", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const fileBlob = validBlob({ expiresAt: 200 });
 
@@ -882,7 +882,7 @@ test("reconcileClaudeCredentials reports KEYCHAIN_WRITE_FAILED when host write f
   });
 });
 
-test("reconcileClaudeCredentials reports KEYCHAIN_LOCKED when host is locked and no file is usable", async () => {
+void test("reconcileClaudeCredentials reports KEYCHAIN_LOCKED when host is locked and no file is usable", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
 
   withPlatform("darwin", () => {
@@ -899,7 +899,7 @@ test("reconcileClaudeCredentials reports KEYCHAIN_LOCKED when host is locked and
   });
 });
 
-test("reconcileClaudeCredentials skips writes when expiresAt values are equal", async () => {
+void test("reconcileClaudeCredentials skips writes when expiresAt values are equal", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-reconcile-equal-");
   const hostBlob = validBlob({ accessToken: "host", expiresAt: 100 });
@@ -926,7 +926,7 @@ test("reconcileClaudeCredentials skips writes when expiresAt values are equal", 
   }
 });
 
-test("reconcileClaudeCredentials restores missing host credentials from a project file", async () => {
+void test("reconcileClaudeCredentials restores missing host credentials from a project file", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-reconcile-host-missing-");
   const fileBlob = validBlob({ expiresAt: 200 });
@@ -950,7 +950,7 @@ test("reconcileClaudeCredentials restores missing host credentials from a projec
   }
 });
 
-test("reconcileClaudeCredentials falls back to host one-way sync when files are stale", async () => {
+void test("reconcileClaudeCredentials falls back to host one-way sync when files are stale", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-reconcile-file-stale-");
   const hostBlob = validBlob({ expiresAt: 200 });
@@ -976,7 +976,7 @@ test("reconcileClaudeCredentials falls back to host one-way sync when files are 
   }
 });
 
-test("reconcileClaudeCredentials reports stale when no endpoint has valid credentials", async () => {
+void test("reconcileClaudeCredentials reports stale when no endpoint has valid credentials", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-reconcile-stale-");
   const hostPath = path.join(tmpDir, ".claude", ".credentials.json");
@@ -999,7 +999,7 @@ test("reconcileClaudeCredentials reports stale when no endpoint has valid creden
   }
 });
 
-test("reconcileClaudeCredentials reports missing when no endpoint exists", async () => {
+void test("reconcileClaudeCredentials reports missing when no endpoint exists", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-reconcile-missing-");
 
@@ -1015,7 +1015,7 @@ test("reconcileClaudeCredentials reports missing when no endpoint exists", async
   }
 });
 
-test("reconcileClaudeCredentials does not overwrite mount when host expiresAt is missing", async () => {
+void test("reconcileClaudeCredentials does not overwrite mount when host expiresAt is missing", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-reconcile-host-no-expires-");
   const hostBlob = JSON.stringify({
@@ -1049,7 +1049,7 @@ test("reconcileClaudeCredentials does not overwrite mount when host expiresAt is
   }
 });
 
-test("reconcileClaudeCredentials does not overwrite mount when host expiresAt is a non-numeric value", async () => {
+void test("reconcileClaudeCredentials does not overwrite mount when host expiresAt is a non-numeric value", async () => {
   const credentials = await loadFreshEsm<typeof import("../../../lib/agent-clients/adapters/claude-code-credentials.ts")>("lib/agent-clients/adapters/claude-code-credentials.js");
   const tmpDir = createTempDir("agent-infra-reconcile-host-string-expires-");
   const hostBlob = JSON.stringify({
@@ -1083,7 +1083,7 @@ test("reconcileClaudeCredentials does not overwrite mount when host expiresAt is
   }
 });
 
-test("reconcileClaudeCredentials preserves mount subscriptionType when host blob is leaner (production incident regression)", async () => {
+void test("reconcileClaudeCredentials preserves mount subscriptionType when host blob is leaner (production incident regression)", async () => {
   // Regression for the manual verification incident: host Keychain held a blob
   // missing subscriptionType, the mount file held the full blob with
   // subscriptionType=max, and reconcile was overwriting the mount with the

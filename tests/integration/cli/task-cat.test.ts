@@ -37,7 +37,7 @@ function runCli(args: string[], cwd: string) {
   return spawnSync('node', [CLI_PATH, ...args], { cwd, encoding: 'utf8' });
 }
 
-test('ai task cat <ref> <name> and <ref> <N> produce identical output', () => {
+void test('ai task cat <ref> <name> and <ref> <N> produce identical output', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000007';
   writeTaskWithArtifacts(activeDir, taskId);
@@ -52,7 +52,7 @@ test('ai task cat <ref> <name> and <ref> <N> produce identical output', () => {
   assert.equal(byName.stdout, byIndex.stdout);
 });
 
-test('ai task cat <ref> task is byte-identical to ai task show <ref>', () => {
+void test('ai task cat <ref> task is byte-identical to ai task show <ref>', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000007';
   writeTaskWithArtifacts(activeDir, taskId);
@@ -65,7 +65,7 @@ test('ai task cat <ref> task is byte-identical to ai task show <ref>', () => {
   assert.equal(cat.stdout, show.stdout);
 });
 
-test('ai task cat rejects a non-existent artifact name', () => {
+void test('ai task cat rejects a non-existent artifact name', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000007';
   writeTaskWithArtifacts(activeDir, taskId);
@@ -76,7 +76,7 @@ test('ai task cat rejects a non-existent artifact name', () => {
   assert.match(out.stderr, /ai task cat: artifact 'nope' not found/);
 });
 
-test('ai task cat requires an artifact operand', () => {
+void test('ai task cat requires an artifact operand', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000007';
   writeTaskWithArtifacts(activeDir, taskId);

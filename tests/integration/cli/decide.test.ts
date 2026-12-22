@@ -24,7 +24,7 @@ function fixture(rows: string[], implementationRows: string[] = []): { repoRoot:
   return { repoRoot, taskId, taskMd };
 }
 
-test('real CLI decides a declared code item without an implementation flag', () => {
+void test('real CLI decides a declared code item without an implementation flag', () => {
   const data = fixture(
     ['| CD-1 | code | 1 | major | needs-human-decision | review-code.md#CD-1 |'],
     ['| II-1 | CD-1 | review-code.md#CD-1 | code | true | | declared | |']
@@ -46,7 +46,7 @@ function run(repoRoot: string, args: string[]) {
   });
 }
 
-test('real CLI writes AN, PL, CD, and HD targets through full and short task refs', () => {
+void test('real CLI writes AN, PL, CD, and HD targets through full and short task refs', () => {
   const data = fixture([
     '| AN-1 | analysis | 1 | minor | needs-human-decision | analysis.md#AN-1 |',
     '| PL-1 | plan | 1 | major | needs-human-decision | plan.md#PL-1 |',
@@ -75,7 +75,7 @@ test('real CLI writes AN, PL, CD, and HD targets through full and short task ref
   }
 });
 
-test('real CLI rejects duplicate ids without writes for stable and ordinal selectors', () => {
+void test('real CLI rejects duplicate ids without writes for stable and ordinal selectors', () => {
   const data = fixture([
     '| HD-1 | analysis | - | decision | needs-human-decision | analysis.md#HD-1 |',
     '| HD-1 | plan | - | decision | needs-human-decision | plan.md#HD-1 |'

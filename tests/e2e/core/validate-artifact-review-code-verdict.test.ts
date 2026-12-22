@@ -143,7 +143,7 @@ function addCompletionFact(taskDir: string): void {
   fs.writeFileSync(taskPath, upsertSection(withCodeLog, receipt).content);
 }
 
-test("review-code gate rejects combined zh-CN verdict phrase (A-a-zh)", async () => {
+void test("review-code gate rejects combined zh-CN verdict phrase (A-a-zh)", async () => {
   await withTempRoot("agent-infra-rcv-bad-", async (tempRoot) => {
     const { taskDir, baseline, reviewedFingerprint, reviewedTree } = setupReviewRepo(tempRoot);
     write(path.join(taskDir, "task.md"), buildReviewTask(baseline));
@@ -173,7 +173,7 @@ test("review-code gate rejects combined zh-CN verdict phrase (A-a-zh)", async ()
   });
 });
 
-test("review-code gate accepts canonical zh-CN verdict (A-b-zh)", async () => {
+void test("review-code gate accepts canonical zh-CN verdict (A-b-zh)", async () => {
   await withTempRoot("agent-infra-rcv-good-", async (tempRoot) => {
     const { taskDir, baseline, reviewedFingerprint, reviewedTree } = setupReviewRepo(tempRoot);
     write(path.join(taskDir, "task.md"), buildReviewTask(baseline));
@@ -193,7 +193,7 @@ test("review-code gate accepts canonical zh-CN verdict (A-b-zh)", async () => {
   });
 });
 
-test("review-code gate fails when the baseline commit field is absent", async () => {
+void test("review-code gate fails when the baseline commit field is absent", async () => {
   await withTempRoot("agent-infra-rcv-nobaseline-", async (tempRoot) => {
     const { taskDir, baseline, reviewedFingerprint, reviewedTree } = setupReviewRepo(tempRoot);
     write(path.join(taskDir, "task.md"), buildReviewTask(baseline));
@@ -213,7 +213,7 @@ test("review-code gate fails when the baseline commit field is absent", async ()
   });
 });
 
-test("review-code gate fails when the ledger writeback section is absent", async () => {
+void test("review-code gate fails when the ledger writeback section is absent", async () => {
   await withTempRoot("agent-infra-rcv-noledger-", async (tempRoot) => {
     const { taskDir, baseline, reviewedFingerprint, reviewedTree } = setupReviewRepo(tempRoot);
     write(path.join(taskDir, "task.md"), buildReviewTask(baseline));

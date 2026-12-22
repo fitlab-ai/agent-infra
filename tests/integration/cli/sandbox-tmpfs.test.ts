@@ -328,13 +328,13 @@ function moveTaskToCompleted(config: SandboxConfig, taskId: string, mounts?: Arr
   if (completedMount) completedMount.Source = completedPath;
 }
 
-test("recovery classification preserves healthy running seed content drift", () => {
+void test("recovery classification preserves healthy running seed content drift", () => {
   const snapshot = healthyRecoverySnapshot();
 
   assert.deepEqual(classifySandboxRecovery(snapshot), []);
 });
 
-test("recovery classification exposes stable workspace identity error codes", () => {
+void test("recovery classification exposes stable workspace identity error codes", () => {
   const branchOnly = healthyRecoverySnapshot();
   branchOnly.identityOk = false;
   branchOnly.expectedWorkspace = { mode: "task-bound", taskId: "TASK-20260814-223553", shortId: "7" };
@@ -352,7 +352,7 @@ test("recovery classification exposes stable workspace identity error codes", ()
   assert.equal(classifySandboxRecovery(legacy)[0]?.code, "SANDBOX_WORKSPACE_IDENTITY_CONFLICT");
 });
 
-test("recovery classification exposes stable workspace topology and task view error codes", () => {
+void test("recovery classification exposes stable workspace topology and task view error codes", () => {
   const legacy = healthyRecoverySnapshot();
   legacy.workspaceTopology = "legacy-parent";
   assert.equal(classifySandboxRecovery(legacy)[0]?.code, "SANDBOX_WORKSPACE_TOPOLOGY_MISMATCH");
@@ -365,7 +365,7 @@ test("recovery classification exposes stable workspace topology and task view er
   assert.equal(classifySandboxRecovery(taskView)[0]?.code, "SANDBOX_TASK_VIEW_UNREADABLE");
 });
 
-test("tmpfs seed targets cannot escape the configured tool mount", () => {
+void test("tmpfs seed targets cannot escape the configured tool mount", () => {
   assert.equal(
     tmpfsSeedTargetPath("/home/devuser/.codex", "model-catalogs/models.json"),
     "/home/devuser/.codex/model-catalogs/models.json"
@@ -376,7 +376,7 @@ test("tmpfs seed targets cannot escape the configured tool mount", () => {
   );
 });
 
-test("recovery classification maps faults to the smallest repair kind", () => {
+void test("recovery classification maps faults to the smallest repair kind", () => {
   const permissions = healthyRecoverySnapshot();
   permissions.tmpfs[0]!.permissionsOk = false;
   assert.deepEqual(
@@ -406,7 +406,7 @@ test("recovery classification maps faults to the smallest repair kind", () => {
   );
 });
 
-test("recovery accepts bind sources that resolve to the same filesystem object", () => {
+void test("recovery accepts bind sources that resolve to the same filesystem object", () => {
   const tmpDir = createTempDir("agent-infra-recovery-source-identity-");
   const config = recoveryFixtureConfig(tmpDir);
   const expectedSource = path.join(
@@ -466,7 +466,7 @@ test("recovery accepts bind sources that resolve to the same filesystem object",
   }
 });
 
-test("task-bound recovery probes the real task.md view instead of mount declarations", () => {
+void test("task-bound recovery probes the real task.md view instead of mount declarations", () => {
   const tmpDir = createTempDir("agent-infra-recovery-task-view-");
   const config = recoveryFixtureConfig(tmpDir);
   const taskId = "TASK-20260814-223553";
@@ -539,7 +539,7 @@ test("task-bound recovery probes the real task.md view instead of mount declarat
   }
 });
 
-test("completed task-bound recovery keeps the task control root stable after the task directory moved", () => {
+void test("completed task-bound recovery keeps the task control root stable after the task directory moved", () => {
   const tmpDir = createTempDir("agent-infra-completed-task-source-");
   const config = recoveryFixtureConfig(tmpDir);
   const taskId = "TASK-20260814-223554";
@@ -575,7 +575,7 @@ test("completed task-bound recovery keeps the task control root stable after the
   }
 });
 
-test("fresh task-bound readiness succeeds without restart when task.md is readable", () => {
+void test("fresh task-bound readiness succeeds without restart when task.md is readable", () => {
   const tmpDir = createTempDir("agent-infra-fresh-task-bound-healthy-");
   const config = recoveryFixtureConfig(tmpDir);
   const taskId = "TASK-20260814-223553";
@@ -603,7 +603,7 @@ test("fresh task-bound readiness succeeds without restart when task.md is readab
   }
 });
 
-test("fresh task-bound readiness restarts once when task.md becomes readable", () => {
+void test("fresh task-bound readiness restarts once when task.md becomes readable", () => {
   const tmpDir = createTempDir("agent-infra-fresh-task-bound-retry-");
   const config = recoveryFixtureConfig(tmpDir);
   const taskId = "TASK-20260814-223553";
@@ -639,7 +639,7 @@ test("fresh task-bound readiness restarts once when task.md becomes readable", (
   }
 });
 
-test("fresh task-bound readiness remains fail-closed after one unreadable task.md retry", () => {
+void test("fresh task-bound readiness remains fail-closed after one unreadable task.md retry", () => {
   const tmpDir = createTempDir("agent-infra-fresh-task-bound-failed-");
   const config = recoveryFixtureConfig(tmpDir);
   const taskId = "TASK-20260814-223553";
@@ -673,7 +673,7 @@ test("fresh task-bound readiness remains fail-closed after one unreadable task.m
   }
 });
 
-test("fresh task-bound readiness does not restart a legacy parent topology", () => {
+void test("fresh task-bound readiness does not restart a legacy parent topology", () => {
   const tmpDir = createTempDir("agent-infra-fresh-task-bound-legacy-");
   const config = recoveryFixtureConfig(tmpDir);
   const taskId = "TASK-20260814-223553";
@@ -701,7 +701,7 @@ test("fresh task-bound readiness does not restart a legacy parent topology", () 
   }
 });
 
-test("running task-bound readiness fails closed without restart when task.md is unreadable", async () => {
+void test("running task-bound readiness fails closed without restart when task.md is unreadable", async () => {
   const tmpDir = createTempDir("agent-infra-running-task-bound-unreadable-");
   const config = recoveryFixtureConfig(tmpDir);
   const taskId = "TASK-20260814-223553";
@@ -733,7 +733,7 @@ test("running task-bound readiness fails closed without restart when task.md is 
   }
 });
 
-test("recovery recognizes tmpfs declared only through HostConfig on OrbStack", () => {
+void test("recovery recognizes tmpfs declared only through HostConfig on OrbStack", () => {
   const tmpDir = createTempDir("agent-infra-recovery-orbstack-tmpfs-");
   const config = recoveryFixtureConfig(tmpDir);
   const mounts = recoveryFixtureMounts(config).filter(
@@ -787,7 +787,7 @@ test("recovery recognizes tmpfs declared only through HostConfig on OrbStack", (
   }
 });
 
-test("tmpfs permission probe compares numeric owner, primary group, and mode", () => {
+void test("tmpfs permission probe compares numeric owner, primary group, and mode", () => {
   const tmpDir = createTempDir("agent-infra-recovery-primary-group-");
   const config = recoveryFixtureConfig(tmpDir);
   let permissionProbe: string[] | undefined;
@@ -823,7 +823,7 @@ test("tmpfs permission probe compares numeric owner, primary group, and mode", (
   }
 });
 
-test("tmpfs permission repair uses devuser's configured primary group", () => {
+void test("tmpfs permission repair uses devuser's configured primary group", () => {
   const writes: string[][] = [];
 
   prepareTmpfsMounts({
@@ -841,7 +841,7 @@ test("tmpfs permission repair uses devuser's configured primary group", () => {
   ]);
 });
 
-test("running permission repair re-assesses seed targets before hydration", async () => {
+void test("running permission repair re-assesses seed targets before hydration", async () => {
   const tmpDir = createTempDir("agent-infra-recovery-permissions-");
   const config = recoveryFixtureConfig(tmpDir);
   let permissionsRepaired = false;
@@ -896,7 +896,7 @@ test("running permission repair re-assesses seed targets before hydration", asyn
   }
 });
 
-test("recovery rejects mount and identity hard failures before writes", async () => {
+void test("recovery rejects mount and identity hard failures before writes", async () => {
   const tmpDir = createTempDir("agent-infra-recovery-topology-");
   const config = recoveryFixtureConfig(tmpDir);
   const worktreeSource = path.join(config.worktreeBase, "feature..demo");
@@ -1032,7 +1032,7 @@ test("recovery rejects mount and identity hard failures before writes", async ()
   }
 });
 
-test("hard recovery failure requires explicit container replacement authorization", async () => {
+void test("hard recovery failure requires explicit container replacement authorization", async () => {
   const tmpDir = createTempDir("agent-infra-recovery-recreate-");
   let recreated = false;
   let writes = 0;
@@ -1112,7 +1112,7 @@ test("hard recovery failure requires explicit container replacement authorizatio
   }
 });
 
-test("WSL2 worktree probes run Git inside WSL with an engine path", () => {
+void test("WSL2 worktree probes run Git inside WSL with an engine path", () => {
   const calls: Array<{ cmd: string; args: string[] }> = [];
   const probe = worktreeProbeForEngine("wsl2", (cmd, args, opts) => {
     calls.push({ cmd, args });
@@ -1127,7 +1127,7 @@ test("WSL2 worktree probes run Git inside WSL with an engine path", () => {
   }]);
 });
 
-test("task-bound recovery keeps the branch-only code and recommends the full task id", async () => {
+void test("task-bound recovery keeps the branch-only code and recommends the full task id", async () => {
   const tmpDir = createTempDir("agent-infra-recovery-task-bound-hint-");
   const config = recoveryFixtureConfig(tmpDir);
   let writes = 0;
@@ -1167,7 +1167,7 @@ test("task-bound recovery keeps the branch-only code and recommends the full tas
   }
 });
 
-test("unauthorized recovery leads with the recreate command and demotes the finding detail", async () => {
+void test("unauthorized recovery leads with the recreate command and demotes the finding detail", async () => {
   const tmpDir = createTempDir("agent-infra-recovery-lead-command-");
   const config = recoveryFixtureConfig(tmpDir);
   let writes = 0;
@@ -1204,7 +1204,7 @@ test("unauthorized recovery leads with the recreate command and demotes the find
   }
 });
 
-test("container replacement snapshots the worktree before the callback and rejects drift", async () => {
+void test("container replacement snapshots the worktree before the callback and rejects drift", async () => {
   const tmpDir = createTempDir("agent-infra-recovery-worktree-drift-");
   const config = recoveryFixtureConfig(tmpDir);
   const worktree = path.join(config.worktreeBase, "feature..demo");
@@ -1252,7 +1252,7 @@ test("container replacement snapshots the worktree before the callback and rejec
   }
 });
 
-test("explicit recreation replaces a healthy running container", async () => {
+void test("explicit recreation replaces a healthy running container", async () => {
   const tmpDir = createTempDir("agent-infra-recovery-explicit-recreate-");
   const config = recoveryFixtureConfig(tmpDir);
   const replacementCommands: string[][] = [];
@@ -1290,7 +1290,7 @@ test("explicit recreation replaces a healthy running container", async () => {
   }
 });
 
-test("recreation rejected by a live replacement lease preserves the running container", async () => {
+void test("recreation rejected by a live replacement lease preserves the running container", async () => {
   const tmpDir = createTempDir("agent-infra-recovery-replacement-busy-");
   const config = recoveryFixtureConfig(tmpDir);
   const replacementCommands: string[][] = [];
@@ -1321,7 +1321,7 @@ test("recreation rejected by a live replacement lease preserves the running cont
   }
 });
 
-test("container replacement preserves the original failure when the worktree is unchanged", async () => {
+void test("container replacement preserves the original failure when the worktree is unchanged", async () => {
   const tmpDir = createTempDir("agent-infra-recovery-original-failure-");
   const config = recoveryFixtureConfig(tmpDir);
   const worktree = path.join(config.worktreeBase, "feature..demo");
@@ -1362,7 +1362,7 @@ test("container replacement preserves the original failure when the worktree is 
   }
 });
 
-test("container replacement fails before Docker writes when the worktree snapshot is invalid", async () => {
+void test("container replacement fails before Docker writes when the worktree snapshot is invalid", async () => {
   const tmpDir = createTempDir("agent-infra-recovery-worktree-invalid-");
   const config = recoveryFixtureConfig(tmpDir);
   const worktree = path.join(config.worktreeBase, "feature..demo");
@@ -1393,7 +1393,7 @@ test("container replacement fails before Docker writes when the worktree snapsho
   }
 });
 
-test("container replacement reports how to restore a detached worktree branch", async () => {
+void test("container replacement reports how to restore a detached worktree branch", async () => {
   const tmpDir = createTempDir("agent-infra-recovery-detached-");
   const config = recoveryFixtureConfig(tmpDir);
   const worktree = path.join(config.worktreeBase, "feature..demo");
@@ -1427,7 +1427,7 @@ test("container replacement reports how to restore a detached worktree branch", 
   }
 });
 
-test("container replacement names both candidate dirs when the worktree is ambiguous", async () => {
+void test("container replacement names both candidate dirs when the worktree is ambiguous", async () => {
   const tmpDir = createTempDir("agent-infra-recovery-ambiguous-");
   const config = recoveryFixtureConfig(tmpDir);
   const worktree = path.join(config.worktreeBase, "feature..demo");
@@ -1462,7 +1462,7 @@ test("container replacement names both candidate dirs when the worktree is ambig
   }
 });
 
-test("control broker readiness failure enters the explicit container replacement boundary", async () => {
+void test("control broker readiness failure enters the explicit container replacement boundary", async () => {
   const tmpDir = createTempDir("agent-infra-broker-recreate-");
   let recreated = false;
   const replacementCommands: string[][] = [];
@@ -1519,7 +1519,7 @@ test("control broker readiness failure enters the explicit container replacement
   }
 });
 
-test("fresh readiness restarts once when OrbStack workspace mounts are still settling", () => {
+void test("fresh readiness restarts once when OrbStack workspace mounts are still settling", () => {
   const tmpDir = createTempDir("agent-infra-fresh-readiness-orbstack-");
   const config = recoveryFixtureConfig(tmpDir);
   const container = "demo-dev-feature..demo";
@@ -1558,7 +1558,7 @@ test("fresh readiness restarts once when OrbStack workspace mounts are still set
   }
 });
 
-test("fresh readiness remains fail-closed after one workspace mount restart", () => {
+void test("fresh readiness remains fail-closed after one workspace mount restart", () => {
   const tmpDir = createTempDir("agent-infra-fresh-readiness-failed-");
   const config = recoveryFixtureConfig(tmpDir);
   let restarts = 0;
@@ -1642,7 +1642,7 @@ function hasSequence(call: string[], expected: string[]): boolean {
   return call.some((_, start) => expected.every((arg, index) => call[start + index] === arg));
 }
 
-test("sandbox create copies codex seeds into tmpfs without binding their runtime targets", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox create copies codex seeds into tmpfs without binding their runtime targets", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-tmpfs-run-");
 
   try {
@@ -1793,7 +1793,7 @@ test("sandbox create copies codex seeds into tmpfs without binding their runtime
   }
 });
 
-test("sandbox create gives each branch a distinct Codex app-server package source", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox create gives each branch a distinct Codex app-server package source", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-codex-package-branches-");
 
   try {
@@ -1829,7 +1829,7 @@ test("sandbox create gives each branch a distinct Codex app-server package sourc
   }
 });
 
-test("sandbox create skips missing tmpfs seed entries", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox create skips missing tmpfs seed entries", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-tmpfs-missing-seed-");
 
   try {

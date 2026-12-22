@@ -48,7 +48,7 @@ exit 0
   return { root, origin, preload, tools, environment: { PATH: `${tools}${path.delimiter}${process.env.PATH ?? ''}` } };
 }
 
-test('demo collector fixes the shell prompt across hostnames', onPlatforms('linux', 'darwin'), async () => {
+void test('demo collector fixes the shell prompt across hostnames', onPlatforms('linux', 'darwin'), async () => {
   const input = fixture();
   const previousPath = process.env.PATH;
   const previousHostname = process.env.HOSTNAME;
@@ -74,7 +74,7 @@ test('demo collector fixes the shell prompt across hostnames', onPlatforms('linu
   }
 });
 
-test('demo collector preserves an existing canonical project directory', onPlatforms('linux', 'darwin'), async () => {
+void test('demo collector preserves an existing canonical project directory', onPlatforms('linux', 'darwin'), async () => {
   const input = fixture();
   const canonicalExisted = fs.existsSync(DEMO_PROJECT_PATH);
   const sentinel = path.join(DEMO_PROJECT_PATH, `.demo-collector-sentinel-${process.pid}-${Date.now()}`);
@@ -97,7 +97,7 @@ test('demo collector preserves an existing canonical project directory', onPlatf
   }
 });
 
-test('demo collector handles a temporary root with spaces and shell metacharacters', onPlatforms('linux', 'darwin'), async () => {
+void test('demo collector handles a temporary root with spaces and shell metacharacters', onPlatforms('linux', 'darwin'), async () => {
   const input = fixture();
   const previousPath = process.env.PATH;
   const previousTmpdir = process.env.TMPDIR;
@@ -123,7 +123,7 @@ test('demo collector handles a temporary root with spaces and shell metacharacte
   }
 });
 
-test('demo collector reports a missing local CLI and removes temporary resources', onPlatforms('linux', 'darwin'), async (context) => {
+void test('demo collector reports a missing local CLI and removes temporary resources', onPlatforms('linux', 'darwin'), async (context) => {
   if (!await loadNodePty()) {
     context.skip('@lydell/node-pty is unavailable');
     return;
@@ -150,7 +150,7 @@ test('demo collector reports a missing local CLI and removes temporary resources
   }
 });
 
-test('demo collector does not evaluate shell syntax in the local CLI path', onPlatforms('linux', 'darwin'), async () => {
+void test('demo collector does not evaluate shell syntax in the local CLI path', onPlatforms('linux', 'darwin'), async () => {
   const input = fixture();
   const markerName = `demo-transcript-shell-${process.pid}-${Date.now()}`;
   const marker = path.join(os.tmpdir(), markerName);
@@ -275,7 +275,7 @@ async function addPostPrepareInputs(input: Fixture) {
   execFileSync('git', ['commit', '-qm', 'release inputs'], { cwd: input.root });
 }
 
-test('release-workflow CLI rebuilds inspect phase from observable facts', () => {
+void test('release-workflow CLI rebuilds inspect phase from observable facts', () => {
   const input = fixture();
   try {
     const result = runCli(input, 'inspect', '0.8.6');
@@ -290,7 +290,7 @@ test('release-workflow CLI rebuilds inspect phase from observable facts', () => 
   }
 });
 
-test('release publish requires an exact local tag and leaves the remote unchanged', () => {
+void test('release publish requires an exact local tag and leaves the remote unchanged', () => {
   const input = fixture();
   try {
     execFileSync('git', ['tag', 'v0.8.6'], { cwd: input.root });
@@ -307,7 +307,7 @@ test('release publish requires an exact local tag and leaves the remote unchange
   }
 });
 
-test('release prepare never publishes and partial publish can be replayed', () => {
+void test('release prepare never publishes and partial publish can be replayed', () => {
   const input = fixture();
   try {
     execFileSync('git', ['tag', 'v0.8.6'], { cwd: input.root });
@@ -326,7 +326,7 @@ test('release prepare never publishes and partial publish can be replayed', () =
   }
 });
 
-test('post inspect exposes confirmation only for a clean current post commit', () => {
+void test('post inspect exposes confirmation only for a clean current post commit', () => {
   const input = fixture();
   try {
     execFileSync('git', ['tag', 'v0.8.6'], { cwd: input.root });
@@ -355,7 +355,7 @@ test('post inspect exposes confirmation only for a clean current post commit', (
   }
 });
 
-test('post publish rejects a stale confirmation without changing the remote', () => {
+void test('post publish rejects a stale confirmation without changing the remote', () => {
   const input = fixture();
   try {
     execFileSync('git', ['tag', 'v0.8.6'], { cwd: input.root });
@@ -373,7 +373,7 @@ test('post publish rejects a stale confirmation without changing the remote', ()
   }
 });
 
-test('post prepare creates a confirmable commit without changing the remote', onPlatforms('linux', 'darwin'), async () => {
+void test('post prepare creates a confirmable commit without changing the remote', onPlatforms('linux', 'darwin'), async () => {
   const input = fixture();
   try {
     await addPostPrepareInputs(input);
@@ -398,7 +398,7 @@ test('post prepare creates a confirmable commit without changing the remote', on
   }
 });
 
-test('post publish performs one normal push and complete replay is a no-op', onPlatforms('linux', 'darwin'), () => {
+void test('post publish performs one normal push and complete replay is a no-op', onPlatforms('linux', 'darwin'), () => {
   const input = fixture();
   try {
     fs.appendFileSync(path.join(input.root, 'tracked.txt'), 'release\n');
@@ -429,7 +429,7 @@ test('post publish performs one normal push and complete replay is a no-op', onP
   }
 });
 
-test('legacy post action fails closed without changing the remote', () => {
+void test('legacy post action fails closed without changing the remote', () => {
   const input = fixture();
   try {
     const result = runCli(input, 'post', '0.8.6');

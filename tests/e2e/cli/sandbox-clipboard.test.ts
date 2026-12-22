@@ -20,7 +20,7 @@ function invokeExitHandler(handler: PtyExitHandler | null, event: PtyExitEvent) 
   handler(event);
 }
 
-test("linux clipboard receiver stores a hashed PNG and a persistent pending marker", onPlatforms("linux"), async () => {
+void test("linux clipboard receiver stores a hashed PNG and a persistent pending marker", onPlatforms("linux"), async () => {
   const inbox = await loadFreshEsm<InboxModule>("lib/sandbox/clipboard/inbox.js");
   const home = createTempDir("agent-infra-inbox-home-");
   const agentDir = path.join(home, ".agent-infra");
@@ -39,7 +39,7 @@ test("linux clipboard receiver stores a hashed PNG and a persistent pending mark
   }
 });
 
-test("clipboard inbox distinguishes a missing marker from a malformed marker", async () => {
+void test("clipboard inbox distinguishes a missing marker from a malformed marker", async () => {
   const inbox = await loadFreshEsm<InboxModule>("lib/sandbox/clipboard/inbox.js");
   const home = createTempDir("agent-infra-inbox-marker-");
   const clipboard = path.join(home, ".agent-infra", "clipboard");
@@ -53,7 +53,7 @@ test("clipboard inbox distinguishes a missing marker from a malformed marker", a
   }
 });
 
-test("linux clipboard receiver rejects a non-PNG before creating inbox files", onPlatforms("linux"), async () => {
+void test("linux clipboard receiver rejects a non-PNG before creating inbox files", onPlatforms("linux"), async () => {
   const inbox = await loadFreshEsm<InboxModule>("lib/sandbox/clipboard/inbox.js");
   const home = createTempDir("agent-infra-inbox-invalid-");
   const agentDir = path.join(home, ".agent-infra");
@@ -69,7 +69,7 @@ test("linux clipboard receiver rejects a non-PNG before creating inbox files", o
   }
 });
 
-test("CtrlVDetector recognizes plain, CSI-u, and modifyOtherKeys Ctrl+V sequences", async () => {
+void test("CtrlVDetector recognizes plain, CSI-u, and modifyOtherKeys Ctrl+V sequences", async () => {
   const { CtrlVDetector } = await loadFreshEsm<KeysModule>("lib/sandbox/clipboard/keys.js");
   const detector = new CtrlVDetector();
 
@@ -88,7 +88,7 @@ test("CtrlVDetector recognizes plain, CSI-u, and modifyOtherKeys Ctrl+V sequence
   ]);
 });
 
-test("CtrlVDetector buffers partial escape sequences across chunks", async () => {
+void test("CtrlVDetector buffers partial escape sequences across chunks", async () => {
   const { CtrlVDetector } = await loadFreshEsm<KeysModule>("lib/sandbox/clipboard/keys.js");
   const detector = new CtrlVDetector();
 
@@ -98,7 +98,7 @@ test("CtrlVDetector buffers partial escape sequences across chunks", async () =>
   ]);
 });
 
-test("CtrlVDetector flushes incomplete escape sequences as text", async () => {
+void test("CtrlVDetector flushes incomplete escape sequences as text", async () => {
   const { CtrlVDetector } = await loadFreshEsm<KeysModule>("lib/sandbox/clipboard/keys.js");
   const detector = new CtrlVDetector();
 
@@ -106,13 +106,13 @@ test("CtrlVDetector flushes incomplete escape sequences as text", async () => {
   assert.deepEqual(detector.flush(), [{ kind: "text", raw: "\x1b[118" }]);
 });
 
-test("buildBracketedPaste wraps text in paste markers", async () => {
+void test("buildBracketedPaste wraps text in paste markers", async () => {
   const { buildBracketedPaste } = await loadFreshEsm<KeysModule>("lib/sandbox/clipboard/keys.js");
 
   assert.equal(buildBracketedPaste("/clipboard/a.png"), "\x1b[200~/clipboard/a.png\x1b[201~");
 });
 
-test("clipboard path helpers write atomically and prune old png files", async () => {
+void test("clipboard path helpers write atomically and prune old png files", async () => {
   const paths = await loadFreshEsm<PathsModule>("lib/sandbox/clipboard/paths.js");
   const tmpDir = createTempDir("agent-infra-clipboard-");
 
@@ -140,7 +140,7 @@ test("clipboard path helpers write atomically and prune old png files", async ()
   }
 });
 
-test("darwin clipboard adapter reads PNG through a temporary file", async () => {
+void test("darwin clipboard adapter reads PNG through a temporary file", async () => {
   const { createDarwinClipboardAdapter } = await loadFreshEsm<DarwinModule>("lib/sandbox/clipboard/darwin.js");
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const execCalls: Array<{ cmd: string; args: string[]; timeout?: number }> = [];
@@ -169,7 +169,7 @@ test("darwin clipboard adapter reads PNG through a temporary file", async () => 
   );
 });
 
-test("darwin clipboard adapter rejects empty or invalid PNG output", async () => {
+void test("darwin clipboard adapter rejects empty or invalid PNG output", async () => {
   const { createDarwinClipboardAdapter } = await loadFreshEsm<DarwinModule>("lib/sandbox/clipboard/darwin.js");
 
   const adapter = createDarwinClipboardAdapter({
@@ -189,7 +189,7 @@ test("darwin clipboard adapter rejects empty or invalid PNG output", async () =>
   assert.equal(adapter.readImagePng(), null);
 });
 
-test("clipboard adapter factory returns the darwin adapter on macOS", async () => {
+void test("clipboard adapter factory returns the darwin adapter on macOS", async () => {
   const { createClipboardAdapter } = await loadFreshEsm<IndexModule>("lib/sandbox/clipboard/index.js");
   const adapter = createClipboardAdapter({ platformName: "darwin" });
 
@@ -198,7 +198,7 @@ test("clipboard adapter factory returns the darwin adapter on macOS", async () =
   assert.equal(typeof adapter?.readImagePng, "function");
 });
 
-test("clipboard adapter factory returns the linux adapter", async () => {
+void test("clipboard adapter factory returns the linux adapter", async () => {
   const { createClipboardAdapter } = await loadFreshEsm<IndexModule>("lib/sandbox/clipboard/index.js");
   const adapter = createClipboardAdapter({ platformName: "linux" });
 
@@ -207,7 +207,7 @@ test("clipboard adapter factory returns the linux adapter", async () => {
   assert.equal(typeof adapter?.readImagePng, "function");
 });
 
-test("clipboard adapter factory returns the win32 adapter", async () => {
+void test("clipboard adapter factory returns the win32 adapter", async () => {
   const { createClipboardAdapter } = await loadFreshEsm<IndexModule>("lib/sandbox/clipboard/index.js");
   const adapter = createClipboardAdapter({ platformName: "win32" });
 
@@ -216,13 +216,13 @@ test("clipboard adapter factory returns the win32 adapter", async () => {
   assert.equal(typeof adapter?.readImagePng, "function");
 });
 
-test("clipboard adapter factory disables unknown platforms", async () => {
+void test("clipboard adapter factory disables unknown platforms", async () => {
   const { createClipboardAdapter } = await loadFreshEsm<IndexModule>("lib/sandbox/clipboard/index.js");
 
   assert.equal(createClipboardAdapter({ platformName: "sunos" as NodeJS.Platform }), null);
 });
 
-test("clipboard bridge falls back with adapter-null warning on TTYs", async () => {
+void test("clipboard bridge falls back with adapter-null warning on TTYs", async () => {
   const { runInteractiveWithClipboardBridge } = await loadFreshEsm<BridgeModule>("lib/sandbox/clipboard/bridge.js");
   const stdin = new EventEmitter() as EventEmitter & { isTTY: boolean };
   const stdout = new EventEmitter() as EventEmitter & { isTTY: boolean };
@@ -253,7 +253,7 @@ test("clipboard bridge falls back with adapter-null warning on TTYs", async () =
   assert.match(stderr.join(""), /clipboard image paste bridge disabled: no clipboard adapter available on this platform/);
 });
 
-test("clipboard bridge falls back with TTY warning before adapter lookup", async () => {
+void test("clipboard bridge falls back with TTY warning before adapter lookup", async () => {
   const { runInteractiveWithClipboardBridge } = await loadFreshEsm<BridgeModule>("lib/sandbox/clipboard/bridge.js");
   const stdin = new EventEmitter() as EventEmitter & { isTTY: boolean };
   const stdout = new EventEmitter() as EventEmitter & { isTTY: boolean };
@@ -283,7 +283,7 @@ test("clipboard bridge falls back with TTY warning before adapter lookup", async
   assert.match(stderr.join(""), /clipboard image paste bridge disabled: host stdin\/stdout is not a TTY/);
 });
 
-test("clipboard bridge falls back when optional node-pty is unavailable", async () => {
+void test("clipboard bridge falls back when optional node-pty is unavailable", async () => {
   const { runInteractiveWithClipboardBridge } = await loadFreshEsm<BridgeModule>("lib/sandbox/clipboard/bridge.js");
   const stdin = new EventEmitter() as EventEmitter & { isTTY: boolean };
   const stdout = new EventEmitter() as EventEmitter & { isTTY: boolean };
@@ -317,7 +317,7 @@ test("clipboard bridge falls back when optional node-pty is unavailable", async 
   assert.deepEqual(calls, [["docker", "exec", "-it", "demo", "bash"]]);
 });
 
-test("clipboard bridge falls back when node-pty spawn fails", async () => {
+void test("clipboard bridge falls back when node-pty spawn fails", async () => {
   const { runInteractiveWithClipboardBridge } = await loadFreshEsm<BridgeModule>("lib/sandbox/clipboard/bridge.js");
   const stdin = new EventEmitter() as EventEmitter & { isTTY: boolean };
   const stdout = new EventEmitter() as EventEmitter & {
@@ -363,7 +363,7 @@ test("clipboard bridge falls back when node-pty spawn fails", async () => {
   assert.match(stderr.join(""), /node-pty spawn failed: cwd missing/);
 });
 
-test("clipboard bridge injects bracketed paste for image Ctrl+V", async () => {
+void test("clipboard bridge injects bracketed paste for image Ctrl+V", async () => {
   const { runInteractiveWithClipboardBridge } = await loadFreshEsm<BridgeModule>("lib/sandbox/clipboard/bridge.js");
   const tmpDir = createTempDir("agent-infra-bridge-home-");
   const stdin = new EventEmitter() as EventEmitter & {
@@ -429,7 +429,7 @@ test("clipboard bridge injects bracketed paste for image Ctrl+V", async () => {
   }
 });
 
-test("clipboard bridge prefers a pending remote image and warns once for a malformed marker", async () => {
+void test("clipboard bridge prefers a pending remote image and warns once for a malformed marker", async () => {
   const { runInteractiveWithClipboardBridge } = await loadFreshEsm<BridgeModule>("lib/sandbox/clipboard/bridge.js");
   const home = createTempDir("agent-infra-pending-bridge-");
   const clipboard = path.join(home, ".agent-infra", "clipboard");
@@ -469,7 +469,7 @@ test("clipboard bridge prefers a pending remote image and warns once for a malfo
   }
 });
 
-test("clipboard bridge converts pasted Windows image paths to container clipboard paths", async () => {
+void test("clipboard bridge converts pasted Windows image paths to container clipboard paths", async () => {
   const { runInteractiveWithClipboardBridge } = await loadFreshEsm<BridgeModule>("lib/sandbox/clipboard/bridge.js");
   const tmpDir = createTempDir("agent-infra-bridge-home-");
   const stdin = new EventEmitter() as EventEmitter & {
@@ -544,7 +544,7 @@ test("clipboard bridge converts pasted Windows image paths to container clipboar
   }
 });
 
-test("clipboard bridge silently forwards Ctrl+V when the clipboard holds no image", async () => {
+void test("clipboard bridge silently forwards Ctrl+V when the clipboard holds no image", async () => {
   const { runInteractiveWithClipboardBridge } = await loadFreshEsm<BridgeModule>("lib/sandbox/clipboard/bridge.js");
   const stdin = new EventEmitter() as EventEmitter & {
     isTTY: boolean;
@@ -605,7 +605,7 @@ test("clipboard bridge silently forwards Ctrl+V when the clipboard holds no imag
   assert.equal(stderr.length, 0);
 });
 
-test("clipboard bridge flushes a standalone ESC after the partial-sequence delay", async () => {
+void test("clipboard bridge flushes a standalone ESC after the partial-sequence delay", async () => {
   const { runInteractiveWithClipboardBridge } = await loadFreshEsm<BridgeModule>("lib/sandbox/clipboard/bridge.js");
   const stdin = new EventEmitter() as EventEmitter & {
     isTTY: boolean;
@@ -664,7 +664,7 @@ test("clipboard bridge flushes a standalone ESC after the partial-sequence delay
   assert.deepEqual(writes, ["\x1b"]);
 });
 
-test("clipboard bridge preserves UTF-8 input bytes for normal text", async () => {
+void test("clipboard bridge preserves UTF-8 input bytes for normal text", async () => {
   const { runInteractiveWithClipboardBridge } = await loadFreshEsm<BridgeModule>("lib/sandbox/clipboard/bridge.js");
   const stdin = new EventEmitter() as EventEmitter & {
     isTTY: boolean;
@@ -723,7 +723,7 @@ test("clipboard bridge preserves UTF-8 input bytes for normal text", async () =>
   assert.deepEqual(Buffer.from(writes.join(""), "utf8"), input);
 });
 
-test("clipboard bridge preserves UTF-8 input split across chunks", async () => {
+void test("clipboard bridge preserves UTF-8 input split across chunks", async () => {
   const { runInteractiveWithClipboardBridge } = await loadFreshEsm<BridgeModule>("lib/sandbox/clipboard/bridge.js");
   const stdin = new EventEmitter() as EventEmitter & {
     isTTY: boolean;
@@ -783,7 +783,7 @@ test("clipboard bridge preserves UTF-8 input split across chunks", async () => {
   assert.deepEqual(Buffer.from(writes.join(""), "utf8"), input);
 });
 
-test("clipboard bridge returns signal exit codes before numeric exitCode", async () => {
+void test("clipboard bridge returns signal exit codes before numeric exitCode", async () => {
   const { runInteractiveWithClipboardBridge } = await loadFreshEsm<BridgeModule>("lib/sandbox/clipboard/bridge.js");
   const stdin = new EventEmitter() as EventEmitter & {
     isTTY: boolean;
@@ -838,7 +838,7 @@ test("clipboard bridge returns signal exit codes before numeric exitCode", async
   assert.equal(await promise, 143);
 });
 
-test("clipboard bridge ends and restores terminal when stdin closes before pty onExit", async () => {
+void test("clipboard bridge ends and restores terminal when stdin closes before pty onExit", async () => {
   const { runInteractiveWithClipboardBridge } = await loadFreshEsm<BridgeModule>("lib/sandbox/clipboard/bridge.js");
   const stdin = new EventEmitter() as EventEmitter & {
     isTTY: boolean;
@@ -896,7 +896,7 @@ test("clipboard bridge ends and restores terminal when stdin closes before pty o
   assert.deepEqual(rawModes, [true, false]);
 });
 
-test("clipboard bridge forwards original Ctrl+V sequence when image handling fails", async () => {
+void test("clipboard bridge forwards original Ctrl+V sequence when image handling fails", async () => {
   const { runInteractiveWithClipboardBridge } = await loadFreshEsm<BridgeModule>("lib/sandbox/clipboard/bridge.js");
   const stdin = new EventEmitter() as EventEmitter & {
     isTTY: boolean;
@@ -961,7 +961,7 @@ test("clipboard bridge forwards original Ctrl+V sequence when image handling fai
   assert.match(stderr[0] ?? "", /read failed/);
 });
 
-test("clipboard bridge pauses stdin on exit so the host process can exit", async () => {
+void test("clipboard bridge pauses stdin on exit so the host process can exit", async () => {
   const { runInteractiveWithClipboardBridge } = await loadFreshEsm<BridgeModule>("lib/sandbox/clipboard/bridge.js");
   const stdin = new EventEmitter() as EventEmitter & {
     isTTY: boolean;
@@ -1023,7 +1023,7 @@ test("clipboard bridge pauses stdin on exit so the host process can exit", async
   assert.deepEqual(lifecycle, ["resume", "pause"]);
 });
 
-test("clipboard bridge falls back before loading PTY when the mount is unavailable", async () => {
+void test("clipboard bridge falls back before loading PTY when the mount is unavailable", async () => {
   const { runInteractiveWithClipboardBridge } = await loadFreshEsm<BridgeModule>("lib/sandbox/clipboard/bridge.js");
   const stdin = Object.assign(new EventEmitter(), { isTTY: true });
   const stdout = Object.assign(new EventEmitter(), { isTTY: true });

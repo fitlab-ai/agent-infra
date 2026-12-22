@@ -24,7 +24,7 @@ function writeConfig(root: string, config: Record<string, unknown>): void {
   );
 }
 
-test('agent-client list is registry-backed and does not require a project', () => {
+void test('agent-client list is registry-backed and does not require a project', () => {
   const root = createTempDir('agent-client-list-');
   try {
     const output = execFileSync(process.execPath, cliArgs('agent-client', 'list'), {
@@ -38,7 +38,7 @@ test('agent-client list is registry-backed and does not require a project', () =
   }
 });
 
-test('enable changes only enabled in canonical state', () => {
+void test('enable changes only enabled in canonical state', () => {
   const root = createTempDir('agent-client-enable-');
   try {
     writeConfig(root, {
@@ -72,7 +72,7 @@ test('enable changes only enabled in canonical state', () => {
   }
 });
 
-test('agent-client writes fail without changing a config that uses unsupported sandbox tool shapes', () => {
+void test('agent-client writes fail without changing a config that uses unsupported sandbox tool shapes', () => {
   for (const [sandbox, expectedPath] of [
     [{ tools: ['agent-infra', 'codex'] }, 'sandbox.tools'],
     [{ tools: { ids: ['agent-infra'], definitions: {} }, customTools: [] }, 'sandbox.customTools']
@@ -105,7 +105,7 @@ test('agent-client writes fail without changing a config that uses unsupported s
   }
 });
 
-test('disable preserves installInSandbox and unknown ids fail without writes', () => {
+void test('disable preserves installInSandbox and unknown ids fail without writes', () => {
   const root = createTempDir('agent-client-disable-');
   try {
     const initial = {
@@ -140,7 +140,7 @@ test('disable preserves installInSandbox and unknown ids fail without writes', (
   }
 });
 
-test('status is read-only and configure edits both independent dimensions', () => {
+void test('status is read-only and configure edits both independent dimensions', () => {
   const root = createTempDir('agent-client-configure-');
   try {
     writeConfig(root, {

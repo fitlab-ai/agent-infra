@@ -19,7 +19,7 @@ function run(root: string, command: string, ...args: string[]) {
   });
 }
 
-test('platform-metadata exposes structured degraded labels and preserves milestone fallback output', () => {
+void test('platform-metadata exposes structured degraded labels and preserves milestone fallback output', () => {
   const root = rootWithNoneProvider();
   try {
     const labels = run(root, 'init-labels');
@@ -37,7 +37,7 @@ test('platform-metadata exposes structured degraded labels and preserves milesto
   }
 });
 
-test('platform-metadata preserves help and action-specific option errors', () => {
+void test('platform-metadata preserves help and action-specific option errors', () => {
   const root = rootWithNoneProvider();
   const usage = 'Usage: agent-infra-internal platform-metadata init-labels [--cleanup-stale-in] [--cwd <path>]\n'
     + '       agent-infra-internal platform-metadata init-milestones [--history] [--cwd <path>]\n';

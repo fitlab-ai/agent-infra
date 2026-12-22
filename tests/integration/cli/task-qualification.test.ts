@@ -61,7 +61,7 @@ function run(root: string, operation: 'confirm' | 'supersede' | 'revoke', taskPa
   return spawnSync(process.execPath, [INTERNAL_CLI_PATH, 'task-qualification', TASK_ID, operation, '--input', input], { cwd: root, encoding: 'utf8' });
 }
 
-test('internal task-qualification exposes supersede and revoke transitions', () => {
+void test('internal task-qualification exposes supersede and revoke transitions', () => {
   for (const transition of ['supersede', 'revoke'] as const) {
     const f = fixture();
     try {
@@ -80,7 +80,7 @@ test('internal task-qualification exposes supersede and revoke transitions', () 
   }
 });
 
-test('internal task-qualification rejects unknown operations', () => {
+void test('internal task-qualification rejects unknown operations', () => {
   const f = fixture();
   try {
     const result = spawnSync(process.execPath, [INTERNAL_CLI_PATH, 'task-qualification', TASK_ID, 'unknown', '--input', f.taskPath], { cwd: f.root, encoding: 'utf8' });
@@ -91,7 +91,7 @@ test('internal task-qualification rejects unknown operations', () => {
   }
 });
 
-test('internal task-qualification rejects duplicate or missing options', () => {
+void test('internal task-qualification rejects duplicate or missing options', () => {
   const f = fixture();
   try {
     const duplicateInput = spawnSync(process.execPath, [INTERNAL_CLI_PATH, 'task-qualification', TASK_ID, 'confirm',
@@ -114,7 +114,7 @@ test('internal task-qualification rejects duplicate or missing options', () => {
   }
 });
 
-test('CLI controls task identity, operation and dry-run for both qualification handlers', () => {
+void test('CLI controls task identity, operation and dry-run for both qualification handlers', () => {
   for (const operation of ['proposal', 'confirm'] as const) {
     for (const dryRun of [true, false]) {
       const f = fixture();
@@ -150,7 +150,7 @@ test('CLI controls task identity, operation and dry-run for both qualification h
   }
 });
 
-test('CLI preserves error precedence across operation, options and input', () => {
+void test('CLI preserves error precedence across operation, options and input', () => {
   const f = fixture();
   try {
     const malformed = path.join(f.root, 'malformed.json');

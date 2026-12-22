@@ -12,7 +12,7 @@ import { canonicalSemanticDigest } from "../../../lib/task/artifact-operations.t
 import { sha256File, upsertArtifactReceipt } from "../../../lib/task/artifact-receipts.ts";
 import { upsertSection } from "../../../lib/task/sections.ts";
 
-test("complete-task renders an exemption covering multiple post-review commits", async () => {
+void test("complete-task renders an exemption covering multiple post-review commits", async () => {
   const root = createTempDir("complete-task-post-review-exemption-");
   const taskId = "TASK-20260927-000001";
   const git = (args: string[]) => {

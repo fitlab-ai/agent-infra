@@ -162,7 +162,7 @@ function fakeSelinuxFs(flag: string): FakeSelinuxFs {
   };
 }
 
-test("windowsPathToWslPath converts drive paths and rejects UNC mounts", async () => {
+void test("windowsPathToWslPath converts drive paths and rejects UNC mounts", async () => {
   const windowsPaths = await loadFreshEsm<Wsl2PathsModule>("lib/sandbox/engines/wsl2-paths.js");
 
   assert.equal(
@@ -180,7 +180,7 @@ test("windowsPathToWslPath converts drive paths and rejects UNC mounts", async (
   );
 });
 
-test("commandForEngine wraps commands with wsl.exe for WSL2", async () => {
+void test("commandForEngine wraps commands with wsl.exe for WSL2", async () => {
   const sandboxShell = await loadFreshEsm<typeof import("../../../lib/sandbox/shell.ts")>("lib/sandbox/shell.js");
 
   assert.deepEqual(
@@ -217,7 +217,7 @@ test("commandForEngine wraps commands with wsl.exe for WSL2", async () => {
   );
 });
 
-test("ensureDocker probes BuildKit with the resolved engine", async () => {
+void test("ensureDocker probes BuildKit with the resolved engine", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const probes: Array<[string, string, string[]]> = [];
 
@@ -240,7 +240,7 @@ test("ensureDocker probes BuildKit with the resolved engine", async () => {
   assert.deepEqual(probes, [["native", "docker", ["buildx", "inspect", "--bootstrap"]]]);
 });
 
-test("ensureDocker continues with BuildKit and resources after engine readiness", async () => {
+void test("ensureDocker continues with BuildKit and resources after engine readiness", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const events: string[] = [];
   const ready = sandboxEngine.ensureDocker(
@@ -266,7 +266,7 @@ test("ensureDocker continues with BuildKit and resources after engine readiness"
   assert.deepEqual(events, ["engine-ready", "returned", "ready-microtask", "buildkit", "resources"]);
 });
 
-test("ensureDocker rejects a missing engine after the readiness continuation", async () => {
+void test("ensureDocker rejects a missing engine after the readiness continuation", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const events: string[] = [];
   const ready = sandboxEngine.ensureDocker({ engine: "native" }, null, {
@@ -281,7 +281,7 @@ test("ensureDocker rejects a missing engine after the readiness continuation", a
   assert.deepEqual(events, ["microtask", "rejected"]);
 });
 
-test("ensureDocker reports a platform-specific BuildKit repair before resource sync", async () => {
+void test("ensureDocker reports a platform-specific BuildKit repair before resource sync", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const messages: string[] = [];
 
@@ -312,7 +312,7 @@ test("ensureDocker reports a platform-specific BuildKit repair before resource s
   assert.deepEqual(messages, []);
 });
 
-test("sandbox exec routes through wsl.exe with single-arg entry script on wsl2", async () => {
+void test("sandbox exec routes through wsl.exe with single-arg entry script on wsl2", async () => {
   const sandboxShell = await loadFreshEsm<typeof import("../../../lib/sandbox/shell.ts")>("lib/sandbox/shell.js");
   const command = sandboxShell.commandForEngine("wsl2", "docker", [
     "exec",
@@ -337,7 +337,7 @@ test("sandbox exec routes through wsl.exe with single-arg entry script on wsl2",
   assert.equal(command.args.some((arg) => arg.includes("\n")), false);
 });
 
-test("sandbox command modules route docker calls through engine-aware helpers", () => {
+void test("sandbox command modules route docker calls through engine-aware helpers", () => {
   for (const relativePath of [
     "lib/sandbox/commands/create.js",
     "lib/sandbox/commands/enter.js",
@@ -354,7 +354,7 @@ test("sandbox command modules route docker calls through engine-aware helpers", 
   }
 });
 
-test("sandbox command modules do not call detectEngine without config", () => {
+void test("sandbox command modules do not call detectEngine without config", () => {
   const commandsDir = filePath("lib/sandbox/commands");
   const offenders: string[] = [];
 
@@ -377,7 +377,7 @@ test("sandbox command modules do not call detectEngine without config", () => {
   );
 });
 
-test("wsl2BackendStatus checks WSL2 and Docker without Colima", async () => {
+void test("wsl2BackendStatus checks WSL2 and Docker without Colima", async () => {
   const sandboxVm = await loadFreshEsm<typeof import("../../../lib/sandbox/commands/vm.ts")>("lib/sandbox/commands/vm.js");
   const checks: string[][] = [];
 
@@ -395,7 +395,7 @@ test("wsl2BackendStatus checks WSL2 and Docker without Colima", async () => {
   ]);
 });
 
-test("WSL2 adapter checks WSL and Docker Desktop integration", async () => {
+void test("WSL2 adapter checks WSL and Docker Desktop integration", async () => {
   const { wsl2Adapter } = await loadFreshEsm<AdapterModule<"wsl2">>("lib/sandbox/engines/wsl2.js");
   const checks: string[][] = [];
   const messages: string[] = [];
@@ -414,7 +414,7 @@ test("WSL2 adapter checks WSL and Docker Desktop integration", async () => {
   assert.deepEqual(messages, ["Checking Docker Desktop from WSL2..."]);
 });
 
-test("buildImage converts Docker build paths for WSL2", async () => {
+void test("buildImage converts Docker build paths for WSL2", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const calls: VerboseCall[] = [];
 
@@ -443,7 +443,7 @@ test("buildImage converts Docker build paths for WSL2", async () => {
   assert.equal(dockerBuild.args.at(-1), "/mnt/f/repo");
 });
 
-test("volumeArg converts host mount paths for WSL2", async () => {
+void test("volumeArg converts host mount paths for WSL2", async () => {
   const wsl2Paths = await loadFreshEsm<Wsl2PathsModule>("lib/sandbox/engines/wsl2-paths.js");
 
   assert.equal(
@@ -461,7 +461,7 @@ test("volumeArg converts host mount paths for WSL2", async () => {
   );
 });
 
-test("volumeArg without selinux fallback stays unchanged", async () => {
+void test("volumeArg without selinux fallback stays unchanged", async () => {
   const wsl2Paths = await loadFreshEsm<Wsl2PathsModule>("lib/sandbox/engines/wsl2-paths.js");
 
   assert.equal(
@@ -482,7 +482,7 @@ test("volumeArg without selinux fallback stays unchanged", async () => {
   );
 });
 
-test("volumeArg adds shared selinux labels on native enforcing hosts", async () => {
+void test("volumeArg adds shared selinux labels on native enforcing hosts", async () => {
   const wsl2Paths = await loadFreshEsm<Wsl2PathsModule>("lib/sandbox/engines/wsl2-paths.js");
   const fsImpl = fakeSelinuxFs("1\n");
 
@@ -504,7 +504,7 @@ test("volumeArg adds shared selinux labels on native enforcing hosts", async () 
   );
 });
 
-test("volumeArg respects selinux label controls", async () => {
+void test("volumeArg respects selinux label controls", async () => {
   const wsl2Paths = await loadFreshEsm<Wsl2PathsModule>("lib/sandbox/engines/wsl2-paths.js");
 
   assert.equal(
@@ -526,7 +526,7 @@ test("volumeArg respects selinux label controls", async () => {
   );
 });
 
-test("volumeArg ignores selinux labels for non-native engines", async () => {
+void test("volumeArg ignores selinux labels for non-native engines", async () => {
   const wsl2Paths = await loadFreshEsm<Wsl2PathsModule>("lib/sandbox/engines/wsl2-paths.js");
   const fsImpl = fakeSelinuxFs("1\n");
 
@@ -549,7 +549,7 @@ test("volumeArg ignores selinux labels for non-native engines", async () => {
   assert.equal(fsImpl.reads, 0);
 });
 
-test("rebuild buildArgs converts Docker build paths for WSL2", async () => {
+void test("rebuild buildArgs converts Docker build paths for WSL2", async () => {
   const sandboxRebuild = await loadFreshEsm<RebuildModule>("lib/sandbox/commands/rebuild.js");
 
   const args = sandboxRebuild.buildArgs(
@@ -565,7 +565,7 @@ test("rebuild buildArgs converts Docker build paths for WSL2", async () => {
   assert.equal(args.at(-1), "/mnt/f/repo");
 });
 
-test("rebuild buildArgs adds refresh build flags after docker build", async () => {
+void test("rebuild buildArgs adds refresh build flags after docker build", async () => {
   const sandboxRebuild = await loadFreshEsm<RebuildModule>("lib/sandbox/commands/rebuild.js");
 
   const args = sandboxRebuild.buildArgs(
@@ -582,7 +582,7 @@ test("rebuild buildArgs adds refresh build flags after docker build", async () =
   assert.equal(args.at(-1), "/mnt/f/repo");
 });
 
-test("rebuild buildArgs keeps Docker build cache by default", async () => {
+void test("rebuild buildArgs keeps Docker build cache by default", async () => {
   const sandboxRebuild = await loadFreshEsm<RebuildModule>("lib/sandbox/commands/rebuild.js");
 
   const args = sandboxRebuild.buildArgs(
@@ -597,7 +597,7 @@ test("rebuild buildArgs keeps Docker build cache by default", async () => {
   assert.equal(args.includes("--pull"), false);
 });
 
-test("sandbox image build args write refresh label independently from refresh flags", async () => {
+void test("sandbox image build args write refresh label independently from refresh flags", async () => {
   const imageBuild = await loadFreshEsm<ImageBuildModule>("lib/sandbox/image-build.js");
 
   const args = imageBuild.buildSandboxImageArgs(
@@ -613,7 +613,7 @@ test("sandbox image build args write refresh label independently from refresh fl
   assert.ok(args.includes("demo.sandbox.last-refresh=42"));
 });
 
-test("sandbox refresh helpers parse timestamps and skip controls", async () => {
+void test("sandbox refresh helpers parse timestamps and skip controls", async () => {
   const imageBuild = await loadFreshEsm<ImageBuildModule>("lib/sandbox/image-build.js");
   const oneDay = 24 * 60 * 60 * 1000;
 
@@ -636,7 +636,7 @@ test("sandbox refresh helpers parse timestamps and skip controls", async () => {
   assert.equal(imageBuild.isRefreshDisabled({}, true), true);
 });
 
-test("assertManagedPath rejects paths outside the sandbox root", async () => {
+void test("assertManagedPath rejects paths outside the sandbox root", async () => {
   const sandboxRm = await loadFreshEsm<typeof import("../../../lib/sandbox/managed-fs.ts")>("lib/sandbox/managed-fs.js");
   const root = path.join(os.tmpdir(), "agent-infra-worktrees");
 
@@ -647,7 +647,7 @@ test("assertManagedPath rejects paths outside the sandbox root", async () => {
   );
 });
 
-test("detectEngine honors configured engine across platforms", async () => {
+void test("detectEngine honors configured engine across platforms", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const cases: Array<[string, string]> = [
     ["linux", "native"],
@@ -669,7 +669,7 @@ test("detectEngine honors configured engine across platforms", async () => {
   }
 });
 
-test("detectEngine rejects unsupported configured sandbox engines early", async () => {
+void test("detectEngine rejects unsupported configured sandbox engines early", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
 
   assert.throws(
@@ -689,7 +689,7 @@ test("detectEngine rejects unsupported configured sandbox engines early", async 
   );
 });
 
-test("detectEngine throws an actionable error on unsupported platforms", async () => {
+void test("detectEngine throws an actionable error on unsupported platforms", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
 
   assert.throws(
@@ -710,7 +710,7 @@ test("detectEngine throws an actionable error on unsupported platforms", async (
   );
 });
 
-test("detectEngine returns platform default when no engine is configured", async () => {
+void test("detectEngine returns platform default when no engine is configured", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
 
   assert.equal(sandboxEngine.detectEngine({ engine: null }, { platformFn: () => "linux" }), "native");
@@ -721,7 +721,7 @@ test("detectEngine returns platform default when no engine is configured", async
   assert.equal(sandboxEngine.detectEngine({}, { platformFn: () => "win32" }), "wsl2");
 });
 
-test("detectEngine does not apply Docker context", async () => {
+void test("detectEngine does not apply Docker context", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const previousDockerContext = process.env.DOCKER_CONTEXT;
 
@@ -738,7 +738,7 @@ test("detectEngine does not apply Docker context", async () => {
   }
 });
 
-test("sandbox engine adapters expose the required shape", async () => {
+void test("sandbox engine adapters expose the required shape", async () => {
   const sandboxEngines = await loadFreshEsm<EnginesIndexModule>("lib/sandbox/engines/index.js");
   const knownPlatforms = new Set(["linux", "darwin", "win32"]);
 
@@ -764,7 +764,7 @@ test("sandbox engine adapters expose the required shape", async () => {
   }
 });
 
-test("validateSandboxEngine accepts platform-supported engines", async () => {
+void test("validateSandboxEngine accepts platform-supported engines", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const cases = [
     ["linux", "native"],
@@ -786,7 +786,7 @@ test("validateSandboxEngine accepts platform-supported engines", async () => {
   }
 });
 
-test("enginesForPlatform returns correct engine sets per platform", async () => {
+void test("enginesForPlatform returns correct engine sets per platform", async () => {
   const sandboxEngines = await loadFreshEsm<EnginesIndexModule>("lib/sandbox/engines/index.js");
 
   assert.deepEqual(sandboxEngines.enginesForPlatform("linux").sort(), ["docker-desktop", "native"]);

@@ -138,14 +138,14 @@ function editCalls(state: FakeGhState, kind: "issue" | "pr") {
   return state.calls.filter((args) => args[0] === kind && args[1] === "edit");
 }
 
-test("sync-labels script stays in sync with the template copy", () => {
+void test("sync-labels script stays in sync with the template copy", () => {
   assert.equal(
     read(".github/scripts/sync-labels-to-set.sh"),
     read("templates/.github/scripts/sync-labels-to-set.sh")
   );
 });
 
-test("sync-labels script adds a missing single target label", () => {
+void test("sync-labels script adds a missing single target label", () => {
   const { result, state } = runScript({
     currentLabels: [],
     targets: ["type: bug"]
@@ -157,7 +157,7 @@ test("sync-labels script adds a missing single target label", () => {
   ]);
 });
 
-test("sync-labels script skips edits when the target label already exists", () => {
+void test("sync-labels script skips edits when the target label already exists", () => {
   const { result, state } = runScript({
     currentLabels: ["type: bug"],
     targets: ["type: bug"]
@@ -167,7 +167,7 @@ test("sync-labels script skips edits when the target label already exists", () =
   assert.deepEqual(editCalls(state, "issue"), []);
 });
 
-test("sync-labels script swaps a stale single target label", () => {
+void test("sync-labels script swaps a stale single target label", () => {
   const { result, state } = runScript({
     currentLabels: ["type: feature"],
     targets: ["type: bug"]
@@ -180,7 +180,7 @@ test("sync-labels script swaps a stale single target label", () => {
   ]);
 });
 
-test("sync-labels script keeps the matching label and removes extra labels", () => {
+void test("sync-labels script keeps the matching label and removes extra labels", () => {
   const { result, state } = runScript({
     currentLabels: ["type: bug", "type: feature"],
     targets: ["type: bug"]
@@ -192,7 +192,7 @@ test("sync-labels script keeps the matching label and removes extra labels", () 
   ]);
 });
 
-test("sync-labels script clears stale labels when the target set is empty", () => {
+void test("sync-labels script clears stale labels when the target set is empty", () => {
   const { result, state } = runScript({
     currentLabels: ["status: in-progress"],
     targets: [],
@@ -205,7 +205,7 @@ test("sync-labels script clears stale labels when the target set is empty", () =
   ]);
 });
 
-test("sync-labels script is a noop when both current and target sets are empty", () => {
+void test("sync-labels script is a noop when both current and target sets are empty", () => {
   const { result, state } = runScript({
     currentLabels: [],
     targets: [],
@@ -216,7 +216,7 @@ test("sync-labels script is a noop when both current and target sets are empty",
   assert.deepEqual(editCalls(state, "issue"), []);
 });
 
-test("sync-labels script adds newly required labels to a multi-target set", () => {
+void test("sync-labels script adds newly required labels to a multi-target set", () => {
   const { result, state } = runScript({
     currentLabels: ["in: cli"],
     targets: ["in: cli", "in: core"],
@@ -229,7 +229,7 @@ test("sync-labels script adds newly required labels to a multi-target set", () =
   ]);
 });
 
-test("sync-labels script replaces an outdated multi-target set", () => {
+void test("sync-labels script replaces an outdated multi-target set", () => {
   const { result, state } = runScript({
     currentLabels: ["in: cli", "in: templates"],
     targets: ["in: core"],
@@ -244,7 +244,7 @@ test("sync-labels script replaces an outdated multi-target set", () => {
   ]);
 });
 
-test("sync-labels script is a noop when multi-target sets already match", () => {
+void test("sync-labels script is a noop when multi-target sets already match", () => {
   const { result, state } = runScript({
     currentLabels: ["in: cli", "in: core"],
     targets: ["in: cli", "in: core"],
@@ -255,7 +255,7 @@ test("sync-labels script is a noop when multi-target sets already match", () => 
   assert.deepEqual(editCalls(state, "issue"), []);
 });
 
-test("sync-labels script supports PR label syncs", () => {
+void test("sync-labels script supports PR label syncs", () => {
   const { result, state } = runScript({
     kind: "pr",
     currentLabels: ["in: cli"],
@@ -271,7 +271,7 @@ test("sync-labels script supports PR label syncs", () => {
   ]);
 });
 
-test("sync-labels script rejects targets that do not match the prefix", () => {
+void test("sync-labels script rejects targets that do not match the prefix", () => {
   const { result } = runScript({
     currentLabels: [],
     targets: ["bug"],
@@ -282,7 +282,7 @@ test("sync-labels script rejects targets that do not match the prefix", () => {
   assert.match(result.stderr, /must start with prefix "type:"/);
 });
 
-test("sync-labels script requires the object selector and prefix arguments", () => {
+void test("sync-labels script requires the object selector and prefix arguments", () => {
   const result = spawnSync("sh", [scriptPath, "--repo", "fitlab-ai/agent-infra"], {
     encoding: "utf8"
   });
@@ -291,7 +291,7 @@ test("sync-labels script requires the object selector and prefix arguments", () 
   assert.match(result.stderr, /Usage:/);
 });
 
-test("sync-labels script rejects simultaneous issue and PR selectors", () => {
+void test("sync-labels script rejects simultaneous issue and PR selectors", () => {
   const result = spawnSync("sh", [
     scriptPath,
     "--repo", "fitlab-ai/agent-infra",
@@ -306,7 +306,7 @@ test("sync-labels script rejects simultaneous issue and PR selectors", () => {
   assert.match(result.stderr, /Usage:/);
 });
 
-test("sync-labels script tolerates gh edit failures", () => {
+void test("sync-labels script tolerates gh edit failures", () => {
   const { result } = runScript({
     currentLabels: ["type: feature"],
     targets: ["type: bug"],

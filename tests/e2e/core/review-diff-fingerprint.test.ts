@@ -46,7 +46,7 @@ function setupRepo(tempRoot: string) {
   return git(tempRoot, ["rev-parse", "HEAD"]);
 }
 
-test("review diff fingerprint includes tracked changes, deletions, and untracked files without mutating index", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review diff fingerprint includes tracked changes, deletions, and untracked files without mutating index", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-fingerprint-mixed-", (tempRoot) => {
     const baseline = setupRepo(tempRoot);
     write(path.join(tempRoot, ".agents/skills/existing.md"), "base\nchanged\n");
@@ -64,7 +64,7 @@ test("review diff fingerprint includes tracked changes, deletions, and untracked
   });
 });
 
-test("review snapshots produce comparable worktree and staged trees without mutating the real index", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review snapshots produce comparable worktree and staged trees without mutating the real index", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-snapshot-equal-", (tempRoot) => {
     const baseline = setupRepo(tempRoot);
     const newFile = process.platform === "win32" ? ".agents/skills/new file.md" : ".agents/skills/new\nfile.md";
@@ -90,7 +90,7 @@ test("review snapshots produce comparable worktree and staged trees without muta
   });
 });
 
-test("review snapshot fingerprints a clean committed range from an independent diff base", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review snapshot fingerprints a clean committed range from an independent diff base", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-snapshot-committed-range-", (tempRoot) => {
     const diffBase = setupRepo(tempRoot);
     write(path.join(tempRoot, ".agents/skills/existing.md"), "base\ncommitted\n");
@@ -108,7 +108,7 @@ test("review snapshot fingerprints a clean committed range from an independent d
   });
 });
 
-test("review snapshot comparison classifies added, missing, and different paths", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review snapshot comparison classifies added, missing, and different paths", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-snapshot-compare-", (tempRoot) => {
     const baseline = setupRepo(tempRoot);
     write(path.join(tempRoot, ".agents/skills/existing.md"), "base\nreviewed\n");
@@ -134,7 +134,7 @@ test("review snapshot comparison classifies added, missing, and different paths"
   });
 });
 
-test("review diff fingerprint includes changes that were already staged during review", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review diff fingerprint includes changes that were already staged during review", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-fingerprint-prestaged-", (tempRoot) => {
     const baseline = setupRepo(tempRoot);
     write(path.join(tempRoot, ".agents/skills/existing.md"), "base\nstaged\n");
@@ -146,7 +146,7 @@ test("review diff fingerprint includes changes that were already staged during r
   });
 });
 
-test("review diff fingerprint changes when worktree changes after review", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review diff fingerprint changes when worktree changes after review", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-fingerprint-extra-change-", (tempRoot) => {
     const baseline = setupRepo(tempRoot);
     write(path.join(tempRoot, ".agents/skills/existing.md"), "base\nreviewed\n");
@@ -159,11 +159,11 @@ test("review diff fingerprint changes when worktree changes after review", onPla
   });
 });
 
-test("post-review globs use the shared typed helper", () => {
+void test("post-review globs use the shared typed helper", () => {
   assert.deepEqual(resolvePostReviewGlobs({}, { post_review_exclude_globs: ["dist/**"] }), [":/", ":(top,exclude)dist/**"]);
 });
 
-test("review diff fingerprint covers paths outside the legacy allowlist (fail-closed)", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review diff fingerprint covers paths outside the legacy allowlist (fail-closed)", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-fingerprint-failclosed-", (tempRoot) => {
     const baseline = setupRepo(tempRoot);
     const clean = fingerprint(tempRoot, "worktree", baseline);
@@ -174,7 +174,7 @@ test("review diff fingerprint covers paths outside the legacy allowlist (fail-cl
   });
 });
 
-test("review diff fingerprint covers package-lock.json by default", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review diff fingerprint covers package-lock.json by default", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-fingerprint-lockfile-", (tempRoot) => {
     const baseline = setupRepo(tempRoot);
     const clean = fingerprint(tempRoot, "worktree", baseline);
@@ -185,7 +185,7 @@ test("review diff fingerprint covers package-lock.json by default", onPlatforms(
   });
 });
 
-test("review diff fingerprint honors project post_review_exclude_globs", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review diff fingerprint honors project post_review_exclude_globs", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-fingerprint-exclude-", (tempRoot) => {
     setupRepo(tempRoot);
     write(

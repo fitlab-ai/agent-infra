@@ -203,7 +203,7 @@ function rewriteContentsHash(sourceDir: string) {
   fs.writeFileSync(path.join(sourceDir, 'contents.sha256'), `${lines.join('\n')}\n`, 'utf8');
 }
 
-test('merge copies new archived tasks and rebuilds manifests', () => {
+void test('merge copies new archived tasks and rebuilds manifests', () => {
   const repoDir = makeTempRepo();
   const sourceDir = makeTempWorkspace(repoDir);
 
@@ -231,7 +231,7 @@ test('merge copies new archived tasks and rebuilds manifests', () => {
   }
 });
 
-test('merge preserves all validated archive source directories', () => {
+void test('merge preserves all validated archive source directories', () => {
   const repoDir = makeTempRepo();
   const sourceDir = makeTempWorkspace(repoDir);
   const taskId = 'TASK-20260320-111112';
@@ -266,7 +266,7 @@ test('merge preserves all validated archive source directories', () => {
   }
 });
 
-test('merge skips existing task IDs without overwriting local archive', () => {
+void test('merge skips existing task IDs without overwriting local archive', () => {
   const repoDir = makeTempRepo();
   const sourceDir = makeTempWorkspace(repoDir);
   const archiveRoot = path.join(taskWorkspaceRoot(repoDir),  'archive');
@@ -294,7 +294,7 @@ test('merge skips existing task IDs without overwriting local archive', () => {
   }
 });
 
-test('merge rejects a changed archive source file whose contents hash no longer matches', () => {
+void test('merge rejects a changed archive source file whose contents hash no longer matches', () => {
   const repoDir = makeTempRepo();
   const sourceDir = makeTempWorkspace(repoDir);
   const archiveTask = writeTask(path.join(sourceDir, 'archive'), '2026/03/23', 'TASK-20260323-222222', {
@@ -316,7 +316,7 @@ test('merge rejects a changed archive source file whose contents hash no longer 
   }
 });
 
-test('merge reports mixed merged and skipped tasks', () => {
+void test('merge reports mixed merged and skipped tasks', () => {
   const repoDir = makeTempRepo();
   const sourceDir = makeTempWorkspace(repoDir);
   const archiveRoot = path.join(taskWorkspaceRoot(repoDir),  'archive');
@@ -348,7 +348,7 @@ test('merge reports mixed merged and skipped tasks', () => {
   }
 });
 
-test('merge handles an empty current workspace without failing', () => {
+void test('merge handles an empty current workspace without failing', () => {
   const repoDir = makeTempRepo();
   const sourceDir = makeTempWorkspace(repoDir);
 
@@ -365,7 +365,7 @@ test('merge handles an empty current workspace without failing', () => {
   }
 });
 
-test('rebuildManifests matches month manifest format and ordering', () => {
+void test('rebuildManifests matches month manifest format and ordering', () => {
   const repoDir = makeTempRepo();
   const archiveRoot = path.join(taskWorkspaceRoot(repoDir),  'archive');
 
@@ -395,7 +395,7 @@ test('rebuildManifests matches month manifest format and ordering', () => {
   }
 });
 
-test('rebuildManifests generates root, year, and month manifests', () => {
+void test('rebuildManifests generates root, year, and month manifests', () => {
   const repoDir = makeTempRepo();
   const archiveRoot = path.join(taskWorkspaceRoot(repoDir),  'archive');
 
@@ -421,7 +421,7 @@ test('rebuildManifests generates root, year, and month manifests', () => {
   }
 });
 
-test('rebuildManifests ignores invalid task-like directories', () => {
+void test('rebuildManifests ignores invalid task-like directories', () => {
   const repoDir = makeTempRepo();
   const archiveRoot = path.join(taskWorkspaceRoot(repoDir),  'archive');
 
@@ -442,7 +442,7 @@ test('rebuildManifests ignores invalid task-like directories', () => {
   }
 });
 
-test('frontmatter helpers and source scanning parse current archive metadata', () => {
+void test('frontmatter helpers and source scanning parse current archive metadata', () => {
   const repoDir = makeTempRepo();
   const sourceDir = path.join(makeTempWorkspace(repoDir), 'archive');
 
@@ -469,7 +469,7 @@ test('frontmatter helpers and source scanning parse current archive metadata', (
   }
 });
 
-test('archive scans preserve missing-file behavior and first matching directory', () => {
+void test('archive scans preserve missing-file behavior and first matching directory', () => {
   const repoDir = makeTempRepo();
   const archiveRoot = path.join(makeTempWorkspace(repoDir), 'archive');
   const taskId = 'TASK-20260309-123456';
@@ -491,7 +491,7 @@ test('archive scans preserve missing-file behavior and first matching directory'
   }
 });
 
-test('archive source paths and equal-time manifest entries retain their ordering', () => {
+void test('archive source paths and equal-time manifest entries retain their ordering', () => {
   const repoDir = makeTempRepo();
   const archiveRoot = path.join(makeTempWorkspace(repoDir), 'archive');
   try {
@@ -508,7 +508,7 @@ test('archive source paths and equal-time manifest entries retain their ordering
   }
 });
 
-test('detectSourceMode accepts current workspace sources and rejects archive-only sources', () => {
+void test('detectSourceMode accepts current workspace sources and rejects archive-only sources', () => {
   const repoDir = makeTempRepo();
   const workspaceDir = makeTempWorkspace(repoDir);
   const archiveDir = path.join(repoDir, 'legacy-archive');
@@ -530,7 +530,7 @@ test('detectSourceMode accepts current workspace sources and rejects archive-onl
   }
 });
 
-test('getTaskTimestamp prefers frontmatter updated_at over file mtime', () => {
+void test('getTaskTimestamp prefers frontmatter updated_at over file mtime', () => {
   const repoDir = makeTempRepo();
   const workspaceDir = taskWorkspaceRoot(repoDir);
 
@@ -552,7 +552,7 @@ test('getTaskTimestamp prefers frontmatter updated_at over file mtime', () => {
   }
 });
 
-test('getTaskTimestamp falls back to task.md mtime when updated_at is absent', () => {
+void test('getTaskTimestamp falls back to task.md mtime when updated_at is absent', () => {
   const repoDir = makeTempRepo();
   const workspaceDir = taskWorkspaceRoot(repoDir);
 
@@ -572,7 +572,7 @@ test('getTaskTimestamp falls back to task.md mtime when updated_at is absent', (
   }
 });
 
-test('getTaskTimestamp falls back to latest file mtime when task.md is missing', () => {
+void test('getTaskTimestamp falls back to latest file mtime when task.md is missing', () => {
   const repoDir = makeTempRepo();
   const taskDir = path.join(repoDir, 'orphan-task');
 
@@ -589,7 +589,7 @@ test('getTaskTimestamp falls back to latest file mtime when task.md is missing',
   }
 });
 
-test('formatBackupTimestamp uses local wall-clock time', () => {
+void test('formatBackupTimestamp uses local wall-clock time', () => {
   const date = new Date('2026-04-09T10:00:00Z');
   const expected = [
     date.getFullYear(),
@@ -600,7 +600,7 @@ test('formatBackupTimestamp uses local wall-clock time', () => {
   assert.equal(formatBackupTimestamp(date), expected);
 });
 
-test('merge workspace copies new mutable tasks and preserves archive behavior', () => {
+void test('merge workspace copies new mutable tasks and preserves archive behavior', () => {
   const repoDir = makeTempRepo();
   const sourceWorkspace = makeTempWorkspace(repoDir);
 
@@ -631,7 +631,7 @@ test('merge workspace copies new mutable tasks and preserves archive behavior', 
   }
 });
 
-test('merge workspace transports receipt-backed review context across mtime changes', () => {
+void test('merge workspace transports receipt-backed review context across mtime changes', () => {
   const repoDir = makeTempRepo();
   const sourceWorkspace = makeTempWorkspace(repoDir);
   const taskId = 'TASK-20260409-121313';
@@ -695,7 +695,7 @@ test('merge workspace transports receipt-backed review context across mtime chan
   }
 });
 
-test('merge workspace updates same-section task when source is newer and creates backup', () => {
+void test('merge workspace updates same-section task when source is newer and creates backup', () => {
   const repoDir = makeTempRepo();
   const homeDir = path.join(repoDir, 'home');
   const sourceWorkspace = makeTempWorkspace(repoDir);
@@ -733,7 +733,7 @@ test('merge workspace updates same-section task when source is newer and creates
   }
 });
 
-test('merge workspace skips task when local version is newer', () => {
+void test('merge workspace skips task when local version is newer', () => {
   const repoDir = makeTempRepo();
   const homeDir = path.join(repoDir, 'home');
   const sourceWorkspace = makeTempWorkspace(repoDir);
@@ -760,7 +760,7 @@ test('merge workspace skips task when local version is newer', () => {
   }
 });
 
-test('merge workspace preserves relative symlinks in replacement backups', onPlatforms('linux', 'darwin'), () => {
+void test('merge workspace preserves relative symlinks in replacement backups', onPlatforms('linux', 'darwin'), () => {
   const repoDir = makeTempRepo();
   const homeDir = path.join(repoDir, 'home');
   const sourceWorkspace = makeTempWorkspace(repoDir);
@@ -788,7 +788,7 @@ test('merge workspace preserves relative symlinks in replacement backups', onPla
   }
 });
 
-test('merge workspace moves task across sections when source section is newer', () => {
+void test('merge workspace moves task across sections when source section is newer', () => {
   const repoDir = makeTempRepo();
   const homeDir = path.join(repoDir, 'home');
   const sourceWorkspace = makeTempWorkspace(repoDir);
@@ -816,7 +816,7 @@ test('merge workspace moves task across sections when source section is newer', 
   }
 });
 
-test('merge workspace keeps local section when timestamps are equal across sections', () => {
+void test('merge workspace keeps local section when timestamps are equal across sections', () => {
   const repoDir = makeTempRepo();
   const sourceWorkspace = makeTempWorkspace(repoDir);
   const localWorkspace = taskWorkspaceRoot(repoDir);
@@ -844,7 +844,7 @@ test('merge workspace keeps local section when timestamps are equal across secti
   }
 });
 
-test('merge workspace compares task.md mtime when updated_at is missing', () => {
+void test('merge workspace compares task.md mtime when updated_at is missing', () => {
   const repoDir = makeTempRepo();
   const homeDir = path.join(repoDir, 'home');
   const sourceWorkspace = makeTempWorkspace(repoDir);
@@ -874,7 +874,7 @@ test('merge workspace compares task.md mtime when updated_at is missing', () => 
   }
 });
 
-test('merge workspace treats local frontmatter and source mtime for the same instant as equal', () => {
+void test('merge workspace treats local frontmatter and source mtime for the same instant as equal', () => {
   const repoDir = makeTempRepo();
   const sourceWorkspace = makeTempWorkspace(repoDir);
   const localWorkspace = taskWorkspaceRoot(repoDir);
@@ -903,7 +903,7 @@ test('merge workspace treats local frontmatter and source mtime for the same ins
   }
 });
 
-test('merge workspace treats source frontmatter and local mtime for the same instant as equal', () => {
+void test('merge workspace treats source frontmatter and local mtime for the same instant as equal', () => {
   const repoDir = makeTempRepo();
   const sourceWorkspace = makeTempWorkspace(repoDir);
   const localWorkspace = taskWorkspaceRoot(repoDir);
@@ -932,7 +932,7 @@ test('merge workspace treats source frontmatter and local mtime for the same ins
   }
 });
 
-test('merge rejects archive-only sources before changing the target workspace', () => {
+void test('merge rejects archive-only sources before changing the target workspace', () => {
   const repoDir = makeTempRepo();
   const sourceDir = path.join(repoDir, 'incoming-archive');
   const archiveRoot = path.join(taskWorkspaceRoot(repoDir),  'archive');
@@ -955,7 +955,7 @@ test('merge rejects archive-only sources before changing the target workspace', 
   }
 });
 
-test('merge rejects malformed current sources before creating target output', () => {
+void test('merge rejects malformed current sources before creating target output', () => {
   const repoDir = makeTempRepo();
   const sourceWorkspace = makeTempWorkspace(repoDir);
   const archiveRoot = path.join(taskWorkspaceRoot(repoDir),  'archive');
@@ -975,7 +975,7 @@ test('merge rejects malformed current sources before creating target output', ()
   }
 });
 
-test('merge rejects invalid current task documents before changing the target workspace', () => {
+void test('merge rejects invalid current task documents before changing the target workspace', () => {
   const repoDir = makeTempRepo();
   const sourceWorkspace = makeTempWorkspace(repoDir);
   const taskId = 'TASK-20260401-020303';
@@ -1006,7 +1006,7 @@ test('merge rejects invalid current task documents before changing the target wo
   }
 });
 
-test('merge rejects source section symlinks before changing the target workspace', onPlatforms('linux', 'darwin'), () => {
+void test('merge rejects source section symlinks before changing the target workspace', onPlatforms('linux', 'darwin'), () => {
   const repoDir = makeTempRepo();
   const sourceWorkspace = makeTempWorkspace(repoDir);
   const outsideActive = path.join(repoDir, 'outside-active');
@@ -1033,7 +1033,7 @@ test('merge rejects source section symlinks before changing the target workspace
   }
 });
 
-test('merge rejects nested mutable task symlinks before changing the target workspace', onPlatforms('linux', 'darwin'), () => {
+void test('merge rejects nested mutable task symlinks before changing the target workspace', onPlatforms('linux', 'darwin'), () => {
   const cases = [
     { name: 'file', link: 'attachments/secret.txt', target: 'outside-secret.txt', type: 'file' as const },
     { name: 'directory', link: 'attachments/private', target: 'outside-private', type: 'dir' as const }
@@ -1077,7 +1077,7 @@ test('merge rejects nested mutable task symlinks before changing the target work
   }
 });
 
-test('merge rejects nested archive task symlinks before changing the target workspace', onPlatforms('linux', 'darwin'), () => {
+void test('merge rejects nested archive task symlinks before changing the target workspace', onPlatforms('linux', 'darwin'), () => {
   const cases = [
     { name: 'file', link: 'attachments/secret.txt', target: 'outside-archive-secret.txt', type: 'file' as const },
     { name: 'directory', link: 'attachments/private', target: 'outside-archive-private', type: 'dir' as const }
@@ -1121,7 +1121,7 @@ test('merge rejects nested archive task symlinks before changing the target work
   }
 });
 
-test('merge rejects duplicate task identities and legacy deep archive layouts', () => {
+void test('merge rejects duplicate task identities and legacy deep archive layouts', () => {
   const repoDir = makeTempRepo();
   const duplicateWorkspace = makeTempWorkspace(repoDir, 'duplicate-workspace');
   const deepWorkspace = makeTempWorkspace(repoDir, 'deep-workspace');
@@ -1147,7 +1147,7 @@ test('merge rejects duplicate task identities and legacy deep archive layouts', 
   }
 });
 
-test('cli help advertises workspace merge scope', () => {
+void test('cli help advertises workspace merge scope', () => {
   const output = execFileSync(process.execPath, cliArgs('help'), {
     encoding: 'utf8'
   });

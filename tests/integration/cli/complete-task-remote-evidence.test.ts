@@ -99,7 +99,7 @@ function writeTask(
   return taskDir;
 }
 
-test("complete-task gate verifies target advancement and consecutive PR ranges from isolated remote evidence", async () => {
+void test("complete-task gate verifies target advancement and consecutive PR ranges from isolated remote evidence", async () => {
   const fixtureRoot = createTempDir("complete-task-remote-evidence-");
   const remote = path.join(fixtureRoot, "remote.git");
   const seed = path.join(fixtureRoot, "seed");
@@ -217,7 +217,7 @@ test("complete-task gate verifies target advancement and consecutive PR ranges f
   }
 });
 
-test("complete-task consumes a human exemption for merged identity failures before and after archival", async () => {
+void test("complete-task consumes a human exemption for merged identity failures before and after archival", async () => {
   const fixtureRoot = createTempDir("complete-task-identity-exemption-");
   const taskId = "TASK-20260731-000003";
   try {
@@ -306,7 +306,7 @@ test("complete-task consumes a human exemption for merged identity failures befo
   }
 });
 
-test("complete-task keeps merged identity failures closed without a valid exemption", async () => {
+void test("complete-task keeps merged identity failures closed without a valid exemption", async () => {
   const fixtureRoot = createTempDir("complete-task-invalid-identity-exemption-");
   const reviewedHead = "a".repeat(40);
   try {

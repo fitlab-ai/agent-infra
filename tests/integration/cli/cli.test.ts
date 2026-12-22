@@ -24,7 +24,7 @@ const CANONICAL_AGENT_CLIENTS = AGENT_CLIENT_IDS.map((id) => ({
   installInSandbox: true
 }));
 
-test("bootstrap CLI files exist", () => {
+void test("bootstrap CLI files exist", () => {
   assert.ok(exists("install.sh"), "install.sh should exist");
   assert.ok(exists("bin/cli.ts"), "bin/cli.ts (node) should exist");
   assert.ok(exists("bin/internal-cli.ts"), "bin/internal-cli.ts should exist");
@@ -50,7 +50,7 @@ test("bootstrap CLI files exist", () => {
   }
 });
 
-test("cli version output stays in sync with package.json", () => {
+void test("cli version output stays in sync with package.json", () => {
   const pkg = JSON.parse(read("package.json"));
   const output = execFileSync(process.execPath, cliArgs("version"), {
     encoding: "utf8"
@@ -59,7 +59,7 @@ test("cli version output stays in sync with package.json", () => {
   assert.equal(output.trim(), `agent-infra v${pkg.version}`);
 });
 
-test("cli version raw output returns the bare version string", () => {
+void test("cli version raw output returns the bare version string", () => {
   const pkg = JSON.parse(read("package.json"));
   const output = execFileSync(process.execPath, cliArgs("version", "--raw"), {
     encoding: "utf8"
@@ -68,7 +68,7 @@ test("cli version raw output returns the bare version string", () => {
   assert.equal(output.trim(), `v${pkg.version}`);
 });
 
-test("cli usage header includes version (help and bare)", () => {
+void test("cli usage header includes version (help and bare)", () => {
   const pkg = JSON.parse(read("package.json"));
   const expected = new RegExp(`^agent-infra v${escapeRegExp(pkg.version)} - bootstrap`);
 
@@ -81,7 +81,7 @@ test("cli usage header includes version (help and bare)", () => {
   }
 });
 
-test("cli usage lists top-level command aliases (help and bare)", () => {
+void test("cli usage lists top-level command aliases (help and bare)", () => {
   for (const args of [["help"], []]) {
     const output = execFileSync(process.execPath, cliArgs(...args), {
       encoding: "utf8"
@@ -92,7 +92,7 @@ test("cli usage lists top-level command aliases (help and bare)", () => {
   }
 });
 
-test("cli usage keeps alias command descriptions aligned", () => {
+void test("cli usage keeps alias command descriptions aligned", () => {
   const output = execFileSync(process.execPath, cliArgs("help"), {
     encoding: "utf8"
   });
@@ -111,7 +111,7 @@ test("cli usage keeps alias command descriptions aligned", () => {
   assert.equal(new Set(descriptionColumns).size, 1);
 });
 
-test("cli unknown command prints versioned usage and exits 1", () => {
+void test("cli unknown command prints versioned usage and exits 1", () => {
   const pkg = JSON.parse(read("package.json"));
   const result = spawnSync(process.execPath, cliArgs("definitely-not-a-real-command"), {
     encoding: "utf8"
@@ -125,7 +125,7 @@ test("cli unknown command prints versioned usage and exits 1", () => {
   );
 });
 
-test("cli single-letter aliases dispatch to the full top-level commands", () => {
+void test("cli single-letter aliases dispatch to the full top-level commands", () => {
   const cases = [
     ["s", "sandbox", /Usage: ai sandbox <command> \[options\]/],
     ["t", "task", /Usage: ai task <command> \[options\]/]
@@ -145,7 +145,7 @@ test("cli single-letter aliases dispatch to the full top-level commands", () => 
   }
 });
 
-test("cli aliases do not change unknown command reporting", () => {
+void test("cli aliases do not change unknown command reporting", () => {
   for (const command of ["x", "constructor"]) {
     const result = spawnSync(process.execPath, cliArgs(command), {
       encoding: "utf8"
@@ -156,7 +156,7 @@ test("cli aliases do not change unknown command reporting", () => {
   }
 });
 
-test("cli --version and -v match the default version command output", () => {
+void test("cli --version and -v match the default version command output", () => {
   const expected = execFileSync(process.execPath, cliArgs("version"), {
     encoding: "utf8"
   });
@@ -170,7 +170,7 @@ test("cli --version and -v match the default version command output", () => {
   }
 });
 
-test("cli does not intercept --version after a subcommand", () => {
+void test("cli does not intercept --version after a subcommand", () => {
   const pkg = JSON.parse(read("package.json"));
   const result = spawnSync(process.execPath, cliArgs("sandbox", "--version"), {
     encoding: "utf8"
@@ -179,7 +179,7 @@ test("cli does not intercept --version after a subcommand", () => {
   assert.notEqual(result.stdout.trim(), `agent-infra v${pkg.version}`);
 });
 
-test("agent-infra init generates seed files in a temp directory", () => {
+void test("agent-infra init generates seed files in a temp directory", () => {
   const tmpDir = createTempDir("ai-collab-test-");
 
   try {
@@ -285,7 +285,7 @@ test("agent-infra init generates seed files in a temp directory", () => {
   }
 });
 
-test("agent-infra init prompts with platform-specific sandbox engine choices", () => {
+void test("agent-infra init prompts with platform-specific sandbox engine choices", () => {
   const initSource = read("lib/init.js");
 
   assert.match(initSource, /const PLATFORM_DEFAULT_ENGINES = Object\.freeze\(\{/);
@@ -297,7 +297,7 @@ test("agent-infra init prompts with platform-specific sandbox engine choices", (
   assert.match(initSource, /`Sandbox engine \(\$\{currentPlatform\}\)`/);
 });
 
-test("agent-infra init accepts the canonical demo platform context at the CLI boundary", () => {
+void test("agent-infra init accepts the canonical demo platform context at the CLI boundary", () => {
   const tmpDir = createTempDir("ai-collab-demo-platform-");
   try {
     execFileSync(process.execPath, cliArgs("init"), {
@@ -313,7 +313,7 @@ test("agent-infra init accepts the canonical demo platform context at the CLI bo
   }
 });
 
-test("agent-infra init accepts a custom platform selected from the menu", () => {
+void test("agent-infra init accepts a custom platform selected from the menu", () => {
   const tmpDir = createTempDir("ai-collab-test-");
 
   try {
@@ -338,7 +338,7 @@ test("agent-infra init accepts a custom platform selected from the menu", () => 
   }
 });
 
-test("agent-infra init supports a first-class platform-free strategy", () => {
+void test("agent-infra init supports a first-class platform-free strategy", () => {
   const tmpDir = createTempDir("ai-collab-none-platform-");
 
   try {
@@ -358,7 +358,7 @@ test("agent-infra init supports a first-class platform-free strategy", () => {
   }
 });
 
-test("agent-infra init remains compatible with direct platform input", () => {
+void test("agent-infra init remains compatible with direct platform input", () => {
   const tmpDir = createTempDir("ai-collab-test-");
 
   try {
@@ -377,7 +377,7 @@ test("agent-infra init remains compatible with direct platform input", () => {
   }
 });
 
-test("agent-infra init warns when a custom platform is entered directly", () => {
+void test("agent-infra init warns when a custom platform is entered directly", () => {
   const tmpDir = createTempDir("ai-collab-test-");
 
   try {
@@ -402,7 +402,7 @@ test("agent-infra init warns when a custom platform is entered directly", () => 
   }
 });
 
-test("agent-infra init records an optional external template source for any platform", () => {
+void test("agent-infra init records an optional external template source for any platform", () => {
   const tmpDir = createTempDir("ai-collab-init-template-source-");
 
   try {
@@ -426,7 +426,7 @@ test("agent-infra init records an optional external template source for any plat
   }
 });
 
-test("agent-infra init omits optional source config when source prompts are blank", () => {
+void test("agent-infra init omits optional source config when source prompts are blank", () => {
   const tmpDir = createTempDir("ai-collab-init-template-source-blank-");
 
   try {
@@ -448,7 +448,7 @@ test("agent-infra init omits optional source config when source prompts are blan
   }
 });
 
-test("agent-infra init records optional external skill sources", () => {
+void test("agent-infra init records optional external skill sources", () => {
   const tmpDir = createTempDir("ai-collab-init-skill-source-");
 
   try {
@@ -475,7 +475,7 @@ test("agent-infra init records optional external skill sources", () => {
   }
 });
 
-test("installed sync-templates.js executes inside a type=module project", () => {
+void test("installed sync-templates.js executes inside a type=module project", () => {
   const tmpDir = createTempDir("ai-collab-esm-");
 
   try {
@@ -559,7 +559,7 @@ test("installed sync-templates.js executes inside a type=module project", () => 
   }
 });
 
-test("installed package helper executes inside a CommonJS project", () => {
+void test("installed package helper executes inside a CommonJS project", () => {
   const tmpDir = createTempDir("ai-collab-cjs-helper-");
 
   try {
@@ -587,7 +587,7 @@ test("installed package helper executes inside a CommonJS project", () => {
   }
 });
 
-test("GitHub init full sync installs lifecycle workflows in the downstream project", async () => {
+void test("GitHub init full sync installs lifecycle workflows in the downstream project", async () => {
   const tmpDir = createTempDir("ai-collab-github-lifecycle-init-");
 
   try {
@@ -622,7 +622,7 @@ test("GitHub init full sync installs lifecycle workflows in the downstream proje
   }
 });
 
-test("non-GitHub init full sync excludes GitHub lifecycle workflows", async () => {
+void test("non-GitHub init full sync excludes GitHub lifecycle workflows", async () => {
   const tmpDir = createTempDir("ai-collab-custom-lifecycle-init-");
 
   try {
@@ -649,7 +649,7 @@ test("non-GitHub init full sync excludes GitHub lifecycle workflows", async () =
   }
 });
 
-test("build output is up-to-date", () => {
+void test("build output is up-to-date", () => {
   const artifact = filePath("dist/lib/sandbox/tool-types.js");
   const before = fs.statSync(artifact, { bigint: true });
   execFileSync(process.execPath, [filePath("scripts/build-inline.js"), "--check"], {
@@ -658,7 +658,7 @@ test("build output is up-to-date", () => {
   assert.equal(fs.statSync(artifact, { bigint: true }).mtimeNs, before.mtimeNs);
 });
 
-test("agent-infra init rejects invalid input", () => {
+void test("agent-infra init rejects invalid input", () => {
   const cases = [
     { input: 'demo"x\\ntestorg\\n\\n\\n', desc: "project name with quote" },
     { input: 'testproj\\ntestorg\\nbad-lang\\n\\n', desc: "unsupported language" },
@@ -682,7 +682,7 @@ test("agent-infra init rejects invalid input", () => {
   });
 });
 
-test("agent-infra sync refreshes seed files and syncs file registry", async () => {
+void test("agent-infra sync refreshes seed files and syncs file registry", async () => {
   const tmpDir = createTempDir("ai-collab-update-");
   const config = {
     version: "0.1.0",
@@ -790,7 +790,7 @@ test("agent-infra sync refreshes seed files and syncs file registry", async () =
   }
 });
 
-test("agent-infra sync rejects legacy sandbox client tools without rewriting config", () => {
+void test("agent-infra sync rejects legacy sandbox client tools without rewriting config", () => {
   const tmpDir = createTempDir("ai-collab-update-sandbox-tools-");
   const config = {
     project: "seedproj",
@@ -833,7 +833,7 @@ test("agent-infra sync rejects legacy sandbox client tools without rewriting con
   }
 });
 
-test("agent-infra sync requires .agents/.airc.json", () => {
+void test("agent-infra sync requires .agents/.airc.json", () => {
   const tmpDir = createTempDir("ai-collab-update-");
 
   try {

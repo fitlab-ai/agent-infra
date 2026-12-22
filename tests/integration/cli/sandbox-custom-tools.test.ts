@@ -40,7 +40,7 @@ const NO_AGENT_CLIENTS = Object.fromEntries(AGENT_CLIENT_IDS.map((id) => [id, {
   installInSandbox: false
 }])) as AgentClientState;
 
-test("sandbox recovery does not replay custom postSetupCmds or versionCmd", async () => {
+void test("sandbox recovery does not replay custom postSetupCmds or versionCmd", async () => {
   const recovery = await loadFreshEsm<SandboxRecoveryModule>("lib/sandbox/recovery.js");
   const tmpDir = createTempDir("agent-infra-custom-recovery-");
   const probes: string[][] = [];
@@ -151,7 +151,7 @@ function writeAirc(repoRoot: string, body: Record<string, unknown>): void {
   );
 }
 
-test("loadConfig parses an id-keyed sandbox.tools definition and fills optional fields with defaults", async () => {
+void test("loadConfig parses an id-keyed sandbox.tools definition and fills optional fields with defaults", async () => {
   const sandboxConfig = await loadFreshEsm<SandboxConfigModule>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-custom-tools-minimal-");
   const previousCwd = process.cwd();
@@ -203,7 +203,7 @@ test("loadConfig parses an id-keyed sandbox.tools definition and fills optional 
   }
 });
 
-test("loadConfig preserves custom tool invocation without a command directory", async () => {
+void test("loadConfig preserves custom tool invocation without a command directory", async () => {
   const sandboxConfig = await loadFreshEsm<SandboxConfigModule>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-custom-tool-command-");
   const previousCwd = process.cwd();
@@ -234,7 +234,7 @@ test("loadConfig preserves custom tool invocation without a command directory", 
   }
 });
 
-test("loadConfig reports invalid sandbox.tools ids and definitions with precise paths", async () => {
+void test("loadConfig reports invalid sandbox.tools ids and definitions with precise paths", async () => {
   const sandboxConfig = await loadFreshEsm<SandboxConfigModule>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-tools-invalid-shape-");
   const previousCwd = process.cwd();
@@ -262,7 +262,7 @@ test("loadConfig reports invalid sandbox.tools ids and definitions with precise 
   }
 });
 
-test("loadConfig honours user-supplied versionCmd to support binary names that differ from the tool id", async () => {
+void test("loadConfig honours user-supplied versionCmd to support binary names that differ from the tool id", async () => {
   const sandboxConfig = await loadFreshEsm<SandboxConfigModule>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-custom-tools-versioncmd-");
   const previousCwd = process.cwd();
@@ -304,7 +304,7 @@ test("loadConfig honours user-supplied versionCmd to support binary names that d
   }
 });
 
-test("loadConfig rejects an explicit relative containerMount even though the field is now optional", async () => {
+void test("loadConfig rejects an explicit relative containerMount even though the field is now optional", async () => {
   const sandboxConfig = await loadFreshEsm<SandboxConfigModule>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-custom-bad-mount-");
   const previousCwd = process.cwd();
@@ -337,7 +337,7 @@ test("loadConfig rejects an explicit relative containerMount even though the fie
   }
 });
 
-test("loadConfig rejects an explicit empty versionCmd to prevent bash -lc '' from silently passing", async () => {
+void test("loadConfig rejects an explicit empty versionCmd to prevent bash -lc '' from silently passing", async () => {
   const sandboxConfig = await loadFreshEsm<SandboxConfigModule>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-custom-empty-version-");
   const previousCwd = process.cwd();
@@ -373,7 +373,7 @@ test("loadConfig rejects an explicit empty versionCmd to prevent bash -lc '' fro
   }
 });
 
-test("loadConfig rejects an explicit empty setupHint while accepting omission", async () => {
+void test("loadConfig rejects an explicit empty setupHint while accepting omission", async () => {
   const sandboxConfig = await loadFreshEsm<SandboxConfigModule>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-custom-empty-hint-");
   const previousCwd = process.cwd();
@@ -406,7 +406,7 @@ test("loadConfig rejects an explicit empty setupHint while accepting omission", 
   }
 });
 
-test("loadConfig always assigns the default sandboxBase and ignores user-supplied overrides", async () => {
+void test("loadConfig always assigns the default sandboxBase and ignores user-supplied overrides", async () => {
   const sandboxConfig = await loadFreshEsm<SandboxConfigModule>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-custom-base-");
   const previousCwd = process.cwd();
@@ -442,7 +442,7 @@ test("loadConfig always assigns the default sandboxBase and ignores user-supplie
   }
 });
 
-test("loadConfig rejects customTools entries with empty install.cmd", async () => {
+void test("loadConfig rejects customTools entries with empty install.cmd", async () => {
   const sandboxConfig = await loadFreshEsm<SandboxConfigModule>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-custom-empty-cmd-");
   const previousCwd = process.cwd();
@@ -474,7 +474,7 @@ test("loadConfig rejects customTools entries with empty install.cmd", async () =
   }
 });
 
-test("resolveTools groups non-client builtins, clients, and custom tools deterministically", async () => {
+void test("resolveTools groups non-client builtins, clients, and custom tools deterministically", async () => {
   const sandboxTools = await loadFreshEsm<SandboxToolsModule>("lib/sandbox/tools.js");
 
   const tools = sandboxTools.resolveTools({
@@ -502,7 +502,7 @@ test("resolveTools groups non-client builtins, clients, and custom tools determi
   assert.deepEqual(tools[1]?.install, { type: "shell", cmd: SHELL_INSTALL_CMD });
 });
 
-test("resolveTools throws when customTools id collides with a built-in tool", async () => {
+void test("resolveTools throws when customTools id collides with a built-in tool", async () => {
   const sandboxTools = await loadFreshEsm<SandboxToolsModule>("lib/sandbox/tools.js");
 
   assert.throws(
@@ -528,7 +528,7 @@ test("resolveTools throws when customTools id collides with a built-in tool", as
   );
 });
 
-test("resolveTools throws when two customTools share the same id", async () => {
+void test("resolveTools throws when two customTools share the same id", async () => {
   const sandboxTools = await loadFreshEsm<SandboxToolsModule>("lib/sandbox/tools.js");
 
   const dup = {
@@ -554,7 +554,7 @@ test("resolveTools throws when two customTools share the same id", async () => {
   );
 });
 
-test("resolveTools still throws Unknown sandbox tool when sandbox.tools references a missing id", async () => {
+void test("resolveTools still throws Unknown sandbox tool when sandbox.tools references a missing id", async () => {
   const sandboxTools = await loadFreshEsm<SandboxToolsModule>("lib/sandbox/tools.js");
 
   assert.throws(
@@ -570,7 +570,7 @@ test("resolveTools still throws Unknown sandbox tool when sandbox.tools referenc
   );
 });
 
-test("buildImage forwards AI_TOOL_PACKAGES= empty and a non-empty AI_TOOLS_SHELL_INSTALL_B64 for shell-only configs", async () => {
+void test("buildImage forwards AI_TOOL_PACKAGES= empty and a non-empty AI_TOOLS_SHELL_INSTALL_B64 for shell-only configs", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const calls: VerboseCall[] = [];
 
@@ -619,7 +619,7 @@ test("buildImage forwards AI_TOOL_PACKAGES= empty and a non-empty AI_TOOLS_SHELL
   assert.match(decoded, /curl -fsSL https:\/\/example\.com\/install\.sh \| bash/);
 });
 
-test("buildImage forwards AI_TOOLS_SHELL_INSTALL_B64= empty for the default npm-only configuration", async () => {
+void test("buildImage forwards AI_TOOLS_SHELL_INSTALL_B64= empty for the default npm-only configuration", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const calls: VerboseCall[] = [];
 

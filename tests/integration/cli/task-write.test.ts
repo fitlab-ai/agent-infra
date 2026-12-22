@@ -41,7 +41,7 @@ function fixture(state: FixtureState = 'active') {
   return { repoRoot, taskDir, taskMdPath };
 }
 
-test('resolveTaskRef maps full and short refs without changing the registry', () => {
+void test('resolveTaskRef maps full and short refs without changing the registry', () => {
   const { repoRoot, taskMdPath } = fixture();
   const registry = path.join(taskWorkspaceRoot(repoRoot),  'active', '.short-ids.json');
   const before = fs.readFileSync(registry);
@@ -60,7 +60,7 @@ test('resolveTaskRef maps full and short refs without changing the registry', ()
   assert.equal(fs.statSync(registry).mtimeMs, beforeMtime);
 });
 
-test('resolveTaskRef returns stable codes for invalid, missing, stale and duplicate refs', () => {
+void test('resolveTaskRef returns stable codes for invalid, missing, stale and duplicate refs', () => {
   const { repoRoot } = fixture();
   const invalid = resolveTaskRef('bad', { repoRoot });
   assert.equal(invalid.ok ? null : invalid.code, 'INVALID_TASK_REF');
@@ -79,7 +79,7 @@ test('resolveTaskRef returns stable codes for invalid, missing, stale and duplic
   assert.equal(stale.ok ? null : stale.taskId, 'TASK-20260101-000002');
 });
 
-test('resolveTaskRef distinguishes registry storage failures', () => {
+void test('resolveTaskRef distinguishes registry storage failures', () => {
   const { repoRoot } = fixture();
   const registry = path.join(taskWorkspaceRoot(repoRoot),  'active', '.short-ids.json');
   fs.rmSync(registry);
@@ -100,7 +100,7 @@ test('resolveTaskRef distinguishes registry storage failures', () => {
   assert.equal(result.ok ? null : result.code, 'SHORT_ID_REGISTRY_READ_FAILED');
 });
 
-test('resolveTaskRef reports all workspace states for full task ids', () => {
+void test('resolveTaskRef reports all workspace states for full task ids', () => {
   for (const state of ['active', 'blocked', 'completed', 'archive'] as const) {
     const { repoRoot } = fixture(state);
     const result = resolveTaskRef(TASK_ID, { repoRoot });
@@ -108,7 +108,7 @@ test('resolveTaskRef reports all workspace states for full task ids', () => {
   }
 });
 
-test('writeTask enforces the complete workspace state match and mismatch matrix', () => {
+void test('writeTask enforces the complete workspace state match and mismatch matrix', () => {
   const states = ['active', 'blocked', 'completed', 'archive'] as const;
   for (const [index, actualState] of states.entries()) {
     const matched = fixture(actualState);
@@ -160,7 +160,7 @@ test('writeTask enforces the complete workspace state match and mismatch matrix'
   }
 });
 
-test('writeTask leaves archived task and checksum unchanged when archive source validation fails', onPlatforms('linux', 'darwin'), () => {
+void test('writeTask leaves archived task and checksum unchanged when archive source validation fails', onPlatforms('linux', 'darwin'), () => {
   const { repoRoot, taskDir, taskMdPath } = fixture('archive');
   const hashPath = path.join(taskDir, 'contents.sha256');
   const beforeTask = fs.readFileSync(taskMdPath);
@@ -178,7 +178,7 @@ test('writeTask leaves archived task and checksum unchanged when archive source 
   assert.deepEqual(fs.readFileSync(hashPath), beforeHash);
 });
 
-test('writeTask restores archived task when checksum publication fails', () => {
+void test('writeTask restores archived task when checksum publication fails', () => {
   const { repoRoot, taskDir, taskMdPath } = fixture('archive');
   const hashPath = path.join(taskDir, 'contents.sha256');
   const beforeTask = fs.readFileSync(taskMdPath);
@@ -196,7 +196,7 @@ test('writeTask restores archived task when checksum publication fails', () => {
   assert.equal(fs.statSync(hashPath).isDirectory(), true);
 });
 
-test('writeTask returns a dry-run plan without changing bytes, mtime or directory', () => {
+void test('writeTask returns a dry-run plan without changing bytes, mtime or directory', () => {
   const { repoRoot, taskDir, taskMdPath } = fixture();
   const before = fs.readFileSync(taskMdPath);
   const beforeMtime = fs.statSync(taskMdPath).mtimeMs;
@@ -234,7 +234,7 @@ test('writeTask returns a dry-run plan without changing bytes, mtime or director
   assert.deepEqual(fs.readdirSync(taskDir), beforeFiles);
 });
 
-test('writeTask reports cancellation as no-op while retaining operation facts', () => {
+void test('writeTask reports cancellation as no-op while retaining operation facts', () => {
   const { repoRoot, taskDir, taskMdPath } = fixture();
   const before = fs.readFileSync(taskMdPath);
   const beforeMtime = fs.statSync(taskMdPath).mtimeMs;
@@ -260,7 +260,7 @@ test('writeTask reports cancellation as no-op while retaining operation facts', 
   assert.deepEqual(fs.readdirSync(taskDir), beforeFiles);
 });
 
-test('writeTask applies one metadata sample atomically and repeated mutation is no-op', () => {
+void test('writeTask applies one metadata sample atomically and repeated mutation is no-op', () => {
   const { repoRoot, taskDir, taskMdPath } = fixture();
   const request = {
     taskRef: TASK_ID,
@@ -282,7 +282,7 @@ test('writeTask applies one metadata sample atomically and repeated mutation is 
   assert.equal(repeated.operations.length, 1);
 });
 
-test('writeTask records metadata wouldChange false when automatic fields already match', () => {
+void test('writeTask records metadata wouldChange false when automatic fields already match', () => {
   const { repoRoot, taskMdPath } = fixture();
   let content = fs.readFileSync(taskMdPath, 'utf8');
   content = content.replace('updated_at: old', `updated_at: ${METADATA.timestamp}`)
@@ -306,7 +306,7 @@ test('writeTask records metadata wouldChange false when automatic fields already
   });
 });
 
-test('writeTask rejects state mismatch before metadata or temp work', () => {
+void test('writeTask rejects state mismatch before metadata or temp work', () => {
   const { repoRoot, taskDir } = fixture('blocked');
   let calls = 0;
   const result = writeTask(
@@ -327,7 +327,7 @@ test('writeTask rejects state mismatch before metadata or temp work', () => {
   assert.deepEqual(fs.readdirSync(taskDir), ['task.md']);
 });
 
-test('writeTask normalizes table keys before matching, summarizing and inserting', () => {
+void test('writeTask normalizes table keys before matching, summarizing and inserting', () => {
   const { repoRoot, taskDir, taskMdPath } = fixture();
   fs.appendFileSync(taskMdPath, '\n## IDs\n\n| id |\n|----|\n');
   let metadataCalls = 0;
@@ -369,7 +369,7 @@ test('writeTask normalizes table keys before matching, summarizing and inserting
   assert.deepEqual(fs.readdirSync(taskDir), afterAppliedFiles);
 });
 
-test('writeTask cleans temp files after rename failure and reports cleanup failure distinctly', () => {
+void test('writeTask cleans temp files after rename failure and reports cleanup failure distinctly', () => {
   const { repoRoot, taskDir } = fixture();
   const renameFailure = writeTask(
     {
@@ -410,7 +410,7 @@ test('writeTask cleans temp files after rename failure and reports cleanup failu
   fs.rmSync(path.join(taskDir, '.task.md.' + process.pid + '.cleanup-fail.tmp'));
 });
 
-test('writeTask maps metadata and temp-write failures without changing the task', () => {
+void test('writeTask maps metadata and temp-write failures without changing the task', () => {
   const { repoRoot, taskMdPath, taskDir } = fixture();
   const before = fs.readFileSync(taskMdPath);
   const request = {
@@ -441,7 +441,7 @@ test('writeTask maps metadata and temp-write failures without changing the task'
   assert.deepEqual(fs.readdirSync(taskDir), ['task.md']);
 });
 
-test('writeTask preserves a pre-existing temp file after a default filesystem collision', () => {
+void test('writeTask preserves a pre-existing temp file after a default filesystem collision', () => {
   const { repoRoot, taskDir } = fixture();
   const suffix = 'collision-default';
   const tempPath = path.join(taskDir, `.task.md.${process.pid}.${suffix}.tmp`);
@@ -462,7 +462,7 @@ test('writeTask preserves a pre-existing temp file after a default filesystem co
   assert.deepEqual(fs.readFileSync(tempPath), collisionBytes);
 });
 
-test('writeTask does not call injected cleanup when temp creation reports EEXIST', () => {
+void test('writeTask does not call injected cleanup when temp creation reports EEXIST', () => {
   const { repoRoot } = fixture();
   let cleanupCalls = 0;
   const collision = Object.assign(new Error('temp exists'), { code: 'EEXIST' });
@@ -488,7 +488,7 @@ test('writeTask does not call injected cleanup when temp creation reports EEXIST
   assert.equal(cleanupCalls, 0);
 });
 
-test('writeTask maps read and document validation failures before metadata sampling', () => {
+void test('writeTask maps read and document validation failures before metadata sampling', () => {
   const { repoRoot, taskMdPath } = fixture();
   let calls = 0;
   const request = {
@@ -515,7 +515,7 @@ test('writeTask maps read and document validation failures before metadata sampl
   assert.equal(calls, 0);
 });
 
-test('writeTask rejects an active task with a missing current contract before mutation or metadata capture', () => {
+void test('writeTask rejects an active task with a missing current contract before mutation or metadata capture', () => {
   const { repoRoot, taskMdPath } = fixture();
   const before = fs.readFileSync(taskMdPath);
   fs.writeFileSync(taskMdPath, before.toString().replace('agent_infra_version: v0.0.1\n', ''));
@@ -535,7 +535,7 @@ test('writeTask rejects an active task with a missing current contract before mu
   assert.equal(fs.readFileSync(taskMdPath, 'utf8'), before.toString().replace('agent_infra_version: v0.0.1\n', ''));
 });
 
-test('writeTask rejects an active task with a missing ledger before mutation or metadata capture', () => {
+void test('writeTask rejects an active task with a missing ledger before mutation or metadata capture', () => {
   const { repoRoot, taskMdPath } = fixture();
   const before = fs.readFileSync(taskMdPath, 'utf8');
   fs.writeFileSync(taskMdPath, before.replace(/## Review Disagreement Ledger[\s\S]*?## Notes\n/, '## Notes\n'));

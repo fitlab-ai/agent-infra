@@ -35,7 +35,7 @@ function evaluate(overrides: Record<string, unknown> = {}) {
   }, shared);
 }
 
-test("required-checks passes when the reviewed, local, and PR heads match a successful checks snapshot", () => {
+void test("required-checks passes when the reviewed, local, and PR heads match a successful checks snapshot", () => {
   assert.equal(evaluate().status, "pass");
   assert.equal(evaluate({
     inspection: {
@@ -47,7 +47,7 @@ test("required-checks passes when the reviewed, local, and PR heads match a succ
   }).status, "pass");
 });
 
-test("required-checks fails closed when any head differs", () => {
+void test("required-checks fails closed when any head differs", () => {
   assert.equal(evaluate({ localHead: "b".repeat(40) }).status, "fail");
   assert.equal(evaluate({ metadata: { id: "TASK-20260101-000001", pr_delivery_fact: BOUND_FACT, last_reviewed_commit: "b".repeat(40) } }).status, "fail");
   assert.equal(evaluate({
@@ -60,7 +60,7 @@ test("required-checks fails closed when any head differs", () => {
   }).status, "fail");
 });
 
-test("required-checks accepts only a verified merged-equivalent relation", () => {
+void test("required-checks accepts only a verified merged-equivalent relation", () => {
   const result = evaluate({
     localHead: "b".repeat(40),
     relation: { status: "merged-equivalent", reviewedHead: SHA, mergeCommit: "b".repeat(40) }
@@ -78,7 +78,7 @@ test("required-checks accepts only a verified merged-equivalent relation", () =>
   }).status, "blocked");
 });
 
-test("required-checks preserves pending and unavailable snapshots as blocked", () => {
+void test("required-checks preserves pending and unavailable snapshots as blocked", () => {
   assert.equal(evaluate({
     inspection: {
       status: "blocked",
@@ -97,7 +97,7 @@ test("required-checks preserves pending and unavailable snapshots as blocked", (
   }).status, "blocked");
 });
 
-test("required-checks preserves the original platform failure", () => {
+void test("required-checks preserves the original platform failure", () => {
   const result = evaluate({
     inspection: {
       status: "failed",
@@ -115,7 +115,7 @@ test("required-checks preserves the original platform failure", () => {
   });
 });
 
-test("required-checks reports failed and cancelled checks as failures", () => {
+void test("required-checks reports failed and cancelled checks as failures", () => {
   for (const state of ["failed", "cancelled"]) {
     assert.equal(evaluate({
       inspection: {
@@ -128,7 +128,7 @@ test("required-checks reports failed and cancelled checks as failures", () => {
   }
 });
 
-test("required-checks skips tasks without a PR or with PR flow disabled", () => {
+void test("required-checks skips tasks without a PR or with PR flow disabled", () => {
   assert.equal(evaluate({ metadata: { id: "TASK-20260101-000001", pr_delivery_fact: UNBOUND_FACT }, localHead: null, inspection: null }).status, "pass");
   assert.equal(evaluate({
     metadata: { id: "TASK-20260101-000001", pr_delivery_fact: BOUND_FACT },
@@ -138,7 +138,7 @@ test("required-checks skips tasks without a PR or with PR flow disabled", () => 
   }).status, "pass");
 });
 
-test("required-checks fails closed when a loaded platform provider lacks checks inspection", async () => {
+void test("required-checks fails closed when a loaded platform provider lacks checks inspection", async () => {
   const root = createTempDir("required-checks-provider-");
   try {
     fs.mkdirSync(path.join(root, ".agents"), { recursive: true });

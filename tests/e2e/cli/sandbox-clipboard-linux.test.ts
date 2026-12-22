@@ -9,7 +9,7 @@ type LinuxModule = typeof import("../../../lib/sandbox/clipboard/linux.ts");
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-test("linux clipboard adapter probes the selected display backend", async () => {
+void test("linux clipboard adapter probes the selected display backend", async () => {
   const { createLinuxClipboardAdapter } = await loadFreshEsm<LinuxModule>("lib/sandbox/clipboard/linux.js");
   const calls: Array<{ cmd: string; args: string[]; timeout?: number }> = [];
   const execFn = (cmd: string, args: string[], options?: { timeout?: number }) => {
@@ -30,7 +30,7 @@ test("linux clipboard adapter probes the selected display backend", async () => 
   assert.equal(calls.length, 0);
 });
 
-test("linux clipboard adapter returns backend-specific installation guidance", async () => {
+void test("linux clipboard adapter returns backend-specific installation guidance", async () => {
   const { createLinuxClipboardAdapter } = await loadFreshEsm<LinuxModule>("lib/sandbox/clipboard/linux.js");
   const execFn = () => {
     throw new Error("missing");
@@ -46,7 +46,7 @@ test("linux clipboard adapter returns backend-specific installation guidance", a
   );
 });
 
-test("linux clipboard adapter reads Wayland PNG output through a temporary file", async () => {
+void test("linux clipboard adapter reads Wayland PNG output through a temporary file", async () => {
   const { createLinuxClipboardAdapter } = await loadFreshEsm<LinuxModule>("lib/sandbox/clipboard/linux.js");
   const execCalls: Array<{ cmd: string; args: string[]; timeout?: number }> = [];
   let outputPath = "";
@@ -71,7 +71,7 @@ test("linux clipboard adapter reads Wayland PNG output through a temporary file"
   assert.equal(fs.existsSync(path.dirname(outputPath)), false);
 });
 
-test("linux clipboard adapter reads X11 PNG output when Wayland is absent", async () => {
+void test("linux clipboard adapter reads X11 PNG output when Wayland is absent", async () => {
   const { createLinuxClipboardAdapter } = await loadFreshEsm<LinuxModule>("lib/sandbox/clipboard/linux.js");
   const execCalls: Array<{ cmd: string; args: string[]; timeout?: number }> = [];
   const adapter = createLinuxClipboardAdapter({
@@ -93,7 +93,7 @@ test("linux clipboard adapter reads X11 PNG output when Wayland is absent", asyn
   ]);
 });
 
-test("linux clipboard adapter skips capture when MIME types do not contain image/png", async () => {
+void test("linux clipboard adapter skips capture when MIME types do not contain image/png", async () => {
   const { createLinuxClipboardAdapter } = await loadFreshEsm<LinuxModule>("lib/sandbox/clipboard/linux.js");
   let captures = 0;
   const adapter = createLinuxClipboardAdapter({
@@ -108,7 +108,7 @@ test("linux clipboard adapter skips capture when MIME types do not contain image
   assert.equal(captures, 0);
 });
 
-test("linux clipboard adapter rejects invalid PNG and cleans up capture failures", async () => {
+void test("linux clipboard adapter rejects invalid PNG and cleans up capture failures", async () => {
   const { createLinuxClipboardAdapter } = await loadFreshEsm<LinuxModule>("lib/sandbox/clipboard/linux.js");
   let invalidPath = "";
   const invalid = createLinuxClipboardAdapter({

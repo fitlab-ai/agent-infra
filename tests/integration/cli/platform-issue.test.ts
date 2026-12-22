@@ -23,7 +23,7 @@ function runRecovery(args: string[], options: { cwd?: string; env?: NodeJS.Proce
   });
 }
 
-test('task platform recovery rejects non-positive and non-integer retry budgets', () => {
+void test('task platform recovery rejects non-positive and non-integer retry budgets', () => {
   const root = createTempDir('platform-recovery-cli-');
   try {
     execFileSync('git', ['init', '-q'], { cwd: root });
@@ -41,7 +41,7 @@ test('task platform recovery rejects non-positive and non-integer retry budgets'
   }
 });
 
-test('platform-issue CLI validates closed option combinations before I/O', () => {
+void test('platform-issue CLI validates closed option combinations before I/O', () => {
   for (const args of [
     ['sync', 'TASK-20260101-000001', '--agent', 'codex'],
     ['sync', 'TASK-20260101-000001', '--agent', 'codex', '--base', 'main'],
@@ -56,7 +56,7 @@ test('platform-issue CLI validates closed option combinations before I/O', () =>
   }
 });
 
-test('platform-issue CLI advertises the four intent operations', () => {
+void test('platform-issue CLI advertises the four intent operations', () => {
   const result = run(['--help']);
   assert.equal(result.status, 0);
   assert.match(result.stdout, /platform-issue inspect/);
@@ -65,7 +65,7 @@ test('platform-issue CLI advertises the four intent operations', () => {
   assert.match(result.stdout, /platform-issue sync/);
 });
 
-test('platform-issue requirements sync persists once and converges across CLI processes', () => {
+void test('platform-issue requirements sync persists once and converges across CLI processes', () => {
   const root = createTempDir('platform-issue-cli-');
   try {
     execFileSync('git', ['init', '-q'], { cwd: root });
@@ -132,7 +132,7 @@ test('platform-issue requirements sync persists once and converges across CLI pr
   }
 });
 
-test('platform-issue in-label sync stays deferred until completion and dry-run is not recoverable', () => {
+void test('platform-issue in-label sync stays deferred until completion and dry-run is not recoverable', () => {
   const root = createTempDir('platform-issue-in-labels-');
   try {
     execFileSync('git', ['init', '-qb', 'main'], { cwd: root });

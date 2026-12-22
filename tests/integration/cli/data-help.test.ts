@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 
 import { CLI_PATH } from '../../helpers.ts';
 
-test('top-level and data help expose the process-data command family', () => {
+void test('top-level and data help expose the process-data command family', () => {
   const top = spawnSync('node', [CLI_PATH, 'help'], { encoding: 'utf8' });
   assert.equal(top.status, 0);
   assert.match(top.stdout, /^  data\s/m);

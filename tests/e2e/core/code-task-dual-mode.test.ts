@@ -169,14 +169,14 @@ function zhReviewPlan(reviewedPlanFile: string, verdict: string, findings = "0 �
 ${zhReview(verdict, findings)}`;
 }
 
-test("code-task dual-mode: branch 1 - no code starts without review-plan authorization", () => {
+void test("code-task dual-mode: branch 1 - no code starts without review-plan authorization", () => {
   const result = runDetect({});
 
   assert.equal(result.status, 0);
   assert.equal(result.output.mode, "init");
 });
 
-test("code-task dual-mode: branch 1 - approved plan starts init mode", () => {
+void test("code-task dual-mode: branch 1 - approved plan starts init mode", () => {
   const result = runDetect({
     "review-plan.md": zhReviewPlan("plan.md", "通过")
   });
@@ -186,7 +186,7 @@ test("code-task dual-mode: branch 1 - approved plan starts init mode", () => {
   assert.equal(result.output.next_artifact, "code.md");
 });
 
-test("code-task dual-mode: branch 2 - completed unreviewed code is reused", () => {
+void test("code-task dual-mode: branch 2 - completed unreviewed code is reused", () => {
   const result = runDetect({ "code.md": "# code" });
 
   assert.equal(result.status, 0);
@@ -198,7 +198,7 @@ test("code-task dual-mode: branch 2 - completed unreviewed code is reused", () =
 // (rev_max > code_max) after a PR is opened. This is not corruption — detect-mode defers to
 // the latest review's verdict instead of erroring. The branch is decided by verdict, so the
 // same five cases that apply to rev_max == code_max apply here.
-test("code-task dual-mode: human-supplemented review (Approved 0/0/0) refuses rerun", () => {
+void test("code-task dual-mode: human-supplemented review (Approved 0/0/0) refuses rerun", () => {
   const result = runDetect({
     "code.md": "# code",
     "review-code.md": zhReview("通过"),
@@ -210,7 +210,7 @@ test("code-task dual-mode: human-supplemented review (Approved 0/0/0) refuses re
   assert.equal(result.output.verdict, "Approved");
 });
 
-test("code-task dual-mode: human-supplemented review (Changes Requested) enters fix mode", () => {
+void test("code-task dual-mode: human-supplemented review (Changes Requested) enters fix mode", () => {
   const result = runDetect({
     "code.md": "# code",
     "review-code.md": zhReview("通过"),
@@ -224,7 +224,7 @@ test("code-task dual-mode: human-supplemented review (Changes Requested) enters 
   assert.equal(result.output.review_artifact, "review-code-r2.md");
 });
 
-test("code-task dual-mode: human-supplemented review (Approved with findings) fails closed", () => {
+void test("code-task dual-mode: human-supplemented review (Approved with findings) fails closed", () => {
   const result = runDetect({
     "code.md": "# code",
     "review-code.md": zhReview("通过"),
@@ -237,7 +237,7 @@ test("code-task dual-mode: human-supplemented review (Approved with findings) fa
   assert.match(result.output.message, /REVIEW_VERDICT_FINDING_MISMATCH/);
 });
 
-test("code-task dual-mode: human-supplemented review (Rejected) refuses local fix mode", () => {
+void test("code-task dual-mode: human-supplemented review (Rejected) refuses local fix mode", () => {
   const result = runDetect({
     "code.md": "# code",
     "review-code.md": zhReview("通过"),
@@ -249,7 +249,7 @@ test("code-task dual-mode: human-supplemented review (Rejected) refuses local fi
   assert.equal(result.output.verdict, "Rejected");
 });
 
-test("code-task dual-mode: human-supplemented review with unparsable verdict still errors", () => {
+void test("code-task dual-mode: human-supplemented review with unparsable verdict still errors", () => {
   const result = runDetect({
     "code.md": "# code",
     "review-code.md": zhReview("通过"),
@@ -261,7 +261,7 @@ test("code-task dual-mode: human-supplemented review with unparsable verdict sti
   assert.match(result.output.message, /cannot parse|unrecognized/);
 });
 
-test("code-task dual-mode: branch 4 - Approved with no findings refuses rerun", () => {
+void test("code-task dual-mode: branch 4 - Approved with no findings refuses rerun", () => {
   const result = runDetect({
     "code.md": "# code",
     "review-code.md": zhReview("通过")
@@ -272,7 +272,7 @@ test("code-task dual-mode: branch 4 - Approved with no findings refuses rerun", 
   assert.equal(result.output.verdict, "Approved");
 });
 
-test("code-task decision mode selects the earliest pending input", () => {
+void test("code-task decision mode selects the earliest pending input", () => {
   const result = runDetect({
     "task.md": decisionTask([
       "| II-2 | HD-2 | task.md#HDR-2 | code | true | 2026-07-18 10:02:00+08:00 | pending | |",
@@ -289,7 +289,7 @@ test("code-task decision mode selects the earliest pending input", () => {
   assert.equal(result.output.decision_evidence, "task.md#HDR-1");
 });
 
-test("code-task decision mode takes precedence over an old Changes Requested verdict", () => {
+void test("code-task decision mode takes precedence over an old Changes Requested verdict", () => {
   const result = runDetect({
     "task.md": decisionTask([
       "| II-1 | CD-1 | task.md#HDR-1 | code | true | 2026-07-18 10:02:00+08:00 | pending | |"
@@ -302,7 +302,7 @@ test("code-task decision mode takes precedence over an old Changes Requested ver
   assert.equal(result.output.implementation_input, "II-1");
 });
 
-test("code-task decision mode ignores not-required and consumed inputs", () => {
+void test("code-task decision mode ignores not-required and consumed inputs", () => {
   const result = runDetect({
     "task.md": decisionTask([
       "| II-1 | CD-1 | task.md#HDR-1 | code | false | 2026-07-18 10:01:00+08:00 | not-required | |",
@@ -315,7 +315,7 @@ test("code-task decision mode ignores not-required and consumed inputs", () => {
   assert.equal(result.output.mode, "refused");
 });
 
-test("code-task decision mode recovers stale unconsumed input", () => {
+void test("code-task decision mode recovers stale unconsumed input", () => {
   const result = runDetect({
     "task.md": decisionTask([
       "| II-1 | CD-1 | task.md#HDR-1 | code | true | 2026-07-18 09:59:00+08:00 | pending | |"
@@ -328,7 +328,7 @@ test("code-task decision mode recovers stale unconsumed input", () => {
   assert.equal(result.output.implementation_input, "II-1");
 });
 
-test("code-task decision mode requires a completed approved review identity", () => {
+void test("code-task decision mode requires a completed approved review identity", () => {
   const result = runDetect({
     "task.md": decisionTask([
       "| II-1 | CD-1 | task.md#HDR-1 | code | true | 2026-07-18 09:59:00+08:00 | pending | |"
@@ -341,7 +341,7 @@ test("code-task decision mode requires a completed approved review identity", ()
   assert.match(result.output.message, /valid review-code completion fact/i);
 });
 
-test("code-task dual-mode: branch 5 - Approved with findings fails closed (zh-CN review fixture)", () => {
+void test("code-task dual-mode: branch 5 - Approved with findings fails closed (zh-CN review fixture)", () => {
   const result = runDetect({
     "code.md": "# code",
     "review-code.md": zhReview("通过", "0 阻塞项，1 主要，2 次要 / **人工校验**：0")
@@ -353,7 +353,7 @@ test("code-task dual-mode: branch 5 - Approved with findings fails closed (zh-CN
   assert.match(result.output.message, /REVIEW_VERDICT_FINDING_MISMATCH/);
 });
 
-test("code-task dual-mode: branch 5 - Approved with findings fails closed (en review fixture)", () => {
+void test("code-task dual-mode: branch 5 - Approved with findings fails closed (en review fixture)", () => {
   const result = runDetect({
     "code.md": "# code",
     "review-code.md": enReview("Approved", "0 blockers, 1 major, 2 minors / **Manual validation**: 0")
@@ -365,7 +365,7 @@ test("code-task dual-mode: branch 5 - Approved with findings fails closed (en re
   assert.match(result.output.message, /REVIEW_VERDICT_FINDING_MISMATCH/);
 });
 
-test("code-task dual-mode: branch 6 - Changes Requested triggers fix mode (zh-CN review fixture)", () => {
+void test("code-task dual-mode: branch 6 - Changes Requested triggers fix mode (zh-CN review fixture)", () => {
   const result = runDetect({
     "code.md": "# code",
     "review-code.md": zhReview("需要修改", "2 阻塞项，1 主要，0 次要 / **人工校验**：0")
@@ -376,7 +376,7 @@ test("code-task dual-mode: branch 6 - Changes Requested triggers fix mode (zh-CN
   assert.equal(result.output.verdict, "Changes Requested");
 });
 
-test("code-task dual-mode: branch 6 - Changes Requested triggers fix mode (en review fixture)", () => {
+void test("code-task dual-mode: branch 6 - Changes Requested triggers fix mode (en review fixture)", () => {
   const result = runDetect({
     "code.md": "# code",
     "review-code.md": enReview("Changes Requested", "2 blockers, 1 major, 0 minors / **Manual validation**: 0")
@@ -387,7 +387,7 @@ test("code-task dual-mode: branch 6 - Changes Requested triggers fix mode (en re
   assert.equal(result.output.verdict, "Changes Requested");
 });
 
-test("code-task dual-mode: branch 7 - Rejected refuses local fix mode", () => {
+void test("code-task dual-mode: branch 7 - Rejected refuses local fix mode", () => {
   const result = runDetect({
     "code.md": "# code",
     "review-code.md": zhReview("拒绝")
@@ -398,7 +398,7 @@ test("code-task dual-mode: branch 7 - Rejected refuses local fix mode", () => {
   assert.equal(result.output.verdict, "Rejected");
 });
 
-test("code-task dual-mode: parsing failure returns error", () => {
+void test("code-task dual-mode: parsing failure returns error", () => {
   const result = runDetect({
     "code.md": "# code",
     "review-code.md": "- **审查输入**：`code.md`\n\n## 审查摘要\n\n- **发现（AI 可处理）**：0 阻塞项，0 主要，0 次要\n"
@@ -432,7 +432,7 @@ function runDetectWithTransportTimes(
   };
 }
 
-test("code-task dual-mode: branch 2 (replan) - new plan-r2 after code triggers init", () => {
+void test("code-task dual-mode: branch 2 (replan) - new plan-r2 after code triggers init", () => {
   const nowSec = Math.floor(Date.now() / 1000);
   const result = runDetectWithTransportTimes(
     {
@@ -460,7 +460,7 @@ test("code-task dual-mode: branch 2 (replan) - new plan-r2 after code triggers i
   assert.equal(result.output.review_artifact, null);
 });
 
-test("code-task dual-mode: transport time reordering does not change receipt-backed routing", () => {
+void test("code-task dual-mode: transport time reordering does not change receipt-backed routing", () => {
   const files = {
     "code.md": "# code",
     "review-code.md": zhReview("通过"),
@@ -487,7 +487,7 @@ test("code-task dual-mode: transport time reordering does not change receipt-bac
   assert.deepEqual(routing(reordered), routing(first));
 });
 
-test("code-task dual-mode: branch 2 (replan) - latest plan does not require review authorization", () => {
+void test("code-task dual-mode: branch 2 (replan) - latest plan does not require review authorization", () => {
   const nowSec = Math.floor(Date.now() / 1000);
   // plan iterated to r2 but the only review-plan (review-plan.md) still references plan.md;
   // checkPlanAheadOfCode sees the latest plan (plan-r2.md) is unreviewed and skips replan,
@@ -513,7 +513,7 @@ test("code-task dual-mode: branch 2 (replan) - latest plan does not require revi
   assert.equal(result.output.mode, "init");
 });
 
-test("code-task dual-mode: branch 2 (replan) - precedes unreviewed-code error", () => {
+void test("code-task dual-mode: branch 2 (replan) - precedes unreviewed-code error", () => {
   const nowSec = Math.floor(Date.now() / 1000);
   // code-r2 has no matching review-code-r2 (would normally hit branch 3: error).
   // The approved review-plan-r2 receipt and plan identity should win and force a new init round.
@@ -545,7 +545,7 @@ test("code-task dual-mode: branch 2 (replan) - precedes unreviewed-code error", 
   assert.equal(result.output.review_artifact, null);
 });
 
-test("code-task dual-mode: branch 2 (replan) - review-plan findings do not authorize code", () => {
+void test("code-task dual-mode: branch 2 (replan) - review-plan findings do not authorize code", () => {
   const nowSec = Math.floor(Date.now() / 1000);
   // review-plan-r2 has Approved + 1 major → normalizes to Approved-with-issues.
   const result = runDetectWithTransportTimes(
@@ -571,7 +571,7 @@ test("code-task dual-mode: branch 2 (replan) - review-plan findings do not autho
   assert.equal(result.output.mode, "init");
 });
 
-test("code-task dual-mode: branch 2 (replan) - off-number plan/review-plan linked via 审查输入", () => {
+void test("code-task dual-mode: branch 2 (replan) - off-number plan/review-plan linked via 审查输入", () => {
   const nowSec = Math.floor(Date.now() / 1000);
   // Real workflow shape from TASK-20260608-230434: plan-r5 was approved by review-plan-r4.
   // Round numbers are independent counters; checkPlanAheadOfCode must read the
@@ -605,7 +605,7 @@ test("code-task dual-mode: branch 2 (replan) - off-number plan/review-plan linke
   assert.equal(result.output.review_artifact, null);
 });
 
-test("code-task dual-mode: branch 2 (replan) - latest plan does not wait for review-plan", () => {
+void test("code-task dual-mode: branch 2 (replan) - latest plan does not wait for review-plan", () => {
   const nowSec = Math.floor(Date.now() / 1000);
   // review-plan-r2 explicitly references plan-r2.md, but plan-r3.md exists (unreviewed).
   // checkPlanAheadOfCode must NOT replan because the maintainer hasn't approved plan-r3 yet.

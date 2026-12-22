@@ -69,7 +69,7 @@ function qualificationCandidate(alternativeCount = 2) {
   };
 }
 
-test('a locally created task remains progressable when Issue creation is blocked', async () => {
+void test('a locally created task remains progressable when Issue creation is blocked', async () => {
   const root = fixture();
   try {
     const created = await createTask(candidate(), {
@@ -180,7 +180,7 @@ async function runControlledTaskCreate(
   }
 }
 
-test('task-create internal CLI persists a task and replays as no-op', () => {
+void test('task-create internal CLI persists a task and replays as no-op', () => {
   const root = fixture();
   const input = path.join(root, 'candidate.json');
   fs.writeFileSync(input, JSON.stringify(candidate()));
@@ -209,7 +209,7 @@ test('task-create internal CLI persists a task and replays as no-op', () => {
   }
 });
 
-test('task-create internal CLI keeps qualification tables separate and routes lifecycle facts', () => {
+void test('task-create internal CLI keeps qualification tables separate and routes lifecycle facts', () => {
   const root = fixture();
   const input = path.join(root, 'candidate.json');
   fs.writeFileSync(input, JSON.stringify(qualificationCandidate()));
@@ -234,7 +234,7 @@ test('task-create internal CLI keeps qualification tables separate and routes li
   }
 });
 
-test('task-create internal CLI parses and routes 27 and 50 qualification candidates', () => {
+void test('task-create internal CLI parses and routes 27 and 50 qualification candidates', () => {
   for (const alternativeCount of [27, 50]) {
     const root = fixture();
     const input = path.join(root, 'candidate.json');
@@ -264,7 +264,7 @@ test('task-create internal CLI parses and routes 27 and 50 qualification candida
   }
 });
 
-test('task-create internal CLI rejects an invalid qualification template before active publication', () => {
+void test('task-create internal CLI rejects an invalid qualification template before active publication', () => {
   const root = fixture();
   const input = path.join(root, 'candidate.json');
   fs.writeFileSync(input, JSON.stringify(qualificationCandidate()));
@@ -287,7 +287,7 @@ test('task-create internal CLI rejects an invalid qualification template before 
   }
 });
 
-test('task-create marks transport-preceding candidate schema rejection as unaccepted and repairable', () => {
+void test('task-create marks transport-preceding candidate schema rejection as unaccepted and repairable', () => {
   const root = fixture();
   const input = path.join(root, 'candidate.json');
   fs.writeFileSync(input, JSON.stringify({ ...candidate(), unexpected: true }));
@@ -310,7 +310,7 @@ test('task-create marks transport-preceding candidate schema rejection as unacce
   }
 });
 
-test('task-create file read failure does not become an unaccepted schema rejection', async () => {
+void test('task-create file read failure does not become an unaccepted schema rejection', async () => {
   const root = fixture();
   const input = path.join(root, 'candidate.json');
   fs.writeFileSync(input, JSON.stringify(candidate()));
@@ -342,7 +342,7 @@ test('task-create file read failure does not become an unaccepted schema rejecti
   }
 });
 
-test('task-create preserves controlled candidate content without changing the raw candidate digest', () => {
+void test('task-create preserves controlled candidate content without changing the raw candidate digest', () => {
   const root = fixture();
   const input = path.join(root, 'candidate.json');
   const raw = {
@@ -381,7 +381,7 @@ test('task-create preserves controlled candidate content without changing the ra
   }
 });
 
-test('task-create internal CLI rejects symbolic-link input without writing', () => {
+void test('task-create internal CLI rejects symbolic-link input without writing', () => {
   const root = fixture();
   const real = path.join(root, 'candidate.json');
   const linked = path.join(root, 'candidate-link.json');
@@ -399,7 +399,7 @@ test('task-create internal CLI rejects symbolic-link input without writing', () 
   }
 });
 
-test('task-create internal CLI returns controlled recovery evidence when the broker is unavailable', () => {
+void test('task-create internal CLI returns controlled recovery evidence when the broker is unavailable', () => {
   const root = fixture();
   const input = path.join(root, 'candidate.json');
   const statusDir = path.join(root, 'status');
@@ -438,7 +438,7 @@ test('task-create internal CLI returns controlled recovery evidence when the bro
   }
 });
 
-test('task-create preserves accepted evidence for a broker result-unknown terminal', async () => {
+void test('task-create preserves accepted evidence for a broker result-unknown terminal', async () => {
   const result = await runControlledTaskCreate((requestId) => ({
     version: 2, id: requestId, phase: 'rejected', exitCode: null, stdout: '',
     stderr: 'SANDBOX_CONTROL_RESULT_UNKNOWN: accepted execution ended without a provable result\n',
@@ -454,7 +454,7 @@ test('task-create preserves accepted evidence for a broker result-unknown termin
   });
 });
 
-test('task-create preserves accepted evidence when an accepted terminal response is invalid', async () => {
+void test('task-create preserves accepted evidence when an accepted terminal response is invalid', async () => {
   const result = await runControlledTaskCreate((requestId) => ({
     version: 2, id: requestId, phase: 'completed', exitCode: 0, stdout: '', stderr: '', error: null,
     outputState: 'available', payload: null

@@ -19,7 +19,7 @@ function project(root: string) {
   }, null, 2));
 }
 
-test("skill add, list, and remove preserve project source files", () => {
+void test("skill add, list, and remove preserve project source files", () => {
   const root = createTempDir("ai-skill-cli-");
   try {
     project(root);
@@ -49,7 +49,7 @@ test("skill add, list, and remove preserve project source files", () => {
   }
 });
 
-test("skill remove retains files reached through a symlinked skill target", () => {
+void test("skill remove retains files reached through a symlinked skill target", () => {
   const root = createTempDir("ai-skill-symlink-remove-");
   const outside = createTempDir("ai-skill-symlink-outside-");
   try {
@@ -71,7 +71,7 @@ test("skill remove retains files reached through a symlinked skill target", () =
   }
 });
 
-test("skill remove does not enumerate project skill candidates", () => {
+void test("skill remove does not enumerate project skill candidates", () => {
   const root = createTempDir("ai-skill-remove-no-scan-");
   const skillsPath = path.join(root, ".agents/skills");
   try {
@@ -96,7 +96,7 @@ test("skill remove does not enumerate project skill candidates", () => {
   }
 });
 
-test("skill remove clears retained command baselines before a same-name source is rebound", () => {
+void test("skill remove clears retained command baselines before a same-name source is rebound", () => {
   const root = createTempDir("ai-skill-rebind-baseline-");
   const sourceA = path.join(root, "source-a");
   const sourceB = path.join(root, "source-b");
@@ -136,7 +136,7 @@ test("skill remove clears retained command baselines before a same-name source i
   }
 });
 
-test("skill remove continues cleanup when a client command directory cannot be listed", onPlatforms("linux", "darwin"), () => {
+void test("skill remove continues cleanup when a client command directory cannot be listed", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("ai-skill-permission-cleanup-");
   const commandBodies = ["claude command\n", "opencode command\n"];
   const commandTargets = [".claude/commands/custom-guide.md", ".opencode/commands/custom-guide.md"];
@@ -172,7 +172,7 @@ test("skill remove continues cleanup when a client command directory cannot be l
   }
 });
 
-test("skill add registers an external skill document link and rejects non-file candidates", onPlatforms("linux", "darwin"), () => {
+void test("skill add registers an external skill document link and rejects non-file candidates", onPlatforms("linux", "darwin"), () => {
   const root = createTempDir("ai-skill-external-");
   const sourceRoot = path.join(root, "private-skills");
   try {

@@ -50,7 +50,7 @@ function deliveryPayload(taskId: string, summary: string) {
   return JSON.stringify({ taskId, title: 'Fixture task', summary, artifacts: [], verification: { state: 'not-run', detail: 'Final verification has not run.' } });
 }
 
-test('platform internal commands expose stable JSON and idempotent task comment sync', () => {
+void test('platform internal commands expose stable JSON and idempotent task comment sync', () => {
   const f = fixture();
   const context = spawnSync(process.execPath, [INTERNAL_CLI_PATH, 'platform-context', 'resolve'], {
     cwd: f.root, env: f.env, encoding: 'utf8'
@@ -101,7 +101,7 @@ test('platform internal commands expose stable JSON and idempotent task comment 
   assert.match(restored, /# Task/);
 });
 
-test('platform-comment owner reports ownership conflicts and duplicate task markers without writes', () => {
+void test('platform-comment owner reports ownership conflicts and duplicate task markers without writes', () => {
   const f = fixture();
   try {
     const synced = runComment(['sync', f.taskId, '--kind', 'task', '--agent', 'codex'], f);
@@ -130,7 +130,7 @@ test('platform-comment owner reports ownership conflicts and duplicate task mark
   }
 });
 
-test('platform-comment preserves source content including local-looking artifact links', () => {
+void test('platform-comment preserves source content including local-looking artifact links', () => {
   const taskFixture = fixture();
   try {
     const taskPath = path.join(taskWorkspaceRoot(taskFixture.root),  'active', taskFixture.taskId, 'task.md');
@@ -160,7 +160,7 @@ test('platform-comment preserves source content including local-looking artifact
   }
 });
 
-test('platform-comment CLI encodes mixed-case HTML and rejects malformed content before remote writes', () => {
+void test('platform-comment CLI encodes mixed-case HTML and rejects malformed content before remote writes', () => {
   const f = fixture();
   try {
     const taskPath = path.join(taskWorkspaceRoot(f.root),  'active', f.taskId, 'task.md');
@@ -198,7 +198,7 @@ test('platform-comment CLI encodes mixed-case HTML and rejects malformed content
   }
 });
 
-test('platform task comment sync excludes receipt evidence from the projection', () => {
+void test('platform task comment sync excludes receipt evidence from the projection', () => {
   const f = fixture();
   try {
     const taskDir = path.join(taskWorkspaceRoot(f.root),  'active', f.taskId);
@@ -226,7 +226,7 @@ test('platform task comment sync excludes receipt evidence from the projection',
   }
 });
 
-test('platform internal commands reject invalid payloads with exit code 1', () => {
+void test('platform internal commands reject invalid payloads with exit code 1', () => {
   const env: NodeJS.ProcessEnv = { ...process.env };
   for (const key of [
     'AGENT_INFRA_TASK_ID', 'AGENT_INFRA_CONTROL_TOKEN', 'AGENT_INFRA_CONTROL_GENERATION',
@@ -239,7 +239,7 @@ test('platform internal commands reject invalid payloads with exit code 1', () =
   assert.equal(JSON.parse(result.stdout).error.code, 'COMMENT_PAYLOAD_INVALID');
 });
 
-test('summary sync creates, updates and converges on one marker while preserving supplied audit content', () => {
+void test('summary sync creates, updates and converges on one marker while preserving supplied audit content', () => {
   const f = fixture();
   try {
     const bodyPath = path.join(f.root, 'summary.md');
@@ -270,7 +270,7 @@ test('summary sync creates, updates and converges on one marker while preserving
   }
 });
 
-test('stage-summary stores the canonical body and digest used for delivery comments', () => {
+void test('stage-summary stores the canonical body and digest used for delivery comments', () => {
   const f = fixture();
   try {
     const bodyPath = path.join(f.root, 'summary.md');
@@ -291,7 +291,7 @@ test('stage-summary stores the canonical body and digest used for delivery comme
   }
 });
 
-test('stage-summary reports inactive tasks before parsing the supplied JSON body', () => {
+void test('stage-summary reports inactive tasks before parsing the supplied JSON body', () => {
   const f = fixture();
   try {
     const bodyPath = path.join(f.root, 'invalid-summary.json');
@@ -307,7 +307,7 @@ test('stage-summary reports inactive tasks before parsing the supplied JSON body
   }
 });
 
-test('summary and cancellation journal entries replay from durable typed task facts', () => {
+void test('summary and cancellation journal entries replay from durable typed task facts', () => {
   const f = fixture();
   const taskDir = path.join(taskWorkspaceRoot(f.root), 'active', f.taskId);
   const journalPath = path.join(taskDir, '.platform-operations.json');
@@ -355,7 +355,7 @@ test('summary and cancellation journal entries replay from durable typed task fa
   }
 });
 
-test('ordinary summary sync refuses to re-post an out-of-order summary without finalization authorization', () => {
+void test('ordinary summary sync refuses to re-post an out-of-order summary without finalization authorization', () => {
   const f = fixture();
   try {
     const bodyPath = path.join(f.root, 'summary.md');
@@ -376,7 +376,7 @@ test('ordinary summary sync refuses to re-post an out-of-order summary without f
   }
 });
 
-test('platform-comment backfill syncs all completion artifacts and resolves matching artifact warnings', () => {
+void test('platform-comment backfill syncs all completion artifacts and resolves matching artifact warnings', () => {
   const f = fixture();
   try {
     const taskMd = path.join(taskWorkspaceRoot(f.root),  'active', f.taskId, 'task.md');
@@ -428,7 +428,7 @@ test('platform-comment backfill syncs all completion artifacts and resolves matc
   }
 });
 
-test('platform-comment backfill leaves warnings open when an artifact comment fails', () => {
+void test('platform-comment backfill leaves warnings open when an artifact comment fails', () => {
   const f = fixture();
   try {
     const taskMd = path.join(taskWorkspaceRoot(f.root),  'active', f.taskId, 'task.md');

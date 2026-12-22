@@ -125,7 +125,7 @@ function setupRepo(tempRoot: string) {
   return { taskDir };
 }
 
-test("post-review-commit passes when there is no review-code artifact", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit passes when there is no review-code artifact", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-none-", async (tempRoot) => {
     const { taskDir } = setupRepo(tempRoot);
     commitCodePath(tempRoot, ".agents/skills/x.md", "base\n", "base");
@@ -137,7 +137,7 @@ test("post-review-commit passes when there is no review-code artifact", onPlatfo
   });
 });
 
-test("post-review-commit blocks when an approved snapshot was not anchored", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit blocks when an approved snapshot was not anchored", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-clean-", async (tempRoot) => {
     const { taskDir } = setupRepo(tempRoot);
     const baseline = commitCodePath(tempRoot, ".agents/skills/x.md", "base\n", "base");
@@ -151,7 +151,7 @@ test("post-review-commit blocks when an approved snapshot was not anchored", onP
   });
 });
 
-test("post-review-commit prefers last_reviewed_commit over the review baseline", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit prefers last_reviewed_commit over the review baseline", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-last-reviewed-", async (tempRoot) => {
     const { taskDir } = setupRepo(tempRoot);
     const reviewBaseline = commitCodePath(tempRoot, ".agents/skills/x.md", "base\n", "base");
@@ -164,7 +164,7 @@ test("post-review-commit prefers last_reviewed_commit over the review baseline",
   });
 });
 
-test("post-review-commit accepts an equivalent rewrite followed only by excluded-path commits", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit accepts an equivalent rewrite followed only by excluded-path commits", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-local-equivalent-excluded-", async (tempRoot) => {
     const { taskDir } = setupRepo(tempRoot);
     const parent = commitCodePath(tempRoot, ".agents/skills/x.md", "base\n", "base");
@@ -190,7 +190,7 @@ test("post-review-commit accepts an equivalent rewrite followed only by excluded
   });
 });
 
-test("post-review-commit rejects additional protected commits after an equivalent rewrite", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit rejects additional protected commits after an equivalent rewrite", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-local-equivalent-later-", async (tempRoot) => {
     const { taskDir } = setupRepo(tempRoot);
     const parent = commitCodePath(tempRoot, ".agents/skills/x.md", "base\n", "base");
@@ -207,7 +207,7 @@ test("post-review-commit rejects additional protected commits after an equivalen
   });
 });
 
-test("post-review-commit accepts a local content-equivalent recommit without a PR", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit accepts a local content-equivalent recommit without a PR", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-local-equivalent-", async (tempRoot) => {
     const { taskDir } = setupRepo(tempRoot);
     const parent = commitCodePath(tempRoot, ".agents/skills/x.md", "base\n", "base");
@@ -226,7 +226,7 @@ test("post-review-commit accepts a local content-equivalent recommit without a P
   });
 });
 
-test("post-review-commit fails when a code-path commit lands after last_reviewed_commit", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit fails when a code-path commit lands after last_reviewed_commit", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-after-last-reviewed-", async (tempRoot) => {
     const { taskDir } = setupRepo(tempRoot);
     const reviewBaseline = commitCodePath(tempRoot, ".agents/skills/x.md", "base\n", "base");
@@ -240,7 +240,7 @@ test("post-review-commit fails when a code-path commit lands after last_reviewed
   });
 });
 
-test("post-review-commit passes after a supplemental approved review advances last_reviewed_commit to HEAD", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit passes after a supplemental approved review advances last_reviewed_commit to HEAD", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-supplemental-review-", async (tempRoot) => {
     const { taskDir } = setupRepo(tempRoot);
     const oldReviewedCommit = commitCodePath(tempRoot, ".agents/skills/x.md", "base\n", "old reviewed change");
@@ -254,7 +254,7 @@ test("post-review-commit passes after a supplemental approved review advances la
   });
 });
 
-test("post-review-commit still fails when a commit lands after the supplemental review fact", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit still fails when a commit lands after the supplemental review fact", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-after-supplemental-review-", async (tempRoot) => {
     const { taskDir } = setupRepo(tempRoot);
     const supplementalBaseline = commitCodePath(tempRoot, ".agents/skills/x.md", "base\nreviewed\n", "supplementally reviewed change");
@@ -267,7 +267,7 @@ test("post-review-commit still fails when a commit lands after the supplemental 
   });
 });
 
-test("post-review-commit blocks when last_reviewed_commit is invalid", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit blocks when last_reviewed_commit is invalid", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-invalid-last-reviewed-", async (tempRoot) => {
     const { taskDir } = setupRepo(tempRoot);
     commitCodePath(tempRoot, ".agents/skills/x.md", "base\n", "base");
@@ -282,7 +282,7 @@ test("post-review-commit blocks when last_reviewed_commit is invalid", onPlatfor
   });
 });
 
-test("post-review-commit does not use the highest-round review baseline as an anchor", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit does not use the highest-round review baseline as an anchor", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-highest-review-", async (tempRoot) => {
     const { taskDir } = setupRepo(tempRoot);
     const oldBaseline = commitCodePath(tempRoot, ".agents/skills/x.md", "base\n", "base");
@@ -298,7 +298,7 @@ test("post-review-commit does not use the highest-round review baseline as an an
   });
 });
 
-test("post-review-commit fails when a code-path commit lands after the baseline", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit fails when a code-path commit lands after the baseline", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-dirty-", async (tempRoot) => {
     const { taskDir } = setupRepo(tempRoot);
     const baseline = commitCodePath(tempRoot, ".agents/skills/x.md", "base\n", "base");
@@ -312,7 +312,7 @@ test("post-review-commit fails when a code-path commit lands after the baseline"
   });
 });
 
-test("post-review-commit passes when a human-decided exemption covers the commits", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit passes when a human-decided exemption covers the commits", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-exempt-", async (tempRoot) => {
     const { taskDir } = setupRepo(tempRoot);
     const baseline = commitCodePath(tempRoot, ".agents/skills/x.md", "base\n", "base");
@@ -330,7 +330,7 @@ test("post-review-commit passes when a human-decided exemption covers the commit
   });
 });
 
-test("post-review-commit fails closed when an exemption row is malformed", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit fails closed when an exemption row is malformed", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-malformed-", async (tempRoot) => {
     const { taskDir } = setupRepo(tempRoot);
     const baseline = commitCodePath(tempRoot, ".agents/skills/x.md", "base\n", "base");
@@ -349,7 +349,7 @@ test("post-review-commit fails closed when an exemption row is malformed", onPla
   });
 });
 
-test("post-review-commit blocks on an empty or malformed baseline SHA", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit blocks on an empty or malformed baseline SHA", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-badsha-", async (tempRoot) => {
     const { taskDir } = setupRepo(tempRoot);
     commitCodePath(tempRoot, ".agents/skills/x.md", "base\n", "base");
@@ -362,7 +362,7 @@ test("post-review-commit blocks on an empty or malformed baseline SHA", onPlatfo
   });
 });
 
-test("post-review-commit blocks legacy review-code artifacts without an anchored commit", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit blocks legacy review-code artifacts without an anchored commit", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-legacy-", async (tempRoot) => {
     const { taskDir } = setupRepo(tempRoot);
     commitCodePath(tempRoot, ".agents/skills/x.md", "base\n", "base");
@@ -376,7 +376,7 @@ test("post-review-commit blocks legacy review-code artifacts without an anchored
   });
 });
 
-test("post-review-commit blocks when the task is not inside a git repository", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit blocks when the task is not inside a git repository", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-nogit-", async (tempRoot) => {
     write(path.join(tempRoot, ".agents", ".airc.json"), JSON.stringify({ project: taskWorkspaceProject(tempRoot) }));
     const verifyConfig = path.join(tempRoot, ".agents", "skills", "complete-task", "config");
@@ -392,7 +392,7 @@ test("post-review-commit blocks when the task is not inside a git repository", o
   });
 });
 
-test("post-review-commit fails for a commit outside the legacy allowlist (fail-closed coverage)", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit fails for a commit outside the legacy allowlist (fail-closed coverage)", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-failclosed-", async (tempRoot) => {
     const { taskDir } = setupRepo(tempRoot);
     const baseline = commitCodePath(tempRoot, ".agents/skills/x.md", "base\n", "base");
@@ -405,7 +405,7 @@ test("post-review-commit fails for a commit outside the legacy allowlist (fail-c
   });
 });
 
-test("post-review-commit covers package-lock.json by default (no hardcoded exclusion)", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("post-review-commit covers package-lock.json by default (no hardcoded exclusion)", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-prc-lockfile-", async (tempRoot) => {
     const { taskDir } = setupRepo(tempRoot);
     const baseline = commitCodePath(tempRoot, ".agents/skills/x.md", "base\n", "base");

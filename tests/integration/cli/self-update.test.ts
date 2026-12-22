@@ -47,7 +47,7 @@ function readCalls(filePathname: string): string[][] {
     : [];
 }
 
-test("ai update runs npm self-update from a persistent npm global install", () => {
+void test("ai update runs npm self-update from a persistent npm global install", () => {
   const root = createTempDir("agent-infra-self-update-cli-");
   try {
     const prefix = path.join(root, "npm-prefix");
@@ -77,7 +77,7 @@ test("ai update runs npm self-update from a persistent npm global install", () =
   }
 });
 
-test("ai update propagates a non-zero npm manager exit code", () => {
+void test("ai update propagates a non-zero npm manager exit code", () => {
   const root = createTempDir("agent-infra-self-update-cli-failure-");
   try {
     const prefix = path.join(root, "npm-prefix");
@@ -101,7 +101,7 @@ test("ai update propagates a non-zero npm manager exit code", () => {
   }
 });
 
-test("ai update fails closed when the running CLI has no supported persistent source", () => {
+void test("ai update fails closed when the running CLI has no supported persistent source", () => {
   const root = createTempDir("agent-infra-self-update-unknown-");
   const emptyPath = path.join(root, "empty-bin");
   fs.mkdirSync(emptyPath);
@@ -120,7 +120,7 @@ test("ai update fails closed when the running CLI has no supported persistent so
   }
 });
 
-test("ai update fails closed instead of using a cwd manager when PATH has no npm", () => {
+void test("ai update fails closed instead of using a cwd manager when PATH has no npm", () => {
   const root = createTempDir("agent-infra-self-update-cwd-manager-");
   try {
     const prefix = path.join(root, "npm-prefix");
@@ -149,7 +149,7 @@ test("ai update fails closed instead of using a cwd manager when PATH has no npm
   }
 });
 
-test("Windows npm.cmd works when Node and global package directories are separate", onPlatforms("win32"), () => {
+void test("Windows npm.cmd works when Node and global package directories are separate", onPlatforms("win32"), () => {
   const root = createTempDir("agent-infra-self-update-win-");
   try {
     const prefix = path.join(root, "AppData", "npm");

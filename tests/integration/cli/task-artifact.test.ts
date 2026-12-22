@@ -46,7 +46,7 @@ function localArtifact(family: 'analysis' | 'plan' | 'code', suffix = ''): strin
   return `${content}${suffix}`;
 }
 
-test('task-artifact inspect returns one read-only JSON context', () => {
+void test('task-artifact inspect returns one read-only JSON context', () => {
   const f = fixture();
   const before = fs.readdirSync(f.dir).sort();
   const out = run(f.root, [f.id, 'inspect', '--family', 'plan']);
@@ -59,7 +59,7 @@ test('task-artifact inspect returns one read-only JSON context', () => {
   assert.deepEqual(fs.readdirSync(f.dir).sort(), before);
 });
 
-test('task-artifact init creates a non-semantic skeleton and is idempotent', () => {
+void test('task-artifact init creates a non-semantic skeleton and is idempotent', () => {
   const f = fixture();
   const first = run(f.root, [f.id, 'init', '--family', 'plan', '--artifact', 'plan.md']);
   assert.equal(first.status, 0, `${first.stderr}\n${first.stdout}`);
@@ -79,7 +79,7 @@ test('task-artifact init creates a non-semantic skeleton and is idempotent', () 
   assert.deepEqual(fs.readFileSync(path.join(f.dir, 'plan.md')), before);
 });
 
-test('task-artifact init rejects an existing historical artifact before no-op', () => {
+void test('task-artifact init rejects an existing historical artifact before no-op', () => {
   const f = fixture();
   const artifact = path.join(f.dir, 'plan.md');
   fs.writeFileSync(artifact, 'historical plan artifact\n');
@@ -96,7 +96,7 @@ test('task-artifact init rejects an existing historical artifact before no-op', 
   assert.deepEqual(fs.readFileSync(artifact), before);
 });
 
-test('task-artifact revalidates a directly repaired formal artifact', () => {
+void test('task-artifact revalidates a directly repaired formal artifact', () => {
   const f = fixture();
   const artifact = path.join(f.dir, 'plan.md');
   let content = renderArtifactSkeleton({ taskId: f.id, family: 'plan', artifact: path.basename(artifact) }).replaceAll('<!-- artifact-slot:empty -->', 'content');
@@ -112,7 +112,7 @@ test('task-artifact revalidates a directly repaired formal artifact', () => {
   assert.match(fs.readFileSync(artifact, 'utf8'), /^## 问题理解$/m);
 });
 
-test('task-artifact reports usage and domain failures with nonzero exit codes', () => {
+void test('task-artifact reports usage and domain failures with nonzero exit codes', () => {
   const f = fixture();
   const usage = run(f.root, [f.id, 'inspect', '--family']);
   assert.equal(usage.status, 2);
@@ -122,7 +122,7 @@ test('task-artifact reports usage and domain failures with nonzero exit codes', 
   assert.equal(JSON.parse(unknown.stdout).error.code, 'ARTIFACT_FAMILY_UNKNOWN');
 });
 
-test('task-artifact finalize-local returns stable digests without mutating a valid artifact', () => {
+void test('task-artifact finalize-local returns stable digests without mutating a valid artifact', () => {
   const f = fixture();
   const artifact = path.join(f.dir, 'plan.md');
   fs.writeFileSync(artifact, localArtifact('plan'));
@@ -139,7 +139,7 @@ test('task-artifact finalize-local returns stable digests without mutating a val
   assert.deepEqual(fs.readFileSync(artifact), before);
 });
 
-test('task-artifact preflight validates the current formal artifact without changing it', () => {
+void test('task-artifact preflight validates the current formal artifact without changing it', () => {
   const f = fixture();
   const artifact = path.join(f.dir, 'plan.md');
   fs.writeFileSync(artifact, localArtifact('plan'));
@@ -155,7 +155,7 @@ test('task-artifact preflight validates the current formal artifact without chan
   assert.match(result.semanticDigest, /^[0-9a-f]{64}$/);
 });
 
-test('task-artifact finalize-local uses repository config from a nested working directory', () => {
+void test('task-artifact finalize-local uses repository config from a nested working directory', () => {
   const f = fixture();
   const configDir = path.join(f.root, '.agents', 'skills', 'plan-task', 'config');
   fs.mkdirSync(configDir, { recursive: true });
@@ -176,7 +176,7 @@ test('task-artifact finalize-local uses repository config from a nested working 
   assert.deepEqual(result.diagnostics, []);
 });
 
-test('task-artifact refinalizes a changed passed artifact directly', () => {
+void test('task-artifact refinalizes a changed passed artifact directly', () => {
   const f = fixture();
   const artifact = path.join(f.dir, 'plan.md');
   fs.writeFileSync(artifact, localArtifact('plan'));
@@ -193,7 +193,7 @@ test('task-artifact refinalizes a changed passed artifact directly', () => {
   assert.notEqual(after.artifactSha256, before.artifactSha256);
 });
 
-test('task-artifact revalidates required evidence after a successful finalization', () => {
+void test('task-artifact revalidates required evidence after a successful finalization', () => {
   const f = fixture();
   const artifact = path.join(f.dir, 'plan.md');
   fs.writeFileSync(artifact, localArtifact('plan'));
@@ -210,7 +210,7 @@ test('task-artifact revalidates required evidence after a successful finalizatio
   assert.equal(result.diagnostics[0].code, 'LOCAL_STATUS_COMMAND_MISSING');
 });
 
-test('task-artifact finalize-local reports one-line heading diagnostics and revalidates a direct edit', () => {
+void test('task-artifact finalize-local reports one-line heading diagnostics and revalidates a direct edit', () => {
   const f = fixture();
   const artifact = path.join(f.dir, 'analysis.md');
   fs.appendFileSync(path.join(f.dir, 'task.md'), '- 2026-01-01 00:01:00+00:00 — **Analyze Task (Round 1) [started]** by codex — started\n');
@@ -229,7 +229,7 @@ test('task-artifact finalize-local reports one-line heading diagnostics and reva
   assert.notEqual(success.semanticDigest, failure.semanticDigest);
 });
 
-test('task-artifact finalize-local rejects invalid analysis flow decisions and accepts a direct repair', () => {
+void test('task-artifact finalize-local rejects invalid analysis flow decisions and accepts a direct repair', () => {
   const f = fixture();
   const artifact = path.join(f.dir, 'analysis.md');
   fs.appendFileSync(path.join(f.dir, 'task.md'), '- 2026-01-01 00:01:00+00:00 — **Analyze Task (Round 1) [started]** by codex — started\n');
@@ -256,7 +256,7 @@ test('task-artifact finalize-local rejects invalid analysis flow decisions and a
   assert.equal(JSON.parse(repaired.stdout).status, 'passed');
 });
 
-test('task-artifact finalize-local supports direct code report repair', () => {
+void test('task-artifact finalize-local supports direct code report repair', () => {
   const f = fixture();
   const planPath = path.join(f.dir, 'plan.md');
   fs.writeFileSync(planPath, '# Plan\n');
@@ -286,7 +286,7 @@ test('task-artifact finalize-local supports direct code report repair', () => {
   assert.notEqual(success.semanticDigest, failure.semanticDigest);
 });
 
-test('task-artifact finalize-local ignores fenced headings and commands', () => {
+void test('task-artifact finalize-local ignores fenced headings and commands', () => {
   const f = fixture();
   const artifact = path.join(f.dir, 'plan.md');
   fs.writeFileSync(artifact, [

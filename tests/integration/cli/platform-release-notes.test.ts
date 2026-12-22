@@ -23,7 +23,7 @@ function runWithInput(args: string[], cwd: string, input: string, env: NodeJS.Pr
   );
 }
 
-test('platform-release-notes rejects invalid context input with JSON and exit 1', () => {
+void test('platform-release-notes rejects invalid context input with JSON and exit 1', () => {
   const result = run(['context']);
   assert.equal(result.status, 1);
   const output = JSON.parse(result.stdout);
@@ -31,7 +31,7 @@ test('platform-release-notes rejects invalid context input with JSON and exit 1'
   assert.equal(output.error.code, 'RELEASE_NOTES_INPUT_INVALID');
 });
 
-test('platform-release-notes accepts every documented context value flag', () => {
+void test('platform-release-notes accepts every documented context value flag', () => {
   const root = createTempDir('release-notes-context-');
   try {
     const result = run([
@@ -51,13 +51,13 @@ test('platform-release-notes accepts every documented context value flag', () =>
   }
 });
 
-test('platform-release-notes rejects publish without notes input', () => {
+void test('platform-release-notes rejects publish without notes input', () => {
   const result = run(['publish', '--tag', 'v1.0.0']);
   assert.equal(result.status, 1);
   assert.equal(JSON.parse(result.stdout).error.code, 'RELEASE_NOTES_INPUT_INVALID');
 });
 
-test('platform-release-notes stages an external file and returns structured digest facts', () => {
+void test('platform-release-notes stages an external file and returns structured digest facts', () => {
   const root = createTempDir('release-notes-cli-');
   const worktree = path.join(root, 'worktree');
   const notesFile = path.join(root, 'notes.md');
@@ -77,7 +77,7 @@ test('platform-release-notes stages an external file and returns structured dige
   }
 });
 
-test('platform-release-notes strictly rejects invalid stage and publish flags', () => {
+void test('platform-release-notes strictly rejects invalid stage and publish flags', () => {
   for (const args of [
     ['stage', '--unknown', 'x'],
     ['stage', '--notes-file'],
@@ -91,7 +91,7 @@ test('platform-release-notes strictly rejects invalid stage and publish flags', 
   }
 });
 
-test('platform-release-notes removes stdin-backed publish files on every result', () => {
+void test('platform-release-notes removes stdin-backed publish files on every result', () => {
   const root = createTempDir('release-notes-stdin-');
   const worktree = path.join(root, 'worktree');
   const temporary = path.join(root, 'temporary');

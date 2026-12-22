@@ -43,7 +43,7 @@ async function runLedger(skill: string, taskDir: string, repositoryRoot?: string
   return { result, payload: parseValidatorPayload(result.stdout) };
 }
 
-test("review-ledger fails when no ledger section exists", async () => {
+void test("review-ledger fails when no ledger section exists", async () => {
   await withTempRoot("agent-infra-ledger-none-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", TASK_ID);
     write(path.join(taskDir, "task.md"), buildLedgerTask([], { withSection: false }));
@@ -55,7 +55,7 @@ test("review-ledger fails when no ledger section exists", async () => {
   });
 });
 
-test("review-ledger passes when every in-scope row is terminal", async () => {
+void test("review-ledger passes when every in-scope row is terminal", async () => {
   await withTempRoot("agent-infra-ledger-clean-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", TASK_ID);
     write(path.join(taskDir, "task.md"), buildLedgerTask([
@@ -68,7 +68,7 @@ test("review-ledger passes when every in-scope row is terminal", async () => {
   });
 });
 
-test("review-ledger fails on an open (unresolved) row", async () => {
+void test("review-ledger fails on an open (unresolved) row", async () => {
   await withTempRoot("agent-infra-ledger-open-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", TASK_ID);
     write(path.join(taskDir, "task.md"), buildLedgerTask([
@@ -82,7 +82,7 @@ test("review-ledger fails on an open (unresolved) row", async () => {
   });
 });
 
-test("review-ledger fails when a non-open status carries no evidence", async () => {
+void test("review-ledger fails when a non-open status carries no evidence", async () => {
   await withTempRoot("agent-infra-ledger-evidence-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", TASK_ID);
     write(path.join(taskDir, "task.md"), buildLedgerTask([
@@ -95,7 +95,7 @@ test("review-ledger fails when a non-open status carries no evidence", async () 
   });
 });
 
-test("review-ledger fails on an illegal status value", async () => {
+void test("review-ledger fails on an illegal status value", async () => {
   await withTempRoot("agent-infra-ledger-illegal-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", TASK_ID);
     write(path.join(taskDir, "task.md"), buildLedgerTask([
@@ -108,7 +108,7 @@ test("review-ledger fails on an illegal status value", async () => {
   });
 });
 
-test("review-ledger keeps disputed findings unresolved regardless of round count", async () => {
+void test("review-ledger keeps disputed findings unresolved regardless of round count", async () => {
   await withTempRoot("agent-infra-ledger-converge-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", TASK_ID);
     write(path.join(taskDir, "task.md"), buildLedgerTask([
@@ -121,7 +121,7 @@ test("review-ledger keeps disputed findings unresolved regardless of round count
   });
 });
 
-test("review-ledger keeps needs-human-decision blocking until ruled", async () => {
+void test("review-ledger keeps needs-human-decision blocking until ruled", async () => {
   await withTempRoot("agent-infra-ledger-human-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", TASK_ID);
     write(path.join(taskDir, "task.md"), buildLedgerTask([
@@ -139,7 +139,7 @@ test("review-ledger keeps needs-human-decision blocking until ruled", async () =
   });
 });
 
-test("review-ledger keeps HD decision rows blocking until human-decided", async () => {
+void test("review-ledger keeps HD decision rows blocking until human-decided", async () => {
   await withTempRoot("agent-infra-ledger-hd-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", TASK_ID);
     write(path.join(taskDir, "task.md"), buildLedgerTask([
@@ -158,7 +158,7 @@ test("review-ledger keeps HD decision rows blocking until human-decided", async 
   });
 });
 
-test("review-ledger recognizes the evidence written by the real decide command", async () => {
+void test("review-ledger recognizes the evidence written by the real decide command", async () => {
   await withTempRoot("agent-infra-ledger-decide-", async (tempRoot) => {
     spawnSync("git", ["init", "--quiet"], { cwd: tempRoot });
     write(path.join(tempRoot, ".agents", ".airc.json"), JSON.stringify({ project: taskWorkspaceProject(tempRoot) }));
@@ -192,7 +192,7 @@ test("review-ledger recognizes the evidence written by the real decide command",
   });
 });
 
-test("review-ledger stage_scope only enforces stages before the caller", async () => {
+void test("review-ledger stage_scope only enforces stages before the caller", async () => {
   await withTempRoot("agent-infra-ledger-scope-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", TASK_ID);
     // An open code-stage row is out of scope for plan-task (which only guards analysis).
@@ -211,7 +211,7 @@ test("review-ledger stage_scope only enforces stages before the caller", async (
   });
 });
 
-test("review-ledger and stage-status agree for open minor, terminal, and advisory-only stages", async () => {
+void test("review-ledger and stage-status agree for open minor, terminal, and advisory-only stages", async () => {
   await withTempRoot("agent-infra-ledger-parity-", async (tempRoot) => {
     spawnSync("git", ["init", "--quiet"], { cwd: tempRoot });
     write(path.join(tempRoot, ".agents", ".airc.json"), JSON.stringify({ project: taskWorkspaceProject(tempRoot) }));
@@ -252,7 +252,7 @@ test("review-ledger and stage-status agree for open minor, terminal, and advisor
   });
 });
 
-test("review-ledger fails on a malformed (wrong column count) row", async () => {
+void test("review-ledger fails on a malformed (wrong column count) row", async () => {
   await withTempRoot("agent-infra-ledger-malformed-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", TASK_ID);
     write(path.join(taskDir, "task.md"), buildLedgerTask([
