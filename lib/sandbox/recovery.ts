@@ -20,10 +20,8 @@ import type {
   SandboxRecoveryRepair
 } from './tool-types.ts';
 import type { SandboxConfig } from './config.ts';
-import { toEnginePath, wslPathToWindowsPath } from './engines/wsl2-paths.ts';
+import { toEnginePath } from './engines/wsl2-paths.ts';
 import { sandboxCoreBindMounts } from './mounts.ts';
-import type { SandboxBindMountDeclaration } from './mounts.ts';
-import { CODEX_TASK_PROJECTION_MOUNT } from './control/codex-task-projection.ts';
 import { resolveSandboxGitMetadata } from './git-metadata.ts';
 import {
   assertSandboxTaskSource,
@@ -688,64 +686,6 @@ function sameHostSource(left: string, right: string): boolean {
   }
 }
 
-function mountSourceMatches(engine: string, hostPath: string, actualSource: string): boolean {
-  const actualCandidates = sourceCandidates(engine, actualSource);
-  return sourceCandidates(engine, hostPath).some((candidate) => actualCandidates.includes(candidate))
-    || sameHostSource(hostPath, actualSource);
-}
-
-export function matchSandboxBindMounts(
-  engine: string,
-  expected: readonly SandboxBindMountDeclaration[],
-  actual: readonly DockerMount[]
-): boolean {
-  if (expected.length === 0 || new Set(expected.map((item) => item.containerPath)).size !== expected.length) return false;
-  return expected.every((declaration) => {
-    if (actual.some((mount) => typeof mount.Destination === 'string'
-      && mount.Destination.startsWith(`${declaration.containerPath}/`))) return false;
-    const matches = actual.filter((mount) => mount.Destination === declaration.containerPath);
-    if (matches.length !== 1) return false;
-    const mount = matches[0]!;
-    return mount.Type === 'bind' && mount.RW === !declaration.readOnly
-      && typeof mount.Source === 'string'
-      && declaration.hostPaths.some((hostPath) => mountSourceMatches(engine, hostPath, mount.Source as string));
-  });
-}
-
-function resolveWritableMountSource(
-  source: string, engine: string, platform: NodeJS.Platform, resolve: (source: string) => string
-): string {
-  if (engine !== 'wsl2' || platform !== 'win32') return resolve(source);
-  const hostPath = wslPathToWindowsPath(source);
-  if (!/^[A-Za-z]:[\\/]/u.test(hostPath)) throw new Error('SANDBOX_MOUNT_SOURCE_UNKNOWN');
-  return resolve(hostPath);
-}
-
-export function projectionOutsideWritableMounts(
-  projection: string, actual: readonly DockerMount[], resolve: (source: string) => string = fs.realpathSync.native,
-  engine = 'docker', platform: NodeJS.Platform = process.platform
-): boolean {
-  try {
-    const target = resolve(projection);
-    const hostPaths = platform === 'win32' ? path.win32 : path;
-    return actual.every((mount) => {
-      if (typeof mount.RW !== 'boolean') return false;
-      if (!mount.RW) return true;
-      if (mount.Type !== 'bind' && mount.Type !== 'volume' && mount.Type !== 'tmpfs') return false;
-      if (typeof mount.Destination !== 'string'
-        || mount.Destination === CODEX_TASK_PROJECTION_MOUNT
-        || mount.Destination.startsWith(`${CODEX_TASK_PROJECTION_MOUNT}/`)) return false;
-      if (mount.Type === 'tmpfs') return true;
-      if (typeof mount.Source !== 'string') return false;
-      const source = resolveWritableMountSource(mount.Source, engine, platform, resolve);
-      const relative = hostPaths.relative(source, target);
-      return relative !== '' && (relative === '..' || relative.startsWith(`..${hostPaths.sep}`) || hostPaths.isAbsolute(relative));
-    });
-  } catch {
-    return false;
-  }
-}
-
 function hostSourceAccessible(hostPath: string, writable: boolean): boolean {
   try {
     fs.accessSync(
@@ -1012,8 +952,14 @@ export function collectSandboxRecoverySnapshot(params: {
   }).map((expected) => {
     const actual = mountsByDestination.get(expected.path);
     const actualSource = typeof actual?.Source === 'string' ? actual.Source : null;
+    const actualSourceCandidates = actualSource === null
+      ? []
+      : sourceCandidates(params.engine, actualSource);
     const matchedHostPath = expected.hostPaths.find((hostPath) =>
-      actualSource !== null && mountSourceMatches(params.engine, hostPath, actualSource)
+      sourceCandidates(params.engine, hostPath).some((candidate) =>
+        actualSourceCandidates.includes(candidate)
+      )
+      || (actualSource !== null && sameHostSource(hostPath, actualSource))
     );
     const sourceMatches = expected.expectedType === 'tmpfs'
       ? actualSource === '' || actualSource === null

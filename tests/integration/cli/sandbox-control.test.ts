@@ -45,7 +45,6 @@ import { mutateShortIdRegistry } from '../../../lib/task/short-id.ts';
 import { createTempDir, onPlatforms } from '../../helpers.ts';
 import { SANDBOX_CONTROL_STATUS_MOUNT } from '../../../lib/sandbox/environment.ts';
 import { finalizeSandboxControlManifest, materializeSandboxControl, sandboxControlPaths } from '../../../lib/sandbox/workspace-view.ts';
-import { codexTaskProjectionDir } from '../../../lib/sandbox/control/codex-task-projection.ts';
 
 
 function waitForFile(filePath: string, timeoutMs: number): void {
@@ -424,50 +423,6 @@ void test('broker treats a completed task receipt as unverified on startup', asy
     });
     assert.equal(accessSandboxTaskView(status.taskView, 'progress').allowed, false);
     assert.equal(accessSandboxTaskView(status.taskView, 'diagnostic').allowed, true);
-  } finally {
-    controller.abort();
-    await server?.catch(() => undefined);
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-void test('verified Codex projection follows host task view and is withdrawn when the task disappears', async () => {
-  const root = createTempDir('agent-infra-codex-projection-');
-  const controller = new AbortController();
-  let server: Promise<void> | undefined;
-  try {
-    const branch = initializeRepository(root);
-    const manifestPath = writeControlManifest(root, branch, 'a'.repeat(32), path.join(root, 'control'));
-    const manifest = readSandboxControlManifest(manifestPath);
-    const taskId = manifest.taskId!;
-    writeFinalizationTaskFixture(root, taskId);
-    const directory = codexTaskProjectionDir(path.dirname(manifestPath), taskId, manifest.generation);
-    fs.mkdirSync(directory, { recursive: true });
-    atomicWriteJson(path.join(directory, 'verified.json'), {
-      version: 1, taskId, generation: manifest.generation, containerId: manifest.containerIdentity.id
-    });
-    server = serveSandboxControl(manifestPath, controller.signal, {
-      bindingCheck: () => null,
-      inspectContainer: () => Promise.resolve({ state: 'found' as const, id: manifest.containerIdentity.id, running: true, labels: {} }),
-      timing: { ...DEFAULT_SANDBOX_CONTROL_TIMING, controlTickMs: 20 }
-    });
-    const statusPath = path.join(directory, 'status.json');
-    const waitProjection = async (present: boolean) => {
-      const deadline = Date.now() + SANDBOX_CONTROL_TEST_TIMEOUT_MS;
-      while (Date.now() < deadline) {
-        try {
-          const value = JSON.parse(fs.readFileSync(statusPath, 'utf8')) as { directories?: string[] } | null;
-          if (present && value?.directories?.length === 2) return value;
-          if (!present && value === null) return value;
-        } catch { /* wait for publication */ }
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
-      throw new Error('Timed out waiting for Codex task projection');
-    };
-    const projection = await waitProjection(true);
-    assert.deepEqual(projection?.directories, [`/task-workspace/active/${taskId}`, `/task-workspace/completed/${taskId}`]);
-    fs.unlinkSync(path.join(taskWorkspaceRoot(root), 'active', taskId, 'task.md'));
-    await waitProjection(false);
   } finally {
     controller.abort();
     await server?.catch(() => undefined);

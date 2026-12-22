@@ -54,21 +54,6 @@ function exclusionsFragment(exclusions: readonly string[]): string {
   ].join('\n');
 }
 
-function codexTaskEntryFragment(): string {
-  const entry = fs.readFileSync(path.join(RUNTIMES_DIR, 'codex-task-entry.sh')).toString('base64');
-  const authorize = fs.readFileSync(path.join(RUNTIMES_DIR, 'codex-task-authorize.cjs')).toString('base64');
-  return [
-    'USER root',
-    'RUN mkdir -p /usr/local/lib/agent-infra/codex-entry && \\',
-    `    echo '${entry}' | base64 -d > /usr/local/lib/agent-infra/codex-entry/codex && \\`,
-    `    echo '${authorize}' | base64 -d > /usr/local/lib/agent-infra/codex-entry/authorize.cjs && \\`,
-    '    chmod 755 /usr/local/lib/agent-infra/codex-entry/codex && \\',
-    '    chmod 644 /usr/local/lib/agent-infra/codex-entry/authorize.cjs',
-    'USER devuser',
-    `RUN echo 'if [ -x /home/devuser/.npm-global/bin/codex ]; then export PATH="/usr/local/lib/agent-infra/codex-entry:\${PATH}"; hash -r; fi' >> /home/devuser/.bashrc`
-  ].join('\n');
-}
-
 function adapterFragmentPath(fragment: string): string {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(fragment)) {
     throw new Error(`Invalid Agent Client Dockerfile fragment: ${fragment}`);
@@ -110,8 +95,7 @@ function dockerfileContent(
     ...config.runtimes.map((runtime) =>
       fs.readFileSync(path.join(RUNTIMES_DIR, `${runtime}.dockerfile`), 'utf8').trimEnd()
     ),
-    fs.readFileSync(path.join(RUNTIMES_DIR, 'ai-tools.dockerfile'), 'utf8').trimEnd(),
-    codexTaskEntryFragment()
+    fs.readFileSync(path.join(RUNTIMES_DIR, 'ai-tools.dockerfile'), 'utf8').trimEnd()
   ];
 
   const content = fragments

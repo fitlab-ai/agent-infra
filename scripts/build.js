@@ -20,7 +20,7 @@ copyFile(
 const runtimesSrc = path.join(rootDir, "lib", "sandbox", "runtimes");
 const runtimesDst = path.join(distLib, "sandbox", "runtimes");
 for (const file of fs.readdirSync(runtimesSrc)) {
-  if (file.endsWith(".dockerfile") || file === "codex-task-entry.sh" || file === "codex-task-authorize.cjs") {
+  if (file.endsWith(".dockerfile")) {
     copyFile(path.join(runtimesSrc, file), path.join(runtimesDst, file));
   }
 }

@@ -167,8 +167,6 @@ function resolveRmTarget(
   const controlRoots = containers.flatMap((container) => identities.map((identity) => sandboxControlPaths({
     base: config.controlBase, project: config.project, container, identity
   }).root));
-  const codexProjectionRoots = workspace.mode === 'task-bound'
-    ? controlRoots.map((root) => path.join(path.dirname(root), '.codex-task-projections', workspace.taskId)) : [];
   const workspaceViewRoots = containers.flatMap((container) => identities.map((identity) => sandboxWorkspaceViewPaths({
     base: config.workspaceViewBase, project: config.project, container, identity
   }).root));
@@ -178,7 +176,6 @@ function resolveRmTarget(
     ...shellCandidates,
     shareBranchDir(config, branch),
     ...controlRoots,
-    ...codexProjectionRoots,
     ...workspaceViewRoots
   ].map((candidate) => path.resolve(candidate)))];
 
@@ -332,9 +329,6 @@ function removeSandboxLocalResources(config: SandboxConfig, target: RmTarget, re
   const { effectiveBranch, toolCandidates, controlRoots, workspaceViewRoots } = resources;
   for (const root of controlRoots) {
     fs.rmSync(root, { recursive: true, force: true });
-    if (target.workspace.mode === 'task-bound') {
-      fs.rmSync(path.join(path.dirname(root), '.codex-task-projections', target.workspace.taskId), { recursive: true, force: true });
-    }
     if (target.workspace.mode !== 'task-bound') {
       removeEmptyManagedParent(path.join(config.controlBase, config.project), root);
     }
@@ -469,7 +463,6 @@ function removePurgeWorktrees(config: SandboxConfig, worktrees: string[]): void 
 function finishPurgeCleanup(config: SandboxConfig, controlRoots: string[], completedTaskIds: string[], cleanupCompleted: boolean): void {
   fs.rmSync(path.join(config.workspaceViewBase, config.project), { recursive: true, force: true });
   for (const root of new Set(controlRoots)) fs.rmSync(root, { recursive: true, force: true });
-  fs.rmSync(path.join(config.controlBase, config.project, 'tasks', '.codex-task-projections'), { recursive: true, force: true });
   if (cleanupCompleted) {
     for (const taskId of completedTaskIds) releaseStaleShortIdRegistry(config.repoRoot, taskId);
   }

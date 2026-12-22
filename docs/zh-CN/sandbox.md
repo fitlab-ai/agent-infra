@@ -30,6 +30,8 @@ ai sandbox start --recreate <task-ref-or-branch>
 
 `ai sandbox create` 在首次运行时会自动生成宿主机侧的 `~/.agent-infra/aliases/sandbox.sh`。该文件内置了 Claude、Codex、Antigravity CLI 和 OpenCode 的 yolo 快捷命令模板，你可以直接修改；每次创建沙箱时，这个文件都会同步到容器内的 `/home/devuser/.bash_aliases`。
 
+在任务绑定沙箱中，使用 `codex-new` 新开 Codex 会话，可自动传入当前任务的 active 和 completed 目录。模型及其他选项照常传入，例如 `codex-new -m MODEL`。恢复会话使用原生 `codex resume`。既有 alias 文件刷新后，新 Bash 加载该受管别名；现有 shell 不会自动重启。同名用户别名按现有受管块的加载顺序处理。
+
 默认沙箱镜像也会安装 agent-infra CLI npm 包，并把 `ai` 与 `agent-infra` 暴露在容器 `PATH` 上。在任务绑定 worktree 中，生命周期技能和适用的任务命令会从当前 symbolic branch 严格反查 `task.md.branch` 完全匹配的唯一 active task；可用 `--task <ref>` / `-t <ref>` 显式选择其他任务，位置 task ref 会被拒绝。带其他位置操作数的命令使用无歧义形式，例如 `ai task cat analysis`、`ai task decisions --item 1` 和 `ai decide --item PL-1 <decision>`。`ai task grep <pattern>` 也只解析当前分支唯一任务；需要选择其他任务时使用 `--task <ref>`。已有沙箱镜像和容器需要刷新重建并重新创建后，才会获得这个新增的托管工具。
 
 沙箱镜像也会预装 `gh`。如果宿主机上的 `gh auth token` 能成功返回 token，`ai sandbox create` 会把它以 `GH_TOKEN` 环境变量注入容器，让你在沙箱里直接使用 `gh`，无需额外登录配置。
@@ -127,8 +129,6 @@ ai sandbox create feature/proxy --inherit-proxy
 `.agents/.airc.json` 中的 `sandbox.initCommand` 可选配置一条项目初始化命令。`ai sandbox create` 会在容器 setup hooks 完成后，从 `/workspace` 执行该命令。仓库配置使用 `npm ci` 为新建 worktree 安装项目依赖。命令失败时，create 会报告分支和退出错误，并保留 worktree 与容器供诊断；命令不会报告 sandbox ready。`ai sandbox start`、`exec` 和恢复流程不会重放该命令。
 
 `ai sandbox start` 和 `ai sandbox exec` 在执行用户工作前共享同一套 ready 检查。已停止的容器启动后，agent-infra 会修复 tmpfs owner/mode，重水合容器内仍有 staging mount 的全部 seed，重建内置 Codex prompts 链接，并验证 mount topology、shell aliases、Codex 可用性、状态目录可写性以及本次实际复制的条目。已在运行的容器只接受无损结构检查：只要现有 seed target 可写，即使内容、时间戳或 inode 与宿主 staging 副本不同也会原样保留。恢复不会重放 custom `postSetupCmds`，custom `versionCmd` 结果仍只是 advisory。
-
-新建的任务绑定沙箱中，受管 Bash 入口可在新建普通交互式 Codex 会话时，通过 `--add-dir` 加入当前任务的 active 和 completed 两个精确目录。只有宿主只读投影新鲜且容器与任务挂载均已核验时才会添加；证据缺失或冲突时原样传递命令。`codex resume` 原样传递，不追加权限；旧的未授权会话需要时由使用者关闭并新开。已有进程不会自动重启。刷新镜像并重新创建沙箱后，需新建交互 shell 并用 `type -a codex` 检查命令解析：用户定义的 `codex` 别名或函数优先于受管入口。显式权限参数和未识别的参数形式保持原样。
 
 ## 按任务隔离的工作区身份
 

@@ -16,7 +16,6 @@ import {
 import { prepareSandboxControlExecution, type PreparedSandboxControlExecution, type SandboxControlExecutionResult } from './executor.ts';
 import {
   atomicWriteJsonNoReplace,
-  atomicWriteJson,
   createSandboxControlPayload,
   cleanupStaleSandboxControlLease,
   executionPath,
@@ -77,7 +76,6 @@ import {
   type SandboxTaskView,
 } from './task-view.ts';
 import { taskCreateOutputUnavailableResult } from '../../task/create-service.ts';
-import { codexTaskProjection, codexTaskProjectionDir } from './codex-task-projection.ts';
 
 type ActiveExecution = {
   request: SandboxControlRequest;
@@ -1197,35 +1195,12 @@ export async function serveSandboxControl(
 
   let active = null as ActiveExecution | null;
   let taskView = firstRoundTaskView;
-  function publishCodexTaskProjection(reasonCode: string | null, now: number): void {
-    if (manifest.mode !== 'task-bound' || !manifest.taskId) return;
-    try {
-      const directory = codexTaskProjectionDir(root, manifest.taskId, manifest.generation);
-      const markerPath = path.join(directory, 'verified.json');
-      const markerStat = fs.lstatSync(markerPath);
-      if (!markerStat.isFile() || markerStat.isSymbolicLink()) return;
-      const marker = JSON.parse(fs.readFileSync(markerPath, 'utf8')) as Record<string, unknown>;
-      const verified = marker.version === 1 && marker.taskId === manifest.taskId
-        && marker.generation === manifest.generation && marker.containerId === manifest.containerIdentity.id;
-      let receipt: unknown = null;
-      try { receipt = readTaskFinalizationReceipt(manifest.repoRoot, manifest.taskId); } catch { receipt = {}; }
-      const view = taskViewForManifest({ ...manifest, receipt });
-      const projection = codexTaskProjection({
-        taskId: manifest.taskId, generation: manifest.generation, containerId: manifest.containerIdentity.id,
-        view, healthy: reasonCode === null && !isSandboxControlRootQuiescing(root), verified, now
-      });
-      if (brokerOwns()) atomicWriteJson(path.join(directory, 'status.json'), projection, 0o644, false);
-    } catch {
-      // Missing or invalid host evidence never creates an authorization; an older projection expires.
-    }
-  }
   function publishBrokerStatus(reasonCode: string | null, now: number, taskView: SandboxTaskView, requestId: string | null): void {
     const state = reasonCode ? 'parked' : requestId !== null ? 'busy' : 'healthy';
     const stateKey = `${state}:${reasonCode ?? ''}:${requestId ?? ''}`;
     const taskViewKey = JSON.stringify(taskView);
     if (brokerOwns() && (stateKey !== lastState || taskViewKey !== lastTaskView || now - lastStatusAt >= timing.controlTickMs)) {
       writeSandboxControlStatus(manifest, broker, state, reasonCode, requestId, now, taskView);
-      publishCodexTaskProjection(reasonCode, now);
       lastStatusAt = now;
       lastTaskView = taskViewKey;
     }
@@ -1453,7 +1428,6 @@ export async function serveSandboxControl(
       if (active) {
         finishActiveExecutionOnExit(manifest, active, brokerOwns);
       }
-      publishCodexTaskProjection('SANDBOX_CONTROL_BROKER_STOPPED', Date.now());
       releaseBrokerRecord();
     }
   }
