@@ -12,7 +12,7 @@ function git(cwd: string, args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8', env: gitSafeEnv() }).trim();
 }
 
-test('platform-sync obtains computed in-label repository metadata from the selected provider', async () => {
+void test('platform-sync obtains computed in-label repository metadata from the selected provider', async () => {
   const root = createTempDir('platform-sync-provider-');
   const taskId = 'TASK-20260906-000001';
   const calls = path.join(root, 'provider-calls.txt');

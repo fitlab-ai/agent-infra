@@ -47,7 +47,7 @@ async function run(taskDir: string) {
   });
 }
 
-test('implementation input gate accepts matching report and task row', async () => {
+void test('implementation input gate accepts matching report and task row', async () => {
   const f = fixture();
   try {
     const result = await run(f.taskDir);
@@ -57,7 +57,7 @@ test('implementation input gate accepts matching report and task row', async () 
   }
 });
 
-test('implementation input gate ignores later non-code activity entries', async () => {
+void test('implementation input gate ignores later non-code activity entries', async () => {
   const f = fixture();
   try {
     const taskPath = path.join(f.taskDir, 'task.md');
@@ -69,7 +69,7 @@ test('implementation input gate ignores later non-code activity entries', async 
   }
 });
 
-test('implementation input gate rejects identity and consumption mismatches', async () => {
+void test('implementation input gate rejects identity and consumption mismatches', async () => {
   for (const replacement of [
     ['`II-1`', '`II-2`'],
     ['| consumed | code-r2.md |', '| pending | |'],

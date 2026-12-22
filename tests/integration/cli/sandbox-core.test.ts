@@ -161,7 +161,7 @@ async function quiesceSandboxControlRootForCleanup(root: string): Promise<void> 
   }
 }
 
-test("agent-infra sandbox help is wired into the main CLI", () => {
+void test("agent-infra sandbox help is wired into the main CLI", () => {
   const output = execFileSync(process.execPath, cliArgs("sandbox", "--help"), {
     encoding: "utf8"
   });
@@ -175,7 +175,7 @@ test("agent-infra sandbox help is wired into the main CLI", () => {
   assert.match(output, /rm <branch \| TASK-id> \| --unbound \| --purge/);
 });
 
-test("sandbox rm help documents task-state and identity boundaries", () => {
+void test("sandbox rm help documents task-state and identity boundaries", () => {
   const output = execFileSync(process.execPath, cliArgs("sandbox", "rm", "--help"), {
     encoding: "utf8"
   });
@@ -185,7 +185,7 @@ test("sandbox rm help documents task-state and identity boundaries", () => {
   assert.match(output, /rm --unbound \[--dry-run\] \[--yes\]/);
 });
 
-test("sandbox ls help explains that a missing SHORT id may be eligible for unbound cleanup", () => {
+void test("sandbox ls help explains that a missing SHORT id may be eligible for unbound cleanup", () => {
   const output = execFileSync(process.execPath, cliArgs("sandbox", "ls", "--help"), {
     encoding: "utf8"
   });
@@ -194,7 +194,7 @@ test("sandbox ls help explains that a missing SHORT id may be eligible for unbou
   assert.match(output, /may\s+be eligible for "ai sandbox rm --unbound" cleanup/);
 });
 
-test("sandbox create help documents the host aliases file", () => {
+void test("sandbox create help documents the host aliases file", () => {
   const output = execFileSync(process.execPath, cliArgs("sandbox", "create", "--help"), {
     encoding: "utf8"
   });
@@ -204,7 +204,7 @@ test("sandbox create help documents the host aliases file", () => {
   assert.match(output, /\/home\/devuser\/\.bash_aliases/);
 });
 
-test("sandbox create rejects invalid selinux disable environment before loading config", async () => {
+void test("sandbox create rejects invalid selinux disable environment before loading config", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const previousValue = process.env.AGENT_INFRA_SELINUX_DISABLE;
 
@@ -223,7 +223,7 @@ test("sandbox create rejects invalid selinux disable environment before loading 
   }
 });
 
-test("sandbox rm cleans per-branch shell config dir", () => {
+void test("sandbox rm cleans per-branch shell config dir", () => {
   const tmpDir = createTempDir("agent-infra-sandbox-rm-shell-config-");
   const project = "demo";
 
@@ -291,7 +291,7 @@ function sandboxRow(
   return `${name}\tUp 1 minute\t${project}.sandbox.branch=${branch},${project}.sandbox=true,${project}.sandbox.workspace-mode=${workspaceMode}${taskLabel}`;
 }
 
-test("sandbox rm --unbound --yes routes each unbound branch through rmOne cleanup", () => {
+void test("sandbox rm --unbound --yes routes each unbound branch through rmOne cleanup", () => {
   const tmpDir = createTempDir("agent-infra-rm-all-yes-");
   const project = "demo";
   try {
@@ -319,7 +319,7 @@ test("sandbox rm --unbound --yes routes each unbound branch through rmOne cleanu
   }
 });
 
-test("sandbox rm --unbound validates every target before deleting the first one", () => {
+void test("sandbox rm --unbound validates every target before deleting the first one", () => {
   const tmpDir = createTempDir("agent-infra-rm-unbound-invalid-target-");
   try {
     const fixture = writeSandboxEngineFixture(tmpDir, {
@@ -344,7 +344,7 @@ test("sandbox rm --unbound validates every target before deleting the first one"
   }
 });
 
-test("sandbox rm removes only the matching task-bound container when its task record is missing", () => {
+void test("sandbox rm removes only the matching task-bound container when its task record is missing", () => {
   const tmpDir = createTempDir("agent-infra-rm-missing-task-record-");
   const taskId = "TASK-20260101-000105";
   const branch = "feature/missing-task-record";
@@ -368,7 +368,7 @@ test("sandbox rm removes only the matching task-bound container when its task re
   }
 });
 
-test("sandbox rm rejects a missing task record with multiple sandbox branches", () => {
+void test("sandbox rm rejects a missing task record with multiple sandbox branches", () => {
   const tmpDir = createTempDir("agent-infra-rm-ambiguous-task-record-");
   const taskId = "TASK-20260101-000106";
   try {
@@ -390,7 +390,7 @@ test("sandbox rm rejects a missing task record with multiple sandbox branches", 
   }
 });
 
-test("sandbox rm rejects an unmapped short id before sandbox cleanup side effects", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox rm rejects an unmapped short id before sandbox cleanup side effects", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-rm-missing-short-id-");
   try {
     const fixture = writeSandboxEngineFixture(tmpDir, { project: "demo" });
@@ -411,7 +411,7 @@ test("sandbox rm rejects an unmapped short id before sandbox cleanup side effect
   }
 });
 
-test("sandbox rm --unbound --yes preserves active short-id sandboxes and removes task sandboxes with released short ids", () => {
+void test("sandbox rm --unbound --yes preserves active short-id sandboxes and removes task sandboxes with released short ids", () => {
   const tmpDir = createTempDir("agent-infra-rm-unbound-task-states-");
   const tasks = [
     { state: "active", taskId: "TASK-20260101-000101", branch: "feature/remove-active", container: "sb-remove-active" },
@@ -451,7 +451,7 @@ test("sandbox rm --unbound --yes preserves active short-id sandboxes and removes
   }
 });
 
-test("sandbox rm --unbound --yes preserves a branch-only row tied to an active task", () => {
+void test("sandbox rm --unbound --yes preserves a branch-only row tied to an active task", () => {
   const tmpDir = createTempDir("agent-infra-rm-unbound-active-branch-");
   const taskId = "TASK-20260101-000105";
   const branch = "feature/active-branch";
@@ -476,7 +476,7 @@ test("sandbox rm --unbound --yes preserves a branch-only row tied to an active t
   }
 });
 
-test("sandbox rm --unbound --yes preserves branch state shared with a task-bound row", () => {
+void test("sandbox rm --unbound --yes preserves branch state shared with a task-bound row", () => {
   const tmpDir = createTempDir("agent-infra-rm-unbound-shared-branch-");
   const branch = "feature/shared-branch";
   try {
@@ -500,7 +500,7 @@ test("sandbox rm --unbound --yes preserves branch state shared with a task-bound
   }
 });
 
-test("sandbox rm --unbound --yes preserves a task-bound row sharing a branch with an active task", () => {
+void test("sandbox rm --unbound --yes preserves a task-bound row sharing a branch with an active task", () => {
   const tmpDir = createTempDir("agent-infra-rm-unbound-terminal-active-branch-");
   const branch = "feature/terminal-active-branch";
   const oldTaskId = "TASK-20260101-000107";
@@ -527,7 +527,7 @@ test("sandbox rm --unbound --yes preserves a task-bound row sharing a branch wit
   }
 });
 
-test("sandbox rm --unbound --yes preserves a task-bound row when its branch label differs from the task record", () => {
+void test("sandbox rm --unbound --yes preserves a task-bound row when its branch label differs from the task record", () => {
   const tmpDir = createTempDir("agent-infra-rm-unbound-mismatched-task-branch-");
   const taskId = "TASK-20260101-000109";
   const labeledBranch = "feature/container-label";
@@ -556,7 +556,7 @@ test("sandbox rm --unbound --yes preserves a task-bound row when its branch labe
   }
 });
 
-test("sandbox rm --unbound --yes preserves rows with invalid identity or missing branch", () => {
+void test("sandbox rm --unbound --yes preserves rows with invalid identity or missing branch", () => {
   const tmpDir = createTempDir("agent-infra-rm-unbound-invalid-identity-");
   try {
     const fixture = writeSandboxEngineFixture(tmpDir, {
@@ -579,7 +579,7 @@ test("sandbox rm --unbound --yes preserves rows with invalid identity or missing
   }
 });
 
-test("sandbox rm --all returns a migration error before loading project config", () => {
+void test("sandbox rm --all returns a migration error before loading project config", () => {
   const tmpDir = createTempDir("agent-infra-rm-all-removed-");
   try {
     const result = spawnSync(process.execPath, cliArgs("sandbox", "rm", "--all"), {
@@ -595,7 +595,7 @@ test("sandbox rm --all returns a migration error before loading project config",
   }
 });
 
-test("managed sandbox fs helpers remove only paths under the managed root", async () => {
+void test("managed sandbox fs helpers remove only paths under the managed root", async () => {
   const managedFs = await loadFreshEsm<ManagedFsModule>("lib/sandbox/managed-fs.js");
   const tmpDir = createTempDir("agent-infra-managed-fs-");
   const root = path.join(tmpDir, "root");
@@ -616,7 +616,7 @@ test("managed sandbox fs helpers remove only paths under the managed root", asyn
   }
 });
 
-test("sandbox create warns and continues past missing Claude credentials", () => {
+void test("sandbox create warns and continues past missing Claude credentials", () => {
   const tmpDir = createTempDir("agent-infra-sandbox-create-no-credentials-");
   const project = `sandbox-no-leak-${process.pid}-${Date.now()}`;
   const dockerfilePrefix = `${project}-sandbox-`;
@@ -659,7 +659,7 @@ test("sandbox create warns and continues past missing Claude credentials", () =>
   }
 });
 
-test("sandbox create keeps a clean runtime-only workspace and does not mount the host ssh directory", () => {
+void test("sandbox create keeps a clean runtime-only workspace and does not mount the host ssh directory", () => {
   const tmpDir = createTempDir("agent-infra-sandbox-create-no-ssh-");
 
   try {
@@ -745,7 +745,7 @@ test("sandbox create keeps a clean runtime-only workspace and does not mount the
   }
 });
 
-test("sandbox create runs the configured project init command in the mounted workspace", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("sandbox create runs the configured project init command in the mounted workspace", onPlatforms("linux", "darwin", "win32"), async () => {
   const tmpDir = createTempDir("agent-infra-sandbox-project-init-");
   let controlRoot = path.join(tmpDir, ".agent-infra", "sandbox-control", "not-created");
 
@@ -786,7 +786,7 @@ test("sandbox create runs the configured project init command in the mounted wor
   }
 });
 
-test("sandbox create does not rerun project init for an existing worktree", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("sandbox create does not rerun project init for an existing worktree", onPlatforms("linux", "darwin", "win32"), async () => {
   const tmpDir = createTempDir("agent-infra-sandbox-project-init-existing-worktree-");
   let controlRoot = path.join(tmpDir, ".agent-infra", "sandbox-control", "not-created");
 
@@ -832,7 +832,7 @@ test("sandbox create does not rerun project init for an existing worktree", onPl
   }
 });
 
-test("sandbox create reports project init failure and preserves the failed sandbox for diagnosis", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("sandbox create reports project init failure and preserves the failed sandbox for diagnosis", onPlatforms("linux", "darwin", "win32"), async () => {
   const tmpDir = createTempDir("agent-infra-sandbox-project-init-fail-");
   let controlRoot = path.join(tmpDir, ".agent-infra", "sandbox-control", "not-created");
 
@@ -877,7 +877,7 @@ test("sandbox create reports project init failure and preserves the failed sandb
   }
 });
 
-test("sandbox create retries project init after a failed create on the same worktree", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("sandbox create retries project init after a failed create on the same worktree", onPlatforms("linux", "darwin", "win32"), async () => {
   const tmpDir = createTempDir("agent-infra-sandbox-project-init-retry-");
   let controlRoot = path.join(tmpDir, ".agent-infra", "sandbox-control", "not-created");
 
@@ -927,7 +927,7 @@ test("sandbox create retries project init after a failed create on the same work
   }
 });
 
-test("task-bound sandbox create keeps Git clean and exposes only the scoped writable task", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("task-bound sandbox create keeps Git clean and exposes only the scoped writable task", onPlatforms("linux", "darwin", "win32"), async () => {
   const tmpDir = createTempDir("agent-infra-sandbox-create-task-bound-");
   const taskId = "TASK-20260301-000001";
   const siblingTaskId = "TASK-20260301-000002";
@@ -1019,7 +1019,7 @@ test("task-bound sandbox create keeps Git clean and exposes only the scoped writ
   }
 });
 
-test("assertBranchAvailable allows branches that are not checked out in any worktree", async () => {
+void test("assertBranchAvailable allows branches that are not checked out in any worktree", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   assert.doesNotThrow(() => sandboxCreate.assertBranchAvailable("/repo", "feature/demo", {
@@ -1031,7 +1031,7 @@ test("assertBranchAvailable allows branches that are not checked out in any work
   }));
 });
 
-test("assertBranchAvailable rejects branches that are already checked out", async () => {
+void test("assertBranchAvailable rejects branches that are already checked out", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   assert.throws(() => sandboxCreate.assertBranchAvailable("/repo", "feature/demo", {
@@ -1043,7 +1043,7 @@ test("assertBranchAvailable rejects branches that are already checked out", asyn
   }), /already checked out/);
 });
 
-test("assertBranchAvailable reports the conflicting worktree path", async () => {
+void test("assertBranchAvailable reports the conflicting worktree path", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   assert.throws(() => sandboxCreate.assertBranchAvailable("/repo", "feature/demo", {
@@ -1058,7 +1058,7 @@ test("assertBranchAvailable reports the conflicting worktree path", async () => 
   }), /\/tmp\/demo-worktree/);
 });
 
-test("assertBranchAvailable allows the current sandbox worktree to reuse the checked out branch", async () => {
+void test("assertBranchAvailable allows the current sandbox worktree to reuse the checked out branch", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   assert.doesNotThrow(() => sandboxCreate.assertBranchAvailable(
@@ -1075,7 +1075,7 @@ test("assertBranchAvailable allows the current sandbox worktree to reuse the che
   ));
 });
 
-test(
+void test(
   "assertBranchAvailable treats WSL mount and Windows drive paths as the same worktree",
   onPlatforms("win32"),
   async () => {
@@ -1096,7 +1096,7 @@ test(
   }
 );
 
-test("ensureSandboxAliasesFile creates the default aliases once", async () => {
+void test("ensureSandboxAliasesFile creates the default aliases once", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-sandbox-aliases-defaults-");
 
@@ -1122,7 +1122,7 @@ test("ensureSandboxAliasesFile creates the default aliases once", async () => {
   }
 });
 
-test("ensureSandboxAliasesFile creates parent directories for the consolidated alias path", async () => {
+void test("ensureSandboxAliasesFile creates parent directories for the consolidated alias path", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-sandbox-aliases-nested-");
 
@@ -1136,7 +1136,7 @@ test("ensureSandboxAliasesFile creates parent directories for the consolidated a
   }
 });
 
-test("ensureSandboxAliasesFile upgrades legacy generated alias files", async () => {
+void test("ensureSandboxAliasesFile upgrades legacy generated alias files", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-sandbox-aliases-upgrade-");
   const aliasesPath = path.join(tmpDir, ".agent-infra", "aliases", "sandbox.sh");
@@ -1167,7 +1167,7 @@ test("ensureSandboxAliasesFile upgrades legacy generated alias files", async () 
   }
 });
 
-test("ensureSandboxAliasesFile writes OpenCode full yolo permissions", async () => {
+void test("ensureSandboxAliasesFile writes OpenCode full yolo permissions", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-sandbox-aliases-opencode-full-yolo-");
 
@@ -1184,7 +1184,7 @@ test("ensureSandboxAliasesFile writes OpenCode full yolo permissions", async () 
   }
 });
 
-test("ensureSandboxAliasesFile upgrades legacy OpenCode aliases to full yolo permissions", async () => {
+void test("ensureSandboxAliasesFile upgrades legacy OpenCode aliases to full yolo permissions", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-sandbox-aliases-opencode-upgrade-full-yolo-");
   const aliasesPath = path.join(tmpDir, ".agent-infra", "aliases", "sandbox.sh");
@@ -1204,13 +1204,13 @@ test("ensureSandboxAliasesFile upgrades legacy OpenCode aliases to full yolo per
   }
 });
 
-test("assertValidBranchName rejects invalid branch names", async () => {
+void test("assertValidBranchName rejects invalid branch names", async () => {
   const sandboxConstants = await loadFreshEsm<typeof import("../../../lib/sandbox/constants.ts")>("lib/sandbox/constants.js");
 
   assert.throws(() => sandboxConstants.assertValidBranchName("bad branch name"), /Invalid branch name/);
 });
 
-test("share helpers compose project share namespace under shareBase", async () => {
+void test("share helpers compose project share namespace under shareBase", async () => {
   const sandboxConstants = await loadFreshEsm<typeof import("../../../lib/sandbox/constants.ts")>("lib/sandbox/constants.js");
   const config = { shareBase: "/tmp/share/demo" };
 
@@ -1221,7 +1221,7 @@ test("share helpers compose project share namespace under shareBase", async () =
   );
 });
 
-test("shell config helpers compose branch dirs under shellConfigBase", async () => {
+void test("shell config helpers compose branch dirs under shellConfigBase", async () => {
   const sandboxConstants = await loadFreshEsm<typeof import("../../../lib/sandbox/constants.ts")>("lib/sandbox/constants.js");
   const config = { shellConfigBase: "/tmp/config/demo" };
 
@@ -1232,7 +1232,7 @@ test("shell config helpers compose branch dirs under shellConfigBase", async () 
   ]);
 });
 
-test("sandbox ls format is engine-neutral and embeds raw Labels", async () => {
+void test("sandbox ls format is engine-neutral and embeds raw Labels", async () => {
   const { containerListFormat } = await loadFreshEsm<typeof import("../../../lib/sandbox/commands/list-running.ts")>("lib/sandbox/commands/list-running.js");
 
   assert.equal(
@@ -1241,7 +1241,7 @@ test("sandbox ls format is engine-neutral and embeds raw Labels", async () => {
   );
 });
 
-test("sandbox ls runtime hint explains active branch protection for SHORT '-'", () => {
+void test("sandbox ls runtime hint explains active branch protection for SHORT '-'", () => {
   const tmpDir = createTempDir("agent-infra-ls-short-cleanup-hint-");
   const taskId = "TASK-20260101-000107";
   try {
@@ -1261,7 +1261,7 @@ test("sandbox ls runtime hint explains active branch protection for SHORT '-'", 
   }
 });
 
-test("sandbox ls formatContainerTable aligns header and rows by column width", async () => {
+void test("sandbox ls formatContainerTable aligns header and rows by column width", async () => {
   const { formatContainerTable } = await loadFreshEsm<typeof import("../../../lib/sandbox/commands/ls.ts")>("lib/sandbox/commands/ls.js");
 
   const rows = [
@@ -1297,7 +1297,7 @@ test("sandbox ls formatContainerTable aligns header and rows by column width", a
   }
 });
 
-test("sandbox list-running parseSandboxRows tags running rows by 'Up ' prefix", async () => {
+void test("sandbox list-running parseSandboxRows tags running rows by 'Up ' prefix", async () => {
   const { parseSandboxRows } = await loadFreshEsm<typeof import("../../../lib/sandbox/commands/list-running.ts")>("lib/sandbox/commands/list-running.js");
 
   assert.deepEqual(parseSandboxRows("", "agent-infra.branch"), []);
@@ -1321,7 +1321,7 @@ test("sandbox list-running parseSandboxRows tags running rows by 'Up ' prefix", 
   assert.equal(rows[3]!.running, true);
 });
 
-test("sandbox list-running preserves task-bound labels for completed tasks", async () => {
+void test("sandbox list-running preserves task-bound labels for completed tasks", async () => {
   const { parseSandboxRows } = await loadFreshEsm<typeof import("../../../lib/sandbox/commands/list-running.ts")>("lib/sandbox/commands/list-running.js");
   const rows = parseSandboxRows(
     "demo-completed\tUp 5 minutes\tdemo.sandbox.branch=feature/completed,demo.sandbox.workspace-mode=task-bound,demo.sandbox.task-id=TASK-20260301-000001",
@@ -1340,7 +1340,7 @@ test("sandbox list-running preserves task-bound labels for completed tasks", asy
   });
 });
 
-test("sandbox list-running sortAndIndexSandboxRows assigns 1-based index to running only", async () => {
+void test("sandbox list-running sortAndIndexSandboxRows assigns 1-based index to running only", async () => {
   const { sortAndIndexSandboxRows } = await loadFreshEsm<typeof import("../../../lib/sandbox/commands/list-running.ts")>("lib/sandbox/commands/list-running.js");
 
   const input = [
@@ -1360,7 +1360,7 @@ test("sandbox list-running sortAndIndexSandboxRows assigns 1-based index to runn
   }
 });
 
-test("sandbox ls parseLabels parses docker label CSV", async () => {
+void test("sandbox ls parseLabels parses docker label CSV", async () => {
   const { parseLabels } = await loadFreshEsm<typeof import("../../../lib/sandbox/commands/ls.ts")>("lib/sandbox/commands/ls.js");
 
   assert.deepEqual(parseLabels(""), {});
@@ -1371,7 +1371,7 @@ test("sandbox ls parseLabels parses docker label CSV", async () => {
   assert.deepEqual(parseLabels("k=v,"), { k: "v" });
 });
 
-test("sandbox prune collects orphaned per-branch dirs while preserving active and shared dirs", async () => {
+void test("sandbox prune collects orphaned per-branch dirs while preserving active and shared dirs", async () => {
   const sandboxPrune = await loadFreshEsm<PruneModule>("lib/sandbox/commands/prune.js");
   const tmpDir = createTempDir("agent-infra-sandbox-prune-collect-");
   const project = "demo";
@@ -1454,7 +1454,7 @@ test("sandbox prune collects orphaned per-branch dirs while preserving active an
   }
 });
 
-test("sandbox prune aborts without deleting when docker ps fails", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox prune aborts without deleting when docker ps fails", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-prune-ps-fails-");
   const project = "demo";
 
@@ -1483,7 +1483,7 @@ test("sandbox prune aborts without deleting when docker ps fails", onPlatforms("
   }
 });
 
-test("sandbox prune --dry-run lists orphans without deleting them", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox prune --dry-run lists orphans without deleting them", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-prune-dry-run-");
   const project = "demo";
 
@@ -1512,7 +1512,7 @@ test("sandbox prune --dry-run lists orphans without deleting them", onPlatforms(
   }
 });
 
-test("sandbox list-running selectSandboxContainer matches by candidate name (covers legacy '-')", async () => {
+void test("sandbox list-running selectSandboxContainer matches by candidate name (covers legacy '-')", async () => {
   const { selectSandboxContainer } = await loadFreshEsm<typeof import("../../../lib/sandbox/commands/list-running.ts")>("lib/sandbox/commands/list-running.js");
 
   const rows = [
@@ -1538,7 +1538,7 @@ test("sandbox list-running selectSandboxContainer matches by candidate name (cov
   assert.equal(selectSandboxContainer(rows, ["demo-dev-nope"]), null);
 });
 
-test("sandbox exec recognizes --recreate only before the target", async () => {
+void test("sandbox exec recognizes --recreate only before the target", async () => {
   const { parseEnterArgs } = await loadFreshEsm<typeof import("../../../lib/sandbox/commands/enter.ts")>("lib/sandbox/commands/enter.js");
 
   assert.deepEqual(parseEnterArgs(["--recreate", "feature/demo", "echo", "ok"]), {
@@ -1553,7 +1553,7 @@ test("sandbox exec recognizes --recreate only before the target", async () => {
   });
 });
 
-test("sandbox start boots a stopped container for the branch", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox start boots a stopped container for the branch", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-start-exited-");
 
   try {
@@ -1577,7 +1577,7 @@ test("sandbox start boots a stopped container for the branch", onPlatforms("linu
   }
 });
 
-test("sandbox start requires explicit recreation when no container is found", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox start requires explicit recreation when no container is found", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-start-missing-");
 
   try {
@@ -1594,7 +1594,7 @@ test("sandbox start requires explicit recreation when no container is found", on
   }
 });
 
-test("sandbox start is a no-op when the container is already running", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox start is a no-op when the container is already running", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-start-running-");
 
   try {
@@ -1686,7 +1686,7 @@ for (const containerPresent of [true, false]) {
   });
 }
 
-test("sandbox exec --recreate does not rerun project init for an existing sandbox", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox exec --recreate does not rerun project init for an existing sandbox", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-exec-recreate-init-");
 
   try {
@@ -1721,7 +1721,7 @@ test("sandbox exec --recreate does not rerun project init for an existing sandbo
   }
 });
 
-test("sandbox start surfaces a distinct error when docker start fails", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox start surfaces a distinct error when docker start fails", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-start-fail-");
 
   try {
@@ -1743,7 +1743,7 @@ test("sandbox start surfaces a distinct error when docker start fails", onPlatfo
   }
 });
 
-test("sandbox start resolves a task short id to its branch container", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox start resolves a task short id to its branch container", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-start-short-id-");
 
   try {
@@ -1799,7 +1799,7 @@ test("sandbox start resolves a task short id to its branch container", onPlatfor
   }
 });
 
-test("sandbox create identity conflict recommends container-only task recovery", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox create identity conflict recommends container-only task recovery", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-create-identity-conflict-");
   const taskId = "TASK-20260301-000001";
   const branch = "registry-branch";

@@ -34,7 +34,7 @@ function readmeFragments(markdown: string, filename: string): string[] {
     .map((match) => decodeURIComponent(match[1] ?? ""));
 }
 
-test("ensureDotfilesReadme creates dotfiles directory and README", async () => {
+void test("ensureDotfilesReadme creates dotfiles directory and README", async () => {
   const scaffold = await loadFreshEsm<ReadmeScaffoldModule>("lib/sandbox/readme-scaffold.js");
   const tmpDir = createTempDir("agent-infra-dotfiles-readme-create-");
   const dotfilesDir = path.join(tmpDir, "dotfiles");
@@ -52,7 +52,7 @@ test("ensureDotfilesReadme creates dotfiles directory and README", async () => {
   }
 });
 
-test("ensureDotfilesReadme preserves an existing README byte-for-byte", async () => {
+void test("ensureDotfilesReadme preserves an existing README byte-for-byte", async () => {
   const scaffold = await loadFreshEsm<ReadmeScaffoldModule>("lib/sandbox/readme-scaffold.js");
   const tmpDir = createTempDir("agent-infra-dotfiles-readme-existing-");
   const dotfilesDir = path.join(tmpDir, "dotfiles");
@@ -73,7 +73,7 @@ test("ensureDotfilesReadme preserves an existing README byte-for-byte", async ()
   }
 });
 
-test("ensureDotfilesReadme writes README when directory exists and README is missing", async () => {
+void test("ensureDotfilesReadme writes README when directory exists and README is missing", async () => {
   const scaffold = await loadFreshEsm<ReadmeScaffoldModule>("lib/sandbox/readme-scaffold.js");
   const tmpDir = createTempDir("agent-infra-dotfiles-readme-missing-");
   const dotfilesDir = path.join(tmpDir, "dotfiles");
@@ -90,7 +90,7 @@ test("ensureDotfilesReadme writes README when directory exists and README is mis
   }
 });
 
-test("ensureDotfilesReadme warns and continues when writing fails", async () => {
+void test("ensureDotfilesReadme warns and continues when writing fails", async () => {
   const scaffold = await loadFreshEsm<ReadmeScaffoldModule>("lib/sandbox/readme-scaffold.js");
   const warnings: string[] = [];
   const fsModule: ScaffoldFs = {
@@ -111,7 +111,7 @@ test("ensureDotfilesReadme warns and continues when writing fails", async () => 
   assert.match(warnings[0] ?? "", /EACCES/);
 });
 
-test("ensureDotfilesReadme treats EEXIST during write as an idempotent skip", async () => {
+void test("ensureDotfilesReadme treats EEXIST during write as an idempotent skip", async () => {
   const scaffold = await loadFreshEsm<ReadmeScaffoldModule>("lib/sandbox/readme-scaffold.js");
   const warnings: string[] = [];
   const fsModule: ScaffoldFs = {
@@ -130,7 +130,7 @@ test("ensureDotfilesReadme treats EEXIST during write as an idempotent skip", as
   assert.equal(warnings.length, 0);
 });
 
-test("ensureShareCommonReadme creates README under the common share directory", async () => {
+void test("ensureShareCommonReadme creates README under the common share directory", async () => {
   const scaffold = await loadFreshEsm<ReadmeScaffoldModule>("lib/sandbox/readme-scaffold.js");
   const tmpDir = createTempDir("agent-infra-share-common-readme-create-");
 
@@ -146,7 +146,7 @@ test("ensureShareCommonReadme creates README under the common share directory", 
   }
 });
 
-test("ensureShareCommonReadme preserves an existing README byte-for-byte", async () => {
+void test("ensureShareCommonReadme preserves an existing README byte-for-byte", async () => {
   const scaffold = await loadFreshEsm<ReadmeScaffoldModule>("lib/sandbox/readme-scaffold.js");
   const tmpDir = createTempDir("agent-infra-share-common-readme-existing-");
   const readmePath = path.join(tmpDir, "common", "README.md");
@@ -166,7 +166,7 @@ test("ensureShareCommonReadme preserves an existing README byte-for-byte", async
   }
 });
 
-test("ensureShareCommonReadme warns and skips writing when mkdir fails", async () => {
+void test("ensureShareCommonReadme warns and skips writing when mkdir fails", async () => {
   const scaffold = await loadFreshEsm<ReadmeScaffoldModule>("lib/sandbox/readme-scaffold.js");
   const warnings: string[] = [];
   let writeCalled = false;
@@ -190,7 +190,7 @@ test("ensureShareCommonReadme warns and skips writing when mkdir fails", async (
   assert.match(warnings[0] ?? "", /EACCES/);
 });
 
-test("ensureShareBranchReadme uses the sanitized branch share directory", async () => {
+void test("ensureShareBranchReadme uses the sanitized branch share directory", async () => {
   const scaffold = await loadFreshEsm<ReadmeScaffoldModule>("lib/sandbox/readme-scaffold.js");
   const tmpDir = createTempDir("agent-infra-share-branch-readme-create-");
 
@@ -206,7 +206,7 @@ test("ensureShareBranchReadme uses the sanitized branch share directory", async 
   }
 });
 
-test("ensureShareBranchReadme preserves an existing README byte-for-byte", async () => {
+void test("ensureShareBranchReadme preserves an existing README byte-for-byte", async () => {
   const scaffold = await loadFreshEsm<ReadmeScaffoldModule>("lib/sandbox/readme-scaffold.js");
   const tmpDir = createTempDir("agent-infra-share-branch-readme-existing-");
   const readmePath = path.join(tmpDir, "branches", "feat..x", "README.md");
@@ -226,7 +226,7 @@ test("ensureShareBranchReadme preserves an existing README byte-for-byte", async
   }
 });
 
-test("ensureShareBranchReadme warns and continues when writing fails", async () => {
+void test("ensureShareBranchReadme warns and continues when writing fails", async () => {
   const scaffold = await loadFreshEsm<ReadmeScaffoldModule>("lib/sandbox/readme-scaffold.js");
   const warnings: string[] = [];
   const fsModule: ScaffoldFs = {
@@ -247,7 +247,7 @@ test("ensureShareBranchReadme warns and continues when writing fails", async () 
   assert.match(warnings[0] ?? "", /EACCES/);
 });
 
-test("ensureSandboxDiscoveryReadmes returns dotfiles common and branch results in order", async () => {
+void test("ensureSandboxDiscoveryReadmes returns dotfiles common and branch results in order", async () => {
   const scaffold = await loadFreshEsm<ReadmeScaffoldModule>("lib/sandbox/readme-scaffold.js");
   const tmpDir = createTempDir("agent-infra-discovery-readmes-order-");
   const dotfilesDir = path.join(tmpDir, "dotfiles");
@@ -267,7 +267,7 @@ test("ensureSandboxDiscoveryReadmes returns dotfiles common and branch results i
   }
 });
 
-test("ensureSandboxDiscoveryReadmes continues after one scaffold write fails", async () => {
+void test("ensureSandboxDiscoveryReadmes continues after one scaffold write fails", async () => {
   const scaffold = await loadFreshEsm<ReadmeScaffoldModule>("lib/sandbox/readme-scaffold.js");
   const tmpDir = createTempDir("agent-infra-discovery-readmes-failure-");
   const dotfilesDir = path.join(tmpDir, "dotfiles");
@@ -299,7 +299,7 @@ test("ensureSandboxDiscoveryReadmes continues after one scaffold write fails", a
   }
 });
 
-test("scaffold README links point to headings that exist in the docs sandbox pages", async () => {
+void test("scaffold README links point to headings that exist in the docs sandbox pages", async () => {
   const scaffold = await loadFreshEsm<ReadmeScaffoldModule>("lib/sandbox/readme-scaffold.js");
   const tmpDir = createTempDir("agent-infra-readme-anchor-check-");
   const dotfilesDir = path.join(tmpDir, "dotfiles");

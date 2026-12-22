@@ -9,7 +9,7 @@ import { getProcessStartTime, isProcessAlive } from '../../../lib/process-state.
 import { terminateSandboxControlExecution } from '../../../lib/sandbox/control/state.ts';
 import type { SandboxControlExecution } from '../../../lib/sandbox/control/protocol.ts';
 
-test('buildProcessTreeStopCommand targets the whole execution tree', () => {
+void test('buildProcessTreeStopCommand targets the whole execution tree', () => {
   assert.deepEqual(buildProcessTreeStopCommand(42, 'win32'), {
     kind: 'exec', command: 'taskkill', args: ['/PID', '42', '/T', '/F']
   });
@@ -21,7 +21,7 @@ test('buildProcessTreeStopCommand targets the whole execution tree', () => {
   });
 });
 
-test('sandbox execution termination waits for the entire POSIX process group', onPlatforms('linux', 'darwin'), () => {
+void test('sandbox execution termination waits for the entire POSIX process group', onPlatforms('linux', 'darwin'), () => {
   const root = createTempDir('sandbox-process-group-');
   const childPidPath = path.join(root, 'child.pid');
   const leader = spawn(process.execPath, ['-e', [

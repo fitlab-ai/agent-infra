@@ -98,7 +98,7 @@ function appendLegacyInvalidationHistory(taskDir: string): void {
   write(taskPath, `${fs.readFileSync(taskPath, "utf8")}\n## 产物失效记录\n\nmalformed legacy history\n`);
 }
 
-test("review-fact accepts an approved clean committed range with an independent diff base", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review-fact accepts an approved clean committed range with an independent diff base", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-review-fact-committed-range-", async (tempRoot) => {
     const { taskDir, previous, baseline } = setupRepo(tempRoot);
     write(path.join(taskDir, "task.md"), taskContent(baseline));
@@ -154,7 +154,7 @@ function addCompletionEvidence(taskDir: string): void {
   fs.writeFileSync(taskPath, task);
 }
 
-test("review-fact accepts an approved report whose HEAD, baseline, fingerprint, and task fact agree", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review-fact accepts an approved report whose HEAD, baseline, fingerprint, and task fact agree", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-review-fact-ok-", async (tempRoot) => {
     const { taskDir, baseline } = setupRepo(tempRoot);
     write(path.join(taskDir, "task.md"), taskContent(baseline));
@@ -166,7 +166,7 @@ test("review-fact accepts an approved report whose HEAD, baseline, fingerprint, 
   });
 });
 
-test("review-fact remains valid after a later Watch PR activity and requires report completion evidence", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review-fact remains valid after a later Watch PR activity and requires report completion evidence", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-review-fact-later-watch-pr-", async (tempRoot) => {
     const { taskDir, baseline } = setupRepo(tempRoot);
     const task = taskContent(baseline).replace(
@@ -202,7 +202,7 @@ async function runCheckWithoutAttaching(taskDir: string) {
   return { result, payload: parseValidatorPayload(result.stdout) };
 }
 
-test("review-fact rejects an approved report when last_reviewed_commit is stale", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review-fact rejects an approved report when last_reviewed_commit is stale", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-review-fact-stale-", async (tempRoot) => {
     const { taskDir, previous, baseline } = setupRepo(tempRoot);
     write(path.join(taskDir, "task.md"), taskContent(previous));
@@ -215,7 +215,7 @@ test("review-fact rejects an approved report when last_reviewed_commit is stale"
   });
 });
 
-test("review-fact ignores malformed legacy invalidation history", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review-fact ignores malformed legacy invalidation history", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-review-fact-legacy-history-", async (tempRoot) => {
     const { taskDir, baseline } = setupRepo(tempRoot);
     write(path.join(taskDir, "task.md"), taskContent(baseline));
@@ -228,7 +228,7 @@ test("review-fact ignores malformed legacy invalidation history", onPlatforms("l
   });
 });
 
-test("review-fact rejects an approved report when last_reviewed_commit is missing", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review-fact rejects an approved report when last_reviewed_commit is missing", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-review-fact-missing-", async (tempRoot) => {
     const { taskDir, baseline } = setupRepo(tempRoot);
     write(path.join(taskDir, "task.md"), taskContent());
@@ -241,7 +241,7 @@ test("review-fact rejects an approved report when last_reviewed_commit is missin
   });
 });
 
-test("review-fact rejects a valid report when the task delivery target is missing", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review-fact rejects a valid report when the task delivery target is missing", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-review-fact-unbound-target-", async (tempRoot) => {
     const { taskDir, baseline } = setupRepo(tempRoot);
     write(path.join(taskDir, "task.md"), taskContent(baseline, false));
@@ -254,7 +254,7 @@ test("review-fact rejects a valid report when the task delivery target is missin
   });
 });
 
-test("review-fact rejects a report missing immutable target or reviewed head evidence", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review-fact rejects a report missing immutable target or reviewed head evidence", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-review-fact-missing-mdr-", async (tempRoot) => {
     const { taskDir, baseline } = setupRepo(tempRoot);
     write(path.join(taskDir, "task.md"), taskContent(baseline));
@@ -276,7 +276,7 @@ test("review-fact rejects a report missing immutable target or reviewed head evi
   });
 });
 
-test("review-fact rejects a report whose baseline does not match HEAD", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review-fact rejects a report whose baseline does not match HEAD", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-review-fact-head-", async (tempRoot) => {
     const { taskDir, previous } = setupRepo(tempRoot);
     write(path.join(taskDir, "task.md"), taskContent(previous));
@@ -289,7 +289,7 @@ test("review-fact rejects a report whose baseline does not match HEAD", onPlatfo
   });
 });
 
-test("review-fact rejects a report whose fingerprint does not match the reviewed worktree", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review-fact rejects a report whose fingerprint does not match the reviewed worktree", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-review-fact-fingerprint-", async (tempRoot) => {
     const { taskDir, baseline } = setupRepo(tempRoot);
     write(path.join(taskDir, "task.md"), taskContent(baseline));
@@ -303,7 +303,7 @@ test("review-fact rejects a report whose fingerprint does not match the reviewed
   });
 });
 
-test("review-fact rejects a report whose snapshot tree does not match the reviewed worktree", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review-fact rejects a report whose snapshot tree does not match the reviewed worktree", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-review-fact-tree-", async (tempRoot) => {
     const { taskDir, baseline } = setupRepo(tempRoot);
     write(path.join(taskDir, "task.md"), taskContent(baseline));
@@ -317,7 +317,7 @@ test("review-fact rejects a report whose snapshot tree does not match the review
   });
 });
 
-test("review-fact does not require a task review commit for a non-approved report", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review-fact does not require a task review commit for a non-approved report", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-review-fact-changes-", async (tempRoot) => {
     const { taskDir, baseline } = setupRepo(tempRoot);
     write(path.join(taskDir, "task.md"), taskContent());
@@ -329,7 +329,7 @@ test("review-fact does not require a task review commit for a non-approved repor
   });
 });
 
-test("review-fact rejects an uncommitted snapshot until its changes are committed", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review-fact rejects an uncommitted snapshot until its changes are committed", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-review-fact-uncommitted-", async (tempRoot) => {
     const { taskDir, baseline } = setupRepo(tempRoot);
     write(path.join(tempRoot, ".agents/skills/x.md"), "base\nreviewed\nuncommitted\n");
@@ -343,7 +343,7 @@ test("review-fact rejects an uncommitted snapshot until its changes are committe
   });
 });
 
-test("review-fact validates the task branch worktree instead of the task workspace directory", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("review-fact validates the task branch worktree instead of the task workspace directory", onPlatforms("linux", "darwin", "win32"), async () => {
   await withTempRoot("agent-infra-review-fact-task-worktree-", async (tempRoot) => {
     const { baseline } = setupRepo(tempRoot);
     const branch = "feature/review-fact";

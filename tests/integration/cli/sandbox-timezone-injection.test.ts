@@ -45,7 +45,7 @@ function spawnSandboxCli(
   });
 }
 
-test("sandbox create injects the detected host timezone into docker run", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox create injects the detected host timezone into docker run", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-create-tz-");
 
   try {
@@ -74,7 +74,7 @@ test("sandbox create injects the detected host timezone into docker run", onPlat
   }
 });
 
-test("sandbox exec injects the detected host timezone into docker exec", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox exec injects the detected host timezone into docker exec", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-exec-tz-");
 
   try {

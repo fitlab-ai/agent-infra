@@ -120,7 +120,7 @@ function canonicalAgentClients(enabled: readonly string[]) {
   }));
 }
 
-test("syncTemplates: canonical agentClients keep full built-in client behavior", async () => {
+void test("syncTemplates: canonical agentClients keep full built-in client behavior", async () => {
   const tmpDir = createTempDir("ai-tui-default-");
   try {
     const projectRoot = path.join(tmpDir, "project");
@@ -145,7 +145,7 @@ test("syncTemplates: canonical agentClients keep full built-in client behavior",
   }
 });
 
-test("syncTemplates: canonical client subset skips owned managed/merged entries", async () => {
+void test("syncTemplates: canonical client subset skips owned managed/merged entries", async () => {
   const tmpDir = createTempDir("ai-tui-subset-");
   try {
     const projectRoot = path.join(tmpDir, "project");
@@ -168,7 +168,7 @@ test("syncTemplates: canonical client subset skips owned managed/merged entries"
   }
 });
 
-test("syncTemplates: Claude rules use protected baselines while root CLAUDE.md stays user-owned", async () => {
+void test("syncTemplates: Claude rules use protected baselines while root CLAUDE.md stays user-owned", async () => {
   const tmpDir = createTempDir("ai-claude-owned-assets-");
   try {
     const projectRoot = path.join(tmpDir, "project");
@@ -201,7 +201,7 @@ test("syncTemplates: Claude rules use protected baselines while root CLAUDE.md s
   }
 });
 
-test("syncTemplates: Antigravity uses shared skills without client-owned project assets", async () => {
+void test("syncTemplates: Antigravity uses shared skills without client-owned project assets", async () => {
   const tmpDir = createTempDir("ai-tui-switch-");
   try {
     const projectRoot = path.join(tmpDir, "project");
@@ -234,7 +234,7 @@ test("syncTemplates: Antigravity uses shared skills without client-owned project
   }
 });
 
-test("syncTemplates leaves user-owned command files outside managed paths untouched", async () => {
+void test("syncTemplates leaves user-owned command files outside managed paths untouched", async () => {
   const tmpDir = createTempDir("ai-tui-custom-indep-");
   try {
     const projectRoot = path.join(tmpDir, "project");
@@ -259,7 +259,7 @@ test("syncTemplates leaves user-owned command files outside managed paths untouc
   }
 });
 
-test("syncTemplates: empty canonical state disables every built-in client", async () => {
+void test("syncTemplates: empty canonical state disables every built-in client", async () => {
   const tmpDir = createTempDir("ai-tui-empty-");
   try {
     const projectRoot = path.join(tmpDir, "project");
@@ -286,7 +286,7 @@ test("syncTemplates: empty canonical state disables every built-in client", asyn
   }
 });
 
-test("syncTemplates: ejected entries owned by disabled TUIs are preserved and not removed", async () => {
+void test("syncTemplates: ejected entries owned by disabled TUIs are preserved and not removed", async () => {
   const tmpDir = createTempDir("ai-tui-ejected-");
   try {
     const projectRoot = path.join(tmpDir, "project");
@@ -321,7 +321,7 @@ test("syncTemplates: ejected entries owned by disabled TUIs are preserved and no
   }
 });
 
-test("syncTemplates: canonical agentClients controls assets and rejects incomplete input", async () => {
+void test("syncTemplates: canonical agentClients controls assets and rejects incomplete input", async () => {
   const tmpDir = createTempDir("ai-agent-clients-canonical-");
   try {
     const projectRoot = path.join(tmpDir, "project");
@@ -348,7 +348,7 @@ test("syncTemplates: canonical agentClients controls assets and rejects incomple
   }
 });
 
-test("syncTemplates: disabling Antigravity leaves shared skills untouched", async () => {
+void test("syncTemplates: disabling Antigravity leaves shared skills untouched", async () => {
   const tmpDir = createTempDir("ai-tui-safe-disable-");
   try {
     const projectRoot = path.join(tmpDir, "project");
@@ -378,7 +378,7 @@ test("syncTemplates: disabling Antigravity leaves shared skills untouched", asyn
   }
 });
 
-test("syncTemplates: every built-in client subset converges idempotently", async () => {
+void test("syncTemplates: every built-in client subset converges idempotently", async () => {
   const ids = ["claude-code", "codex", "antigravity-cli", "opencode", "traecli"];
   const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(
     ".agents/skills/update-agent-infra/scripts/sync-templates.js"

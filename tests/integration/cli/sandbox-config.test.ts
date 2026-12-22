@@ -22,7 +22,7 @@ const CANONICAL_AGENT_CLIENTS = [
   { id: "traecli", enabled: true, installInSandbox: true }
 ];
 
-test("loadConfig derives sandbox defaults from .agents/.airc.json", async () => {
+void test("loadConfig derives sandbox defaults from .agents/.airc.json", async () => {
   const sandboxConfig = await loadFreshEsm<typeof import("../../../lib/sandbox/config.ts")>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-config-");
   const previousCwd = process.cwd();
@@ -63,7 +63,7 @@ test("loadConfig derives sandbox defaults from .agents/.airc.json", async () => 
   }
 });
 
-test("loadConfig parses the optional project sandbox init command", async () => {
+void test("loadConfig parses the optional project sandbox init command", async () => {
   const sandboxConfig = await loadFreshEsm<typeof import("../../../lib/sandbox/config.ts")>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-init-command-");
   const previousCwd = process.cwd();
@@ -100,7 +100,7 @@ test("loadConfig parses the optional project sandbox init command", async () => 
   }
 });
 
-test("loadConfig combines canonical Agent Client state with non-client sandbox tools", async () => {
+void test("loadConfig combines canonical Agent Client state with non-client sandbox tools", async () => {
   const sandboxConfig = await loadFreshEsm<typeof import("../../../lib/sandbox/config.ts")>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-canonical-");
   const previousCwd = process.cwd();
@@ -140,7 +140,7 @@ test("loadConfig combines canonical Agent Client state with non-client sandbox t
   }
 });
 
-test("loadConfig parses sandbox refresh interval days", async () => {
+void test("loadConfig parses sandbox refresh interval days", async () => {
   const sandboxConfig = await loadFreshEsm<typeof import("../../../lib/sandbox/config.ts")>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-refresh-interval-");
   const previousCwd = process.cwd();
@@ -191,7 +191,7 @@ test("loadConfig parses sandbox refresh interval days", async () => {
   }
 });
 
-test("dotfilesCacheDir returns project-scoped cache path under .agent-infra cache", async () => {
+void test("dotfilesCacheDir returns project-scoped cache path under .agent-infra cache", async () => {
   const sandboxDotfiles = await loadFreshEsm<typeof import("../../../lib/sandbox/dotfiles.ts")>("lib/sandbox/dotfiles.js");
 
   assert.equal(
@@ -200,7 +200,7 @@ test("dotfilesCacheDir returns project-scoped cache path under .agent-infra cach
   );
 });
 
-test("loadConfig preserves configured sandbox engine", async () => {
+void test("loadConfig preserves configured sandbox engine", async () => {
   const sandboxConfig = await loadFreshEsm<typeof import("../../../lib/sandbox/config.ts")>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-engine-config-");
   const previousCwd = process.cwd();
@@ -231,7 +231,7 @@ test("loadConfig preserves configured sandbox engine", async () => {
   }
 });
 
-test("loadConfig preserves configured darwin-only sandbox engine with platform context", async () => {
+void test("loadConfig preserves configured darwin-only sandbox engine with platform context", async () => {
   const sandboxConfig = await loadFreshEsm<typeof import("../../../lib/sandbox/config.ts")>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-engine-darwin-");
   const previousCwd = process.cwd();
@@ -260,7 +260,7 @@ test("loadConfig preserves configured darwin-only sandbox engine with platform c
   }
 });
 
-test("loadConfig resolves per-platform sandbox engine object for the matching platform", async () => {
+void test("loadConfig resolves per-platform sandbox engine object for the matching platform", async () => {
   const sandboxConfig = await loadFreshEsm<typeof import("../../../lib/sandbox/config.ts")>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-engine-per-platform-");
   const previousCwd = process.cwd();
@@ -291,7 +291,7 @@ test("loadConfig resolves per-platform sandbox engine object for the matching pl
   }
 });
 
-test("loadConfig rejects unsupported sandbox engine values", async () => {
+void test("loadConfig rejects unsupported sandbox engine values", async () => {
   const sandboxConfig = await loadFreshEsm<typeof import("../../../lib/sandbox/config.ts")>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-engine-invalid-");
   const previousCwd = process.cwd();
@@ -321,7 +321,7 @@ test("loadConfig rejects unsupported sandbox engine values", async () => {
   }
 });
 
-test("loadConfig fails when .agents/.airc.json is missing", async () => {
+void test("loadConfig fails when .agents/.airc.json is missing", async () => {
   const sandboxConfig = await loadFreshEsm<typeof import("../../../lib/sandbox/config.ts")>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-missing-config-");
   const previousCwd = process.cwd();
@@ -339,7 +339,7 @@ test("loadConfig fails when .agents/.airc.json is missing", async () => {
   }
 });
 
-test("findRuntimeEngineMismatches reports node runtime engine conflicts", async () => {
+void test("findRuntimeEngineMismatches reports node runtime engine conflicts", async () => {
   const runtimeEngines = await loadFreshEsm<typeof import("../../../lib/sandbox/runtime-engines.ts")>("lib/sandbox/runtime-engines.js");
 
   assert.deepEqual(runtimeEngines.findRuntimeEngineMismatches(["node20"], ">=22"), [
@@ -358,7 +358,7 @@ test("findRuntimeEngineMismatches reports node runtime engine conflicts", async 
   assert.deepEqual(runtimeEngines.findRuntimeEngineMismatches(["java21", "python3"], ">=22"), []);
 });
 
-test("loadConfig warns when sandbox node runtime does not satisfy package engines", async () => {
+void test("loadConfig warns when sandbox node runtime does not satisfy package engines", async () => {
   const sandboxConfig = await loadFreshEsm<typeof import("../../../lib/sandbox/config.ts")>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-engine-mismatch-");
   const previousCwd = process.cwd();
@@ -396,7 +396,7 @@ test("loadConfig warns when sandbox node runtime does not satisfy package engine
   }
 });
 
-test("loadConfig does not warn when sandbox node runtime satisfies package engines", async () => {
+void test("loadConfig does not warn when sandbox node runtime satisfies package engines", async () => {
   const sandboxConfig = await loadFreshEsm<typeof import("../../../lib/sandbox/config.ts")>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-engine-match-");
   const previousCwd = process.cwd();
@@ -433,7 +433,7 @@ test("loadConfig does not warn when sandbox node runtime satisfies package engin
   }
 });
 
-test("loadConfig skips runtime engine warnings for invalid package json", async () => {
+void test("loadConfig skips runtime engine warnings for invalid package json", async () => {
   const sandboxConfig = await loadFreshEsm<typeof import("../../../lib/sandbox/config.ts")>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-invalid-package-");
   const previousCwd = process.cwd();
@@ -466,7 +466,7 @@ test("loadConfig skips runtime engine warnings for invalid package json", async 
   }
 });
 
-test("loadConfig skips runtime engine warnings when a custom Dockerfile is configured", async () => {
+void test("loadConfig skips runtime engine warnings when a custom Dockerfile is configured", async () => {
   const sandboxConfig = await loadFreshEsm<typeof import("../../../lib/sandbox/config.ts")>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-custom-dockerfile-");
   const previousCwd = process.cwd();
@@ -508,7 +508,7 @@ test("loadConfig skips runtime engine warnings when a custom Dockerfile is confi
   }
 });
 
-test("loadConfig uses os.homedir on Windows when HOME is unset", onPlatforms("win32"), async () => {
+void test("loadConfig uses os.homedir on Windows when HOME is unset", onPlatforms("win32"), async () => {
   const sandboxConfig = await loadFreshEsm<typeof import("../../../lib/sandbox/config.ts")>("lib/sandbox/config.js");
   const tmpDir = createTempDir("agent-infra-sandbox-userprofile-");
   const previousCwd = process.cwd();

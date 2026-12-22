@@ -71,7 +71,7 @@ const managedGitHubConfig = [
   "\tinsteadOf = git@github.com:"
 ];
 
-test("hostHasGpgKeys reports whether the host keyring is available", async () => {
+void test("hostHasGpgKeys reports whether the host keyring is available", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   assert.equal(sandboxCreate.hostHasGpgKeys("/Users/demo", () => "sec:u:255:22:ABCDEF:1700000000:0::::::23::0:\n"), true);
@@ -80,7 +80,7 @@ test("hostHasGpgKeys reports whether the host keyring is available", async () =>
   }), false);
 });
 
-test("ensureShellConfigSymlinks wires all four $HOME entries without a shell command", async () => {
+void test("ensureShellConfigSymlinks wires all four $HOME entries without a shell command", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const calls: Array<{ engine: string; cmd: string; args: string[] }> = [];
   const fakeExec = (engine: string, cmd: string, args: string[]) => {
@@ -104,7 +104,7 @@ test("ensureShellConfigSymlinks wires all four $HOME entries without a shell com
   })));
 });
 
-test("prepareHostShellConfig writes sanitized config files and returns read-only mount metadata", async () => {
+void test("prepareHostShellConfig writes sanitized config files and returns read-only mount metadata", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-host-shell-config-");
 
@@ -170,7 +170,7 @@ test("prepareHostShellConfig writes sanitized config files and returns read-only
   }
 });
 
-test("prepareHostShellConfig writes a minimal .gitconfig with safe.directory entries when the host has none", async () => {
+void test("prepareHostShellConfig writes a minimal .gitconfig with safe.directory entries when the host has none", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-host-shell-config-no-gitconfig-");
 
@@ -203,7 +203,7 @@ test("prepareHostShellConfig writes a minimal .gitconfig with safe.directory ent
   }
 });
 
-test("prepareHostShellConfig removes stale files from the previous host config snapshot", async () => {
+void test("prepareHostShellConfig removes stale files from the previous host config snapshot", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-host-shell-config-cleanup-");
   const hostDir = path.join(tmpDir, ".agent-infra", "config", "demo", "feature..demo");
@@ -227,7 +227,7 @@ test("prepareHostShellConfig removes stale files from the previous host config s
   }
 });
 
-test("detectGpgConfig identifies host gitconfig that requires GPG support", async () => {
+void test("detectGpgConfig identifies host gitconfig that requires GPG support", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   assert.equal(sandboxCreate.detectGpgConfig("[commit]\n  gpgsign = true\n"), true);
@@ -236,7 +236,7 @@ test("detectGpgConfig identifies host gitconfig that requires GPG support", asyn
   assert.equal(sandboxCreate.detectGpgConfig("[user]\n  name = Demo User\n"), false);
 });
 
-test("sanitizeGitConfig rewrites host paths and appends safe.directory entries", async () => {
+void test("sanitizeGitConfig rewrites host paths and appends safe.directory entries", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const home = "/Users/demo";
   const gitconfig = [
@@ -270,7 +270,7 @@ test("sanitizeGitConfig rewrites host paths and appends safe.directory entries",
   ]);
 });
 
-test("sanitizeGitConfig rewrites Windows backslash and forward-slash host paths", async () => {
+void test("sanitizeGitConfig rewrites Windows backslash and forward-slash host paths", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const home = "C:\\Users\\demo";
   const gitconfig = [
@@ -289,7 +289,7 @@ test("sanitizeGitConfig rewrites Windows backslash and forward-slash host paths"
   assert.ok(sanitized.includes("/home/devuser"), "container home is used");
 });
 
-test("sanitizeGitConfig rewrites mixed-form Windows home paths", async () => {
+void test("sanitizeGitConfig rewrites mixed-form Windows home paths", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const home = "C:\\Users\\demo";
   const gitconfig = [
@@ -308,7 +308,7 @@ test("sanitizeGitConfig rewrites mixed-form Windows home paths", async () => {
   assert.match(sanitized, /signingKey = \/home\/devuser\/\.gnupg\/pubring\.kbx/);
 });
 
-test("sanitizeGitConfig appends missing safe.directory entries to an existing safe section", async () => {
+void test("sanitizeGitConfig appends missing safe.directory entries to an existing safe section", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const gitconfig = [
     "[core]",
@@ -336,7 +336,7 @@ test("sanitizeGitConfig appends missing safe.directory entries to an existing sa
   ]);
 });
 
-test("sanitizeGitConfig strips GPG settings from non-gpg sections when host keys are unavailable", async () => {
+void test("sanitizeGitConfig strips GPG settings from non-gpg sections when host keys are unavailable", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const gitconfig = [
     "[commit]",
@@ -374,7 +374,7 @@ test("sanitizeGitConfig strips GPG settings from non-gpg sections when host keys
   ]);
 });
 
-test("sanitizeGitConfig installs one canonical GitHub credential and URL rewrite block", async () => {
+void test("sanitizeGitConfig installs one canonical GitHub credential and URL rewrite block", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const gitconfig = [
     "[credential]",
@@ -409,7 +409,7 @@ test("sanitizeGitConfig installs one canonical GitHub credential and URL rewrite
   assert.equal(lines.filter((line) => line === "\tinsteadOf = git@github.com:").length, 1);
 });
 
-test("prepareHostShellConfig leaves the host gitconfig unchanged", async () => {
+void test("prepareHostShellConfig leaves the host gitconfig unchanged", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-host-gitconfig-unchanged-");
   const original = "[credential]\n  helper = !/opt/homebrew/bin/gh auth git-credential\n";
@@ -430,7 +430,7 @@ test("prepareHostShellConfig leaves the host gitconfig unchanged", async () => {
   }
 });
 
-test("writeSanitizedGitconfig rewrites the mounted gitconfig without replacing the inode", async () => {
+void test("writeSanitizedGitconfig rewrites the mounted gitconfig without replacing the inode", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-write-sanitized-gitconfig-");
   const hostConfigDir = path.join(tmpDir, ".agent-infra", "config", "demo", "feature..demo");

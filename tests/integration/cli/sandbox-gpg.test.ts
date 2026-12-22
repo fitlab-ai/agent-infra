@@ -74,7 +74,7 @@ function required<T>(value: T | undefined, message = "expected value"): T {
   return value;
 }
 
-test("syncGpgKeys returns false when the host has no public keys to import", async () => {
+void test("syncGpgKeys returns false when the host has no public keys to import", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-no-public-");
   const calls: CommandCall[] = [];
@@ -108,7 +108,7 @@ test("syncGpgKeys returns false when the host has no public keys to import", asy
   }
 });
 
-test("currentKeyringFingerprint hashes the current secret keyring", async () => {
+void test("currentKeyringFingerprint hashes the current secret keyring", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const output = "sec:u:255:22:ABCDEF1234567890:1700000000:0::::::23::0:\n";
 
@@ -124,7 +124,7 @@ test("currentKeyringFingerprint hashes the current secret keyring", async () => 
   assert.match(fingerprint, /^[a-f0-9]{64}$/);
 });
 
-test("currentKeyringFingerprint returns null when gpg listing fails", async () => {
+void test("currentKeyringFingerprint returns null when gpg listing fails", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   const fingerprint = sandboxCreate.currentKeyringFingerprint("/Users/demo", () => {
@@ -134,7 +134,7 @@ test("currentKeyringFingerprint returns null when gpg listing fails", async () =
   assert.equal(fingerprint, null);
 });
 
-test("currentKeyringFingerprint returns null for an empty keyring listing", async () => {
+void test("currentKeyringFingerprint returns null for an empty keyring listing", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   const fingerprint = sandboxCreate.currentKeyringFingerprint("/Users/demo", () => "   \n");
@@ -142,7 +142,7 @@ test("currentKeyringFingerprint returns null for an empty keyring listing", asyn
   assert.equal(fingerprint, null);
 });
 
-test("getGitSigningKey returns the configured signing key", async () => {
+void test("getGitSigningKey returns the configured signing key", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   const signingKey = sandboxCreate.getGitSigningKey({
@@ -159,7 +159,7 @@ test("getGitSigningKey returns the configured signing key", async () => {
   assert.equal(signingKey, "8246B1E31A62A1D6");
 });
 
-test("getGitSigningKey reads repo-local signingKey when a worktree path is provided", async () => {
+void test("getGitSigningKey reads repo-local signingKey when a worktree path is provided", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-signing-key-local-");
   const repoDir = path.join(tmpDir, "repo");
@@ -185,7 +185,7 @@ test("getGitSigningKey reads repo-local signingKey when a worktree path is provi
   }
 });
 
-test("getGitSigningKey returns null when git config lookup fails", async () => {
+void test("getGitSigningKey returns null when git config lookup fails", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   const signingKey = sandboxCreate.getGitSigningKey({
@@ -198,7 +198,7 @@ test("getGitSigningKey returns null when git config lookup fails", async () => {
   assert.equal(signingKey, null);
 });
 
-test("getGitSigningKey returns null for empty output", async () => {
+void test("getGitSigningKey returns null for empty output", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   const signingKey = sandboxCreate.getGitSigningKey({
@@ -209,7 +209,7 @@ test("getGitSigningKey returns null for empty output", async () => {
   assert.equal(signingKey, null);
 });
 
-test("readGpgCache returns null when the cache does not exist", async () => {
+void test("readGpgCache returns null when the cache does not exist", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-cache-missing-");
 
@@ -224,7 +224,7 @@ test("readGpgCache returns null when the cache does not exist", async () => {
   }
 });
 
-test("readGpgCache returns null when the cache is missing state metadata", async () => {
+void test("readGpgCache returns null when the cache is missing state metadata", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-cache-missing-state-");
   const cacheDir = path.join(tmpDir, ".agent-infra", "gpg-cache", "demo");
@@ -244,7 +244,7 @@ test("readGpgCache returns null when the cache is missing state metadata", async
   }
 });
 
-test("readGpgCache returns cached key material when the keyring fingerprint matches", async () => {
+void test("readGpgCache returns cached key material when the keyring fingerprint matches", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-cache-hit-");
   const cacheDir = path.join(tmpDir, ".agent-infra", "gpg-cache", "demo");
@@ -272,7 +272,7 @@ test("readGpgCache returns cached key material when the keyring fingerprint matc
   }
 });
 
-test("readGpgCache returns null when the keyring fingerprint changed", async () => {
+void test("readGpgCache returns null when the keyring fingerprint changed", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-cache-stale-");
   const cacheDir = path.join(tmpDir, ".agent-infra", "gpg-cache", "demo");
@@ -291,7 +291,7 @@ test("readGpgCache returns null when the keyring fingerprint changed", async () 
   }
 });
 
-test("readGpgCache returns null when the cached signingKey no longer matches", async () => {
+void test("readGpgCache returns null when the cached signingKey no longer matches", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-cache-signing-key-stale-");
   const cacheDir = path.join(tmpDir, ".agent-infra", "gpg-cache", "demo");
@@ -316,7 +316,7 @@ test("readGpgCache returns null when the cached signingKey no longer matches", a
   }
 });
 
-test("writeGpgCache creates cache files with secure permissions", async () => {
+void test("writeGpgCache creates cache files with secure permissions", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-cache-write-");
   const cacheDir = path.join(tmpDir, ".agent-infra", "gpg-cache", "demo");
@@ -341,7 +341,7 @@ test("writeGpgCache creates cache files with secure permissions", async () => {
   }
 });
 
-test("writeGpgCache stores the signingKey used to build the cache", async () => {
+void test("writeGpgCache stores the signingKey used to build the cache", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-cache-write-signing-key-");
   const cacheDir = path.join(tmpDir, ".agent-infra", "gpg-cache", "demo");
@@ -366,7 +366,7 @@ test("writeGpgCache stores the signingKey used to build the cache", async () => 
   }
 });
 
-test("syncGpgKeys reuses a caller-provided cache without re-reading from disk or git config", async () => {
+void test("syncGpgKeys reuses a caller-provided cache without re-reading from disk or git config", async () => {
   // Regression guard for the latest create() path: once the caller has already
   // resolved the cache hit and signingKey, syncGpgKeys should import the
   // provided key material directly without spawning another `git config` or
@@ -411,7 +411,7 @@ test("syncGpgKeys reuses a caller-provided cache without re-reading from disk or
   });
 });
 
-test("syncGpgKeys invalidates cache when the effective signing key changed", async () => {
+void test("syncGpgKeys invalidates cache when the effective signing key changed", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-sync-signing-key-changed-");
   const cacheDir = path.join(tmpDir, ".agent-infra", "gpg-cache", "demo");
@@ -482,7 +482,7 @@ test("syncGpgKeys invalidates cache when the effective signing key changed", asy
   }
 });
 
-test("syncGpgKeys uses the cache when the keyring fingerprint matches", async () => {
+void test("syncGpgKeys uses the cache when the keyring fingerprint matches", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-sync-cache-hit-");
   const cacheDir = path.join(tmpDir, ".agent-infra", "gpg-cache", "demo");
@@ -537,7 +537,7 @@ test("syncGpgKeys uses the cache when the keyring fingerprint matches", async ()
   }
 });
 
-test("syncGpgKeys exports host keys and writes the cache on a cache miss", async () => {
+void test("syncGpgKeys exports host keys and writes the cache on a cache miss", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-sync-cache-miss-");
   const calls: CommandCall[] = [];
@@ -585,7 +585,7 @@ test("syncGpgKeys exports host keys and writes the cache on a cache miss", async
   }
 });
 
-test("syncGpgKeys exports only the configured signing key on a cache miss", async () => {
+void test("syncGpgKeys exports only the configured signing key on a cache miss", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-sync-signing-key-");
   const calls: CommandCall[] = [];
@@ -625,7 +625,7 @@ test("syncGpgKeys exports only the configured signing key on a cache miss", asyn
   }
 });
 
-test("syncGpgKeys still succeeds when writing the cache fails", async () => {
+void test("syncGpgKeys still succeeds when writing the cache fails", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-sync-cache-write-fails-");
   const cacheDir = path.join(tmpDir, ".agent-infra", "gpg-cache", "demo");
@@ -679,7 +679,7 @@ test("syncGpgKeys still succeeds when writing the cache fails", async () => {
   }
 });
 
-test("syncGpgKeys returns false when the host has no secret keys to import", async () => {
+void test("syncGpgKeys returns false when the host has no secret keys to import", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-no-secret-");
   const calls: CommandCall[] = [];
@@ -715,7 +715,7 @@ test("syncGpgKeys returns false when the host has no secret keys to import", asy
   }
 });
 
-test("syncGpgKeys imports host public and secret keys into the container", async () => {
+void test("syncGpgKeys imports host public and secret keys into the container", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-import-");
   const calls: CommandCall[] = [];
@@ -775,7 +775,7 @@ test("syncGpgKeys imports host public and secret keys into the container", async
   }
 });
 
-test("syncGpgKeys can use separate host gpg and engine docker runners", async () => {
+void test("syncGpgKeys can use separate host gpg and engine docker runners", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-engine-docker-");
   const hostCalls: Array<{ cmd: string; args: string[]; options: CommandOptions }> = [];

@@ -30,7 +30,7 @@ function makeProject(tmpDir: string, config: Record<string, unknown>) {
   );
 }
 
-test("agent-infra sync with canonical state refreshes all built-in client seeds", () => {
+void test("agent-infra sync with canonical state refreshes all built-in client seeds", () => {
   const tmpDir = createTempDir("ai-update-tuis-default-");
   try {
     makeProject(tmpDir, {
@@ -62,7 +62,7 @@ test("agent-infra sync with canonical state refreshes all built-in client seeds"
   }
 });
 
-test("agent-infra sync with canonical subset only refreshes enabled client seeds", () => {
+void test("agent-infra sync with canonical subset only refreshes enabled client seeds", () => {
   const tmpDir = createTempDir("ai-update-tuis-subset-");
   try {
     makeProject(tmpDir, {
@@ -95,7 +95,7 @@ test("agent-infra sync with canonical subset only refreshes enabled client seeds
   }
 });
 
-test("agent-infra sync with empty canonical state installs no built-in seeds", () => {
+void test("agent-infra sync with empty canonical state installs no built-in seeds", () => {
   const tmpDir = createTempDir("ai-update-tuis-empty-");
   try {
     makeProject(tmpDir, {
@@ -131,7 +131,7 @@ test("agent-infra sync with empty canonical state installs no built-in seeds", (
   }
 });
 
-test("agent-infra sync is idempotent: second run does not change canonical state or duplicate entries", () => {
+void test("agent-infra sync is idempotent: second run does not change canonical state or duplicate entries", () => {
   const tmpDir = createTempDir("ai-update-tuis-idempotent-");
   try {
     makeProject(tmpDir, {

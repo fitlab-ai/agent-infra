@@ -86,7 +86,7 @@ function runLauncher(command: string, args: string[], env: NodeJS.ProcessEnv): {
   };
 }
 
-test('internal launcher resolves its package path when invoked through a symlink', onPlatforms('linux', 'darwin'), () => {
+void test('internal launcher resolves its package path when invoked through a symlink', onPlatforms('linux', 'darwin'), () => {
   const temporaryRoot = createTempDir('task-control-launcher-link-');
   const launcherLink = path.join(temporaryRoot, 'agent-infra-internal');
   try {
@@ -134,7 +134,7 @@ function fixedStatusMountPresent(): boolean {
   } catch { return false; }
 }
 
-test('direct-host task-control help runs without a host service', () => {
+void test('direct-host task-control help runs without a host service', () => {
   const preload = path.resolve('scripts/test-status-mount-isolation.cjs');
   const result = runDirectNode('task-lifecycle', ['--help'], cleanEnv({
     NODE_OPTIONS: `--require=${preload}`
@@ -143,7 +143,7 @@ test('direct-host task-control help runs without a host service', () => {
   assert.match(result.stdout, /Usage: agent-infra-internal task-lifecycle/u);
 });
 
-test('the internal launcher permits direct-host task-control help without a sandbox identity', onPlatforms('linux', 'darwin'), (t) => {
+void test('the internal launcher permits direct-host task-control help without a sandbox identity', onPlatforms('linux', 'darwin'), (t) => {
   if (!fixedStatusMountPresent()) {
     t.skip('fixed status mount is unavailable in this host test environment');
     return;
@@ -164,7 +164,7 @@ test('the internal launcher permits direct-host task-control help without a sand
   }
 });
 
-test('direct Node injection matrix cannot reach any task-control local handler', () => {
+void test('direct Node injection matrix cannot reach any task-control local handler', () => {
   const preload = path.resolve('scripts/test-status-mount-isolation.cjs');
   const loader = pathToFileURL(path.resolve('scripts/test-status-mount-isolation-loader.mjs')).href;
   const cases: Array<{ name: string; env?: NodeJS.ProcessEnv; nodeArgs?: string[] }> = [
@@ -185,7 +185,7 @@ test('direct Node injection matrix cannot reach any task-control local handler',
   }
 });
 
-test('branch-only control markers keep non-task public commands on the host entry', () => {
+void test('branch-only control markers keep non-task public commands on the host entry', () => {
   const result = runPublic(['version'], cleanEnv({
     AGENT_INFRA_SANDBOX: '1',
     AGENT_INFRA_CONTROL_GENERATION: 'generation',
@@ -197,7 +197,7 @@ test('branch-only control markers keep non-task public commands on the host entr
   assert.equal(result.stderr, '');
 });
 
-test('top-level usage and version aliases remain available in task-bound environments', () => {
+void test('top-level usage and version aliases remain available in task-bound environments', () => {
   const env = cleanEnv({
     AGENT_INFRA_SANDBOX: '1',
     AGENT_INFRA_TASK_ID: TASK_ID,
@@ -214,7 +214,7 @@ test('top-level usage and version aliases remain available in task-bound environ
   }
 });
 
-test('partial sandbox or executor markers fail closed before task parsing', () => {
+void test('partial sandbox or executor markers fail closed before task parsing', () => {
   const partial = run('task-lifecycle', ['--help'], cleanEnv({ AGENT_INFRA_CONTROL_GENERATION: 'generation' }));
   assert.equal(partial.status, 1);
   assert.equal(JSON.parse(partial.stdout).error.code, 'TASK_CONTROL_TRANSPORT_INVALID');
@@ -226,7 +226,7 @@ test('partial sandbox or executor markers fail closed before task parsing', () =
   assert.equal(JSON.parse(executor.stdout).error.code, 'TASK_CONTROL_TRANSPORT_INVALID');
 });
 
-test('task-bound marker requires its runtime binding before entering the client', () => {
+void test('task-bound marker requires its runtime binding before entering the client', () => {
   const result = run('task-finalization', ['--help'], cleanEnv({
     AGENT_INFRA_SANDBOX: '1',
     AGENT_INFRA_TASK_ID: 'TASK-20260809-010203',
@@ -238,7 +238,7 @@ test('task-bound marker requires its runtime binding before entering the client'
   assert.equal(JSON.parse(result.stdout).error.code, 'TASK_CONTROL_TRANSPORT_INVALID');
 });
 
-test('shared sandbox control transport selection is fail-closed and distinguishes workspace modes', () => {
+void test('shared sandbox control transport selection is fail-closed and distinguishes workspace modes', () => {
   const root = createTempDir('task-control-transport-');
   const statusDir = path.join(root, 'status');
   const generation = 'generation';
@@ -472,7 +472,7 @@ function comparableLifecycle(value: unknown): unknown {
   };
 }
 
-test('direct-host and sandbox executor share lifecycle results', async () => {
+void test('direct-host and sandbox executor share lifecycle results', async () => {
   const directFixture = taskFixture();
   const sandboxFixture = taskFixture();
   try {
@@ -490,7 +490,7 @@ test('direct-host and sandbox executor share lifecycle results', async () => {
   }
 });
 
-test('direct-host and sandbox executor protect the same task-bound control root before moving task state', async () => {
+void test('direct-host and sandbox executor protect the same task-bound control root before moving task state', async () => {
   const directFixture = taskFixture();
   const sandboxFixture = taskFixture();
   const controlBase = path.join(directFixture.root, '.agent-infra', 'sandbox-control');
@@ -532,7 +532,7 @@ test('direct-host and sandbox executor protect the same task-bound control root 
   }
 });
 
-test('direct-host and sandbox client transport preserve lifecycle results', async () => {
+void test('direct-host and sandbox client transport preserve lifecycle results', async () => {
   const directFixture = taskFixture(true, true);
   const sandbox = sandboxFixture();
   const directControlBase = path.join(directFixture.root, '.agent-infra', 'sandbox-control');
@@ -566,7 +566,7 @@ test('direct-host and sandbox client transport preserve lifecycle results', asyn
   }
 });
 
-test('sandbox executor accepts a control root alias while preserving lifecycle transport', onPlatforms('linux', 'darwin'), async () => {
+void test('sandbox executor accepts a control root alias while preserving lifecycle transport', onPlatforms('linux', 'darwin'), async () => {
   const sandbox = sandboxFixture();
   const controlAlias = path.join(sandbox.root, 'control-alias');
   fs.symlinkSync(sandbox.controlRoot, controlAlias, 'dir');

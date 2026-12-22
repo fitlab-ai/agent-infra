@@ -162,7 +162,7 @@ async function sandboxImageSignature(repoDir: string): Promise<string> {
   }
 }
 
-test("sandbox exec formats host keychain unavailable credential sync warnings", async () => {
+void test("sandbox exec formats host keychain unavailable credential sync warnings", async () => {
   const claudeSandbox = await loadFreshEsm<ClaudeSandboxModule>("lib/agent-clients/adapters/claude-code-sandbox.js");
 
   assert.equal(
@@ -175,7 +175,7 @@ test("sandbox exec formats host keychain unavailable credential sync warnings", 
   );
 });
 
-test("sandbox exec suppresses missing OAuth warnings when Claude provider auth exists", async () => {
+void test("sandbox exec suppresses missing OAuth warnings when Claude provider auth exists", async () => {
   const claudeSandbox = await loadFreshEsm<ClaudeSandboxModule>("lib/agent-clients/adapters/claude-code-sandbox.js");
 
   assert.equal(
@@ -192,7 +192,7 @@ test("sandbox exec suppresses missing OAuth warnings when Claude provider auth e
   );
 });
 
-test("sandbox exec clipboard bridge escape hatch parses explicit truthy values", async () => {
+void test("sandbox exec clipboard bridge escape hatch parses explicit truthy values", async () => {
   const sandboxEnter = await loadFreshEsm<EnterModule>("lib/sandbox/commands/enter.js");
 
   assert.equal(sandboxEnter.clipboardBridgeDisabled({ AI_SANDBOX_NO_CLIPBOARD_BRIDGE: "1" }), true);
@@ -204,7 +204,7 @@ test("sandbox exec clipboard bridge escape hatch parses explicit truthy values",
   assert.equal(sandboxEnter.clipboardBridgeDisabled({ AI_SANDBOX_NO_CLIPBOARD_BRIDGE: "off" }), false);
 });
 
-test("sandbox exec clipboard bridge escape hatch routes around the bridge", async () => {
+void test("sandbox exec clipboard bridge escape hatch routes around the bridge", async () => {
   const sandboxEnter = await loadFreshEsm<EnterModule>("lib/sandbox/commands/enter.js");
   const dockerArgs = ["exec", "-it", "demo", "bash", "/usr/local/bin/sandbox-tmux-entry"];
   const bridgeCalls: unknown[] = [];
@@ -231,7 +231,7 @@ test("sandbox exec clipboard bridge escape hatch routes around the bridge", asyn
   assert.deepEqual(bridgeCalls, []);
 });
 
-test("sandbox exec clipboard bridge route uses the bridge by default", async () => {
+void test("sandbox exec clipboard bridge route uses the bridge by default", async () => {
   const sandboxEnter = await loadFreshEsm<EnterModule>("lib/sandbox/commands/enter.js");
   const dockerArgs = ["exec", "-it", "demo", "bash", "/usr/local/bin/sandbox-tmux-entry"];
   const bridgeCalls: unknown[] = [];
@@ -280,7 +280,7 @@ function spawnSandboxCli(
   });
 }
 
-test("sandbox exec '#abc' fails branch validation without triggering docker IO", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox exec '#abc' fails branch validation without triggering docker IO", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-enter-bad-shortref-");
 
   try {
@@ -311,7 +311,7 @@ test("sandbox exec '#abc' fails branch validation without triggering docker IO",
   }
 });
 
-test("sandbox exec rejects removed '#1' syntax without docker IO", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox exec rejects removed '#1' syntax without docker IO", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-enter-shortref-");
 
   try {
@@ -348,7 +348,7 @@ test("sandbox exec rejects removed '#1' syntax without docker IO", onPlatforms("
   }
 });
 
-test("sandbox exec enters tmux automatically for interactive shells", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox exec enters tmux automatically for interactive shells", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-enter-");
 
   try {
@@ -403,7 +403,7 @@ test("sandbox exec enters tmux automatically for interactive shells", onPlatform
   }
 });
 
-test("sandbox exec redacts tokens from dotfiles snapshot rebuild errors", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox exec redacts tokens from dotfiles snapshot rebuild errors", onPlatforms("linux", "darwin", "win32"), () => {
   const token = "ghp_123456789012345678901234567890123456";
   const tmpDir = createTempDir(`agent-infra-${token}-`);
 
@@ -440,7 +440,7 @@ test("sandbox exec redacts tokens from dotfiles snapshot rebuild errors", onPlat
   }
 });
 
-test("sandbox exec rejects a relative Claude credentials override", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox exec rejects a relative Claude credentials override", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-enter-relative-credentials-");
 
   try {
@@ -479,7 +479,7 @@ test("sandbox exec rejects a relative Claude credentials override", onPlatforms(
   }
 });
 
-test("sandbox exec reconciles newer Claude credentials from a neighbouring project", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox exec reconciles newer Claude credentials from a neighbouring project", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-enter-credentials-");
   const fakeKeychainPath = path.join(tmpDir, "fake-keychain.json");
   const hostCredentialsPath = path.join(tmpDir, ".claude", ".credentials.json");
@@ -577,7 +577,7 @@ exit 2
   }
 });
 
-test("sandbox ls resolves to configured engine", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox ls resolves to configured engine", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-ls-engine-");
 
   try {
@@ -606,7 +606,7 @@ test("sandbox ls resolves to configured engine", onPlatforms("linux", "darwin", 
   }
 });
 
-test("sandbox rebuild resolves to configured engine", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox rebuild resolves to configured engine", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-rebuild-engine-");
 
   try {
@@ -634,7 +634,7 @@ test("sandbox rebuild resolves to configured engine", onPlatforms("linux", "darw
   }
 });
 
-test("sandbox rebuild fails before build when BuildKit is unavailable", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox rebuild fails before build when BuildKit is unavailable", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-rebuild-buildkit-");
 
   try {
@@ -654,7 +654,7 @@ test("sandbox rebuild fails before build when BuildKit is unavailable", onPlatfo
   }
 });
 
-test("sandbox rebuild build failure omits build-proxy guidance without -B", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox rebuild build failure omits build-proxy guidance without -B", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-rebuild-fail-");
 
   try {
@@ -678,7 +678,7 @@ test("sandbox rebuild build failure omits build-proxy guidance without -B", onPl
   }
 });
 
-test("sandbox rebuild forwards refresh flags to docker build", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox rebuild forwards refresh flags to docker build", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-rebuild-refresh-");
 
   try {
@@ -700,7 +700,7 @@ test("sandbox rebuild forwards refresh flags to docker build", onPlatforms("linu
   }
 });
 
-test("sandbox rebuild preserves last refresh label without refresh", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox rebuild preserves last refresh label without refresh", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-rebuild-preserve-refresh-");
 
   try {
@@ -726,7 +726,7 @@ test("sandbox rebuild preserves last refresh label without refresh", onPlatforms
   }
 });
 
-test("sandbox rebuild succeeds when an old image exists and rmi would fail", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox rebuild succeeds when an old image exists and rmi would fail", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-rebuild-no-rmi-");
 
   try {
@@ -758,7 +758,7 @@ test("sandbox rebuild succeeds when an old image exists and rmi would fail", onP
   }
 });
 
-test("sandbox rebuild prunes project-scoped dangling images after build", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox rebuild prunes project-scoped dangling images after build", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-rebuild-prune-");
 
   try {
@@ -792,7 +792,7 @@ test("sandbox rebuild prunes project-scoped dangling images after build", onPlat
   }
 });
 
-test("sandbox create resolves to configured engine", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox create resolves to configured engine", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-create-engine-");
 
   try {
@@ -818,7 +818,7 @@ test("sandbox create resolves to configured engine", onPlatforms("linux", "darwi
   }
 });
 
-test("sandbox create fails before image inspection when BuildKit is unavailable", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox create fails before image inspection when BuildKit is unavailable", onPlatforms("linux", "darwin", "win32"), () => {
   const tmpDir = createTempDir("agent-infra-sandbox-create-buildkit-");
 
   try {
@@ -845,7 +845,7 @@ test("sandbox create fails before image inspection when BuildKit is unavailable"
   }
 });
 
-test("sandbox create refreshes stale image before docker run", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("sandbox create refreshes stale image before docker run", onPlatforms("linux", "darwin", "win32"), async () => {
   const tmpDir = createTempDir("agent-infra-sandbox-create-refresh-due-");
 
   try {
@@ -884,7 +884,7 @@ test("sandbox create refreshes stale image before docker run", onPlatforms("linu
   }
 });
 
-test("sandbox create skips due refresh with CLI flag", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("sandbox create skips due refresh with CLI flag", onPlatforms("linux", "darwin", "win32"), async () => {
   const tmpDir = createTempDir("agent-infra-sandbox-create-no-refresh-");
 
   try {
@@ -922,7 +922,7 @@ test("sandbox create skips due refresh with CLI flag", onPlatforms("linux", "dar
   }
 });
 
-test("sandbox create continues when due refresh build fails", onPlatforms("linux", "darwin", "win32"), async () => {
+void test("sandbox create continues when due refresh build fails", onPlatforms("linux", "darwin", "win32"), async () => {
   const tmpDir = createTempDir("agent-infra-sandbox-create-refresh-fail-");
 
   try {
@@ -967,7 +967,7 @@ test("sandbox create continues when due refresh build fails", onPlatforms("linux
   }
 });
 
-test("sandbox create builds clipboard mount as read-only container path", async () => {
+void test("sandbox create builds clipboard mount as read-only container path", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-sandbox-create-clipboard-");
 
@@ -981,7 +981,7 @@ test("sandbox create builds clipboard mount as read-only container path", async 
   }
 });
 
-test("claude-code tool pins CLAUDE_CONFIG_DIR so $HOME/.claude.json preseed reaches Claude Code", async () => {
+void test("claude-code tool pins CLAUDE_CONFIG_DIR so $HOME/.claude.json preseed reaches Claude Code", async () => {
   // Regression guard for the onboarding loop bug: without this env var Claude
   // Code reads .claude.json from $HOME/.claude.json (outside the bind mount),
   // so the preseeded onboarding state is silently ignored and every container
@@ -1000,7 +1000,7 @@ test("claude-code tool pins CLAUDE_CONFIG_DIR so $HOME/.claude.json preseed reac
   assert.equal(tool.envVars?.CLAUDE_CONFIG_DIR, "/home/devuser/.claude");
 });
 
-test("opencode tool pins XDG roots inside its sandbox volume", async () => {
+void test("opencode tool pins XDG roots inside its sandbox volume", async () => {
   const sandboxTools = await loadFreshEsm<typeof import("../../../lib/sandbox/tools.ts")>("lib/sandbox/tools.js");
   const tools = sandboxTools.resolveTools({
     home: "/home/host-user",
@@ -1019,7 +1019,7 @@ test("opencode tool pins XDG roots inside its sandbox volume", async () => {
   });
 });
 
-test("antigravity-cli tool preseeds keybindings and MCP config without host settings", async () => {
+void test("antigravity-cli tool preseeds keybindings and MCP config without host settings", async () => {
   const sandboxTools = await loadFreshEsm<typeof import("../../../lib/sandbox/tools.ts")>("lib/sandbox/tools.js");
   const [maybeTool] = sandboxTools.resolveTools({
     home: "/home/host-user",
@@ -1041,7 +1041,7 @@ test("antigravity-cli tool preseeds keybindings and MCP config without host sett
   ]);
 });
 
-test("agent-infra tool exposes the ai CLI without credentials or tmpfs state", async () => {
+void test("agent-infra tool exposes the ai CLI without credentials or tmpfs state", async () => {
   const sandboxTools = await loadFreshEsm<typeof import("../../../lib/sandbox/tools.ts")>("lib/sandbox/tools.js");
   const [maybeTool] = sandboxTools.resolveTools({
     home: "/home/host-user",
@@ -1063,7 +1063,7 @@ test("agent-infra tool exposes the ai CLI without credentials or tmpfs state", a
   assert.equal(tool.hostPreSeedDirs, undefined);
 });
 
-test("resolveTools consolidates sandbox bases under ~/.agent-infra", async () => {
+void test("resolveTools consolidates sandbox bases under ~/.agent-infra", async () => {
   const sandboxTools = await loadFreshEsm<typeof import("../../../lib/sandbox/tools.ts")>("lib/sandbox/tools.js");
   const tools = sandboxTools.resolveTools({
     home: "/home/host-user",
@@ -1103,7 +1103,7 @@ test("resolveTools consolidates sandbox bases under ~/.agent-infra", async () =>
   ]);
 });
 
-test("tool directory candidates only return consolidated paths", async () => {
+void test("tool directory candidates only return consolidated paths", async () => {
   const sandboxTools = await loadFreshEsm<typeof import("../../../lib/sandbox/tools.ts")>("lib/sandbox/tools.js");
   const [maybeTool] = sandboxTools.resolveTools({
     home: "/home/host-user",
@@ -1122,7 +1122,7 @@ test("tool directory candidates only return consolidated paths", async () => {
   ]);
 });
 
-test("claude-code live mount uses the consolidated credentials path", async () => {
+void test("claude-code live mount uses the consolidated credentials path", async () => {
   const sandboxTools = await loadFreshEsm<typeof import("../../../lib/sandbox/tools.ts")>("lib/sandbox/tools.js");
   const [maybeTool] = sandboxTools.resolveTools({
     home: "/home/host-user",
@@ -1137,7 +1137,7 @@ test("claude-code live mount uses the consolidated credentials path", async () =
   );
 });
 
-test("codex tool declares a tmpfs mount so its high-churn logs stay in RAM", async () => {
+void test("codex tool declares a tmpfs mount so its high-churn logs stay in RAM", async () => {
   const sandboxTools = await loadFreshEsm<typeof import("../../../lib/sandbox/tools.ts")>("lib/sandbox/tools.js");
   const [maybeTool] = sandboxTools.resolveTools({
     home: "/home/host-user",
@@ -1153,7 +1153,7 @@ test("codex tool declares a tmpfs mount so its high-churn logs stay in RAM", asy
   }]);
 });
 
-test("non-tmpfs builtin tools leave the tmpfs field unset", async () => {
+void test("non-tmpfs builtin tools leave the tmpfs field unset", async () => {
   const sandboxTools = await loadFreshEsm<typeof import("../../../lib/sandbox/tools.ts")>("lib/sandbox/tools.js");
   const [maybeTool] = sandboxTools.resolveTools({
     home: "/home/host-user",
@@ -1165,7 +1165,7 @@ test("non-tmpfs builtin tools leave the tmpfs field unset", async () => {
   assert.equal(required(maybeTool).tmpfs, undefined);
 });
 
-test("parseCustomTool accepts a tmpfs object and rejects malformed tmpfs", async () => {
+void test("parseCustomTool accepts a tmpfs object and rejects malformed tmpfs", async () => {
   const sandboxTools = await loadFreshEsm<typeof import("../../../lib/sandbox/tools.ts")>("lib/sandbox/tools.js");
 
   const parsed = sandboxTools.parseCustomTool(
@@ -1201,7 +1201,7 @@ test("parseCustomTool accepts a tmpfs object and rejects malformed tmpfs", async
   );
 });
 
-test("buildTmpfsRunArgs emits a sized --tmpfs flag for the container mount", async () => {
+void test("buildTmpfsRunArgs emits a sized --tmpfs flag for the container mount", async () => {
   const create = await loadFreshEsm<typeof import("../../../lib/sandbox/commands/create.ts")>("lib/sandbox/commands/create.js");
 
   assert.deepEqual(
@@ -1219,7 +1219,7 @@ test("buildTmpfsRunArgs emits a sized --tmpfs flag for the container mount", asy
   );
 });
 
-test("sandbox exec prepares and runs each selected client in an isolated engine fixture", onPlatforms("linux", "darwin"), async () => {
+void test("sandbox exec prepares and runs each selected client in an isolated engine fixture", onPlatforms("linux", "darwin"), async () => {
   for (const [client, command] of [["codex", "codex"], ["claude-code", "claude"]] as const) {
     const tmpDir = createTempDir(`sandbox-direct-${client}-`);
     const branch = "agent-infra-feature-direct-client";

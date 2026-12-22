@@ -395,7 +395,7 @@ function writeFinalizationTaskFixture(root: string, taskId: string): void {
   ].join('\n'));
 }
 
-test('broker treats a completed task receipt as unverified on startup', async () => {
+void test('broker treats a completed task receipt as unverified on startup', async () => {
   const root = createTempDir('agent-infra-completed-view-');
   const controller = new AbortController();
   let server: Promise<void> | undefined;
@@ -430,7 +430,7 @@ test('broker treats a completed task receipt as unverified on startup', async ()
   }
 });
 
-test('sandbox control lifecycle fails closed when a manifest has no owner evidence', async () => {
+void test('sandbox control lifecycle fails closed when a manifest has no owner evidence', async () => {
   const root = createTempDir('agent-infra-control-owner-evidence-');
   try {
     const branch = initializeRepository(root);
@@ -446,7 +446,7 @@ test('sandbox control lifecycle fails closed when a manifest has no owner eviden
   }
 });
 
-test('sandbox-local completion validates identity through the mounted status namespace', () => {
+void test('sandbox-local completion validates identity through the mounted status namespace', () => {
   const root = createTempDir('agent-infra-control-complete-status-namespace-');
   try {
     const branch = initializeRepository(root);
@@ -472,7 +472,7 @@ test('sandbox-local completion validates identity through the mounted status nam
   }
 });
 
-test('host sandbox-control recovery resolves one accepted request from managed manifests and audit evidence', () => {
+void test('host sandbox-control recovery resolves one accepted request from managed manifests and audit evidence', () => {
   const root = createTempDir('agent-infra-control-host-recover-');
   const managedRoot = path.join(root, taskWorkspaceProject(root));
   const controlRoot = path.join(managedRoot, 'demo-dev-feature', '0123456789abcdef');
@@ -547,7 +547,7 @@ test('host sandbox-control recovery resolves one accepted request from managed m
   }
 });
 
-test('public host recovery discovers task-bound stable roots and rejects a path identity mismatch', {
+void test('public host recovery discovers task-bound stable roots and rejects a path identity mismatch', {
   ...onPlatforms('linux', 'darwin'),
   skip: fs.existsSync(SANDBOX_CONTROL_STATUS_MOUNT)
     ? 'requires a host without the sandbox status mount'
@@ -627,7 +627,7 @@ test('public host recovery discovers task-bound stable roots and rejects a path 
   }
 });
 
-test('task-bound host recovery accepts a configured-base ancestor alias', () => {
+void test('task-bound host recovery accepts a configured-base ancestor alias', () => {
   const root = createTempDir('agent-infra-control-task-alias-recover-');
   const homeAlias = path.join(root, 'home-alias');
   const taskId = 'TASK-20261012-010205';
@@ -673,7 +673,7 @@ test('task-bound host recovery accepts a configured-base ancestor alias', () => 
   }
 });
 
-test('host sandbox-control recovery waits for an accepted response to become terminal', () => {
+void test('host sandbox-control recovery waits for an accepted response to become terminal', () => {
   const root = createTempDir('agent-infra-control-host-recover-pending-');
   const managedRoot = path.join(root, taskWorkspaceProject(root));
   const controlRoot = path.join(managedRoot, 'demo-dev-feature', '0123456789abcdef');
@@ -720,7 +720,7 @@ test('host sandbox-control recovery waits for an accepted response to become ter
   }
 });
 
-test('host sandbox-control recover prints a request-scoped unknown error in the CLI', {
+void test('host sandbox-control recover prints a request-scoped unknown error in the CLI', {
   ...onPlatforms('linux', 'darwin'),
   skip: fs.existsSync(SANDBOX_CONTROL_STATUS_MOUNT)
     ? 'requires a host without the sandbox status mount'
@@ -772,7 +772,7 @@ test('host sandbox-control recover prints a request-scoped unknown error in the 
   }
 });
 
-test('sandbox control lifecycle accepts a stale broker when the manifest is missing', async () => {
+void test('sandbox control lifecycle accepts a stale broker when the manifest is missing', async () => {
   const root = createTempDir('agent-infra-control-stale-broker-');
   try {
     fs.writeFileSync(path.join(root, 'broker.json'), `${JSON.stringify({
@@ -790,7 +790,7 @@ test('sandbox control lifecycle accepts a stale broker when the manifest is miss
   }
 });
 
-test('sandbox control lifecycle terminates a live execution before accepting a stale broker', async () => {
+void test('sandbox control lifecycle terminates a live execution before accepting a stale broker', async () => {
   const root = createTempDir('agent-infra-control-stale-execution-');
   try {
     const manifestPath = writeControlManifest(root, 'main', 'stale-execution-generation');
@@ -837,7 +837,7 @@ test('sandbox control lifecycle terminates a live execution before accepting a s
   }
 });
 
-test('sandbox control lifecycle excludes a concurrent broker recovery after quiescing begins', async () => {
+void test('sandbox control lifecycle excludes a concurrent broker recovery after quiescing begins', async () => {
   const root = createTempDir('agent-infra-control-recovery-quiesce-');
   let brokerPid: number | null = null;
   try {
@@ -875,7 +875,7 @@ test('sandbox control lifecycle excludes a concurrent broker recovery after quie
   }
 });
 
-test('sandbox control lifecycle waits for a live broker to finish its final writes', async () => {
+void test('sandbox control lifecycle waits for a live broker to finish its final writes', async () => {
   const root = createTempDir('agent-infra-control-quiesce-');
   let brokerPid: number | null = null;
   try {
@@ -897,7 +897,7 @@ test('sandbox control lifecycle waits for a live broker to finish its final writ
   }
 });
 
-test('sandbox control lifecycle terminates execution trees before forcing an unresponsive broker', onPlatforms('linux', 'darwin'), async () => {
+void test('sandbox control lifecycle terminates execution trees before forcing an unresponsive broker', onPlatforms('linux', 'darwin'), async () => {
   const root = createTempDir('agent-infra-control-forced-quiesce-');
   const brokerReadyPath = path.join(root, 'broker-ready');
   const executionReadyPath = path.join(root, 'execution-ready');
@@ -946,7 +946,7 @@ test('sandbox control lifecycle terminates execution trees before forcing an unr
   }
 });
 
-test('sandbox broker uses configured idle heartbeat and parked binding backoff intervals', async () => {
+void test('sandbox broker uses configured idle heartbeat and parked binding backoff intervals', async () => {
   assert.deepEqual(DEFAULT_SANDBOX_CONTROL_TIMING, {
     controlTickMs: 250,
     parkedBindingInitialMs: 1_000,
@@ -1082,7 +1082,7 @@ for (const missing of [false, true]) {
 }
 
 
-test('sandbox broker startup resolves only after matching status is published', async () => {
+void test('sandbox broker startup resolves only after matching status is published', async () => {
   const root = createTempDir('agent-infra-control-readiness-');
   const channelDir = path.join(root, 'channel');
   const statusDir = path.join(root, 'public');
@@ -1118,7 +1118,7 @@ test('sandbox broker startup resolves only after matching status is published', 
   }
 });
 
-test('sandbox broker startup replaces a stale owner without creating a concurrent live owner', async () => {
+void test('sandbox broker startup replaces a stale owner without creating a concurrent live owner', async () => {
   const root = createTempDir('agent-infra-control-owner-');
   const channelDir = path.join(root, 'channel');
   const statusDir = path.join(root, 'public');
@@ -1193,7 +1193,7 @@ test('sandbox broker startup replaces a stale owner without creating a concurren
   }
 });
 
-test('sandbox control client tolerates a transient torn response but rejects stable malformed data', async () => {
+void test('sandbox control client tolerates a transient torn response but rejects stable malformed data', async () => {
   const root = createTempDir('agent-infra-control-response-');
   const channelDir = path.join(root, 'channel');
   const requestsDir = path.join(channelDir, 'requests');
@@ -1291,7 +1291,7 @@ test('sandbox control client tolerates a transient torn response but rejects sta
   }
 });
 
-test('sandbox control client resolves a visible short id from a nested repository directory', () => {
+void test('sandbox control client resolves a visible short id from a nested repository directory', () => {
   const root = createTempDir('agent-infra-control-short-id-subdir-');
   const childDirectory = path.join(root, 'packages', 'nested');
   fs.mkdirSync(childDirectory, { recursive: true });
@@ -1312,7 +1312,7 @@ test('sandbox control client resolves a visible short id from a nested repositor
   assert.equal(child.stdout, taskId);
 });
 
-test('sandbox control recovery reads the retained terminal response by request id', () => {
+void test('sandbox control recovery reads the retained terminal response by request id', () => {
   const root = createTempDir('agent-infra-control-recover-client-');
   const responsesDir = path.join(root, 'responses');
   const requestId = '33333333-3333-3333-3333-333333333333';
@@ -1330,7 +1330,7 @@ test('sandbox control recovery reads the retained terminal response by request i
   }
 });
 
-test('sandbox control recovery waits for a published unknown response to become terminal', async () => {
+void test('sandbox control recovery waits for a published unknown response to become terminal', async () => {
   const root = createTempDir('agent-infra-control-recover-unknown-');
   const responsesDir = path.join(root, 'responses');
   const readyPath = path.join(root, 'recover-ready');
@@ -1363,7 +1363,7 @@ test('sandbox control recovery waits for a published unknown response to become 
   }
 });
 
-test('sandbox control recovery times out on a stable published unknown with identity intact', async () => {
+void test('sandbox control recovery times out on a stable published unknown with identity intact', async () => {
   const root = createTempDir('agent-infra-control-recover-stable-unknown-');
   const responsesDir = path.join(root, 'responses');
   const readyPath = path.join(root, 'recover-ready');
@@ -1391,7 +1391,7 @@ test('sandbox control recovery times out on a stable published unknown with iden
   }
 });
 
-test('sandbox control recovery polls a published unknown at the bounded cadence', (t) => {
+void test('sandbox control recovery polls a published unknown at the bounded cadence', (t) => {
   const root = createTempDir('agent-infra-control-recover-cadence-');
   const responsesDir = path.join(root, 'responses');
   const requestId = '77777777-7777-4777-8777-777777777777';
@@ -1433,7 +1433,7 @@ test('sandbox control recovery polls a published unknown at the bounded cadence'
   }
 });
 
-test('broker recovery cleans up a normally published large-output terminal', async () => {
+void test('broker recovery cleans up a normally published large-output terminal', async () => {
   const root = createTempDir('agent-infra-large-terminal-recovery-');
   const requestId = '99999999-9999-4999-8999-999999999999';
   const output = 'x'.repeat(2 * 1024 * 1024);
@@ -1617,7 +1617,7 @@ for (const scenario of ['owned', 'lost', 'throws', 'completed'] as const) {
   });
 }
 
-test('host recovery consumes the production publication audit after broker cleanup', async () => {
+void test('host recovery consumes the production publication audit after broker cleanup', async () => {
   const root = createTempDir('agent-infra-host-recovery-writer-');
   const managedParent = createTempDir('agent-infra-managed-control-');
     const managedRoot = path.join(managedParent, taskWorkspaceProject(root));
@@ -1701,7 +1701,7 @@ test('host recovery consumes the production publication audit after broker clean
   }
 });
 
-test('sandbox-local complete leaves the same broker available for a real task-create request', async () => {
+void test('sandbox-local complete leaves the same broker available for a real task-create request', async () => {
   const root = createTempDir('agent-infra-direct-complete-');
   const taskId = 'TASK-20260809-010203';
   const controller = new AbortController();
@@ -1796,7 +1796,7 @@ test('sandbox-local complete leaves the same broker available for a real task-cr
   }
 });
 
-test('sandbox-local complete rejects mismatched mounted task, root id, or generation before moving', async () => {
+void test('sandbox-local complete rejects mismatched mounted task, root id, or generation before moving', async () => {
   for (const [field, value, expectedExitCode] of [
     ['taskId', 'TASK-20260809-010204', 2],
     ['controlRootId', 'b'.repeat(96), 1],
@@ -1949,7 +1949,7 @@ test(`sandbox control broker enforces task binding with short-id width ${shortId
 
 }
 
-test('broker recovery terminates a live started executor before retaining unknown', onPlatforms('linux'), async () => {
+void test('broker recovery terminates a live started executor before retaining unknown', onPlatforms('linux'), async () => {
   const root = createTempDir('agent-infra-orphan-executor-recovery-');
   const requestId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   let server: Promise<void> | undefined;
@@ -2006,7 +2006,7 @@ test('broker recovery terminates a live started executor before retaining unknow
   }
 });
 
-test('branch-only broker persists a typed task-create request on the host', async () => {
+void test('branch-only broker persists a typed task-create request on the host', async () => {
   const root = createTempDir('agent-infra-control-task-create-');
   const channelDir = path.join(root, 'control', 'channel');
   const manifestPath = path.join(root, 'control', 'manifest.json');
@@ -2101,7 +2101,7 @@ test('branch-only broker persists a typed task-create request on the host', asyn
   }
 });
 
-test('broker recovery preserves terminal responses and marks unaccepted claims retryable', async () => {
+void test('broker recovery preserves terminal responses and marks unaccepted claims retryable', async () => {
   const root = createTempDir('agent-infra-control-recovery-');
   const channelDir = path.join(root, 'channel');
   const responsesDir = path.join(channelDir, 'responses');
@@ -2183,7 +2183,7 @@ test('broker recovery preserves terminal responses and marks unaccepted claims r
   }
 });
 
-test('broker recovery returns inspectable task-create output when the payload is unavailable', async () => {
+void test('broker recovery returns inspectable task-create output when the payload is unavailable', async () => {
   const root = createTempDir('agent-infra-task-create-recovery-');
   const requestId = '99999999-9999-4999-8999-999999999999';
   try {
@@ -2267,7 +2267,7 @@ test('broker recovery returns inspectable task-create output when the payload is
   }
 });
 
-test('broker restart accepts an existing unavailable task-create terminal', async () => {
+void test('broker restart accepts an existing unavailable task-create terminal', async () => {
   const root = createTempDir('agent-infra-task-create-terminal-recovery-');
   const requestId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   try {
@@ -2329,7 +2329,7 @@ test('broker restart accepts an existing unavailable task-create terminal', asyn
   }
 });
 
-test('broker recovery accepts a task-create no-op for a non-active task', async () => {
+void test('broker recovery accepts a task-create no-op for a non-active task', async () => {
   const root = createTempDir('agent-infra-task-create-non-active-recovery-');
   const requestId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   let server: Promise<void> | undefined;

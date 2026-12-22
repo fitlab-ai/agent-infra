@@ -25,7 +25,7 @@ function run(root: string, args: string[]) {
   return spawnSync('node', [INTERNAL_CLI_PATH, 'task-ledger', ...args], { cwd: root, encoding: 'utf8' });
 }
 
-test('task-ledger accepts a short id and returns structured applied/no-op results', () => {
+void test('task-ledger accepts a short id and returns structured applied/no-op results', () => {
   const f = fixture();
   try {
     const args = ['7', 'finding-upsert', '--stage', 'code', '--review-artifact', 'review-code.md', '--ordinal', '1', '--severity', 'major', '--evidence', 'review-code.md#CD-1'];
@@ -36,7 +36,7 @@ test('task-ledger accepts a short id and returns structured applied/no-op result
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('task-ledger rejects duplicate flags and preserves bytes for dry-run', () => {
+void test('task-ledger rejects duplicate flags and preserves bytes for dry-run', () => {
   const f = fixture();
   try {
     const bad = run(f.root, [f.id, 'decision-next-id', '--dry-run', '--dry-run']);
@@ -49,7 +49,7 @@ test('task-ledger rejects duplicate flags and preserves bytes for dry-run', () =
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('task-ledger parses implementation intent for code decisions', () => {
+void test('task-ledger parses implementation intent for code decisions', () => {
   const f = fixture();
   try {
     const applied = run(f.root, [
@@ -67,7 +67,7 @@ test('task-ledger parses implementation intent for code decisions', () => {
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('task-ledger records a hash-bound rework intent and replays it idempotently', () => {
+void test('task-ledger records a hash-bound rework intent and replays it idempotently', () => {
   const f = fixture();
   try {
     const reviewArtifact = 'review-plan.md';
@@ -89,7 +89,7 @@ test('task-ledger records a hash-bound rework intent and replays it idempotently
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('task-ledger rejects invalid rebuild classification before touching task bytes', () => {
+void test('task-ledger rejects invalid rebuild classification before touching task bytes', () => {
   const f = fixture();
   try {
     const before = fs.readFileSync(f.file);
@@ -101,7 +101,7 @@ test('task-ledger rejects invalid rebuild classification before touching task by
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('task-ledger stage-status is read-only and reports unresolved minor findings', () => {
+void test('task-ledger stage-status is read-only and reports unresolved minor findings', () => {
   const f = fixture();
   try {
     fs.appendFileSync(f.file, '| AN-1 | analysis | 1 | minor | open | review-analysis.md#AN-1 |\n');
@@ -119,7 +119,7 @@ test('task-ledger stage-status is read-only and reports unresolved minor finding
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('task-ledger stage-status rejects invalid stages and invalid ledger rows', () => {
+void test('task-ledger stage-status rejects invalid stages and invalid ledger rows', () => {
   const f = fixture();
   try {
     const badStage = run(f.root, [f.id, 'stage-status', '--stage', 'delivery']);

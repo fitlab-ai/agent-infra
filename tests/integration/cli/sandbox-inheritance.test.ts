@@ -92,7 +92,7 @@ async function loadSandboxCreate(): Promise<SandboxCreateModule> {
   return { ...sandboxCreate, ...codexSandbox };
 }
 
-test("ensureClaudeOnboarding creates .claude.json with onboarding and workspace trust", async () => {
+void test("ensureClaudeOnboarding creates .claude.json with onboarding and workspace trust", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-onboarding-");
 
@@ -106,7 +106,7 @@ test("ensureClaudeOnboarding creates .claude.json with onboarding and workspace 
   }
 });
 
-test("ensureClaudeOnboarding preserves existing fields", async () => {
+void test("ensureClaudeOnboarding preserves existing fields", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-onboarding-existing-");
 
@@ -122,7 +122,7 @@ test("ensureClaudeOnboarding preserves existing fields", async () => {
   }
 });
 
-test("ensureClaudeOnboarding populates workspace trust when only hasCompletedOnboarding is set", async () => {
+void test("ensureClaudeOnboarding populates workspace trust when only hasCompletedOnboarding is set", async () => {
   // Regression guard for the dirty-flag refactor: a prior CC session may have
   // written `hasCompletedOnboarding: true` without ever touching the projects
   // map (e.g. if no project was opened). We must still preseed the workspace
@@ -145,7 +145,7 @@ test("ensureClaudeOnboarding populates workspace trust when only hasCompletedOnb
   }
 });
 
-test("ensureClaudeOnboarding skips write when flag already set", async () => {
+void test("ensureClaudeOnboarding skips write when flag already set", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-onboarding-noop-");
   const filePath = path.join(tmpDir, ".claude.json");
@@ -164,7 +164,7 @@ test("ensureClaudeOnboarding skips write when flag already set", async () => {
   }
 });
 
-test("ensureClaudeOnboarding inherits host model when sandbox model is absent", async () => {
+void test("ensureClaudeOnboarding inherits host model when sandbox model is absent", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-onboarding-model-");
   const hostHome = createTempDir("agent-infra-claude-host-model-");
@@ -181,7 +181,7 @@ test("ensureClaudeOnboarding inherits host model when sandbox model is absent", 
   }
 });
 
-test("ensureClaudeOnboarding preserves existing sandbox model", async () => {
+void test("ensureClaudeOnboarding preserves existing sandbox model", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-onboarding-keep-model-");
   const hostHome = createTempDir("agent-infra-claude-host-keep-model-");
@@ -198,7 +198,7 @@ test("ensureClaudeOnboarding preserves existing sandbox model", async () => {
   }
 });
 
-test("ensureClaudeOnboarding skips host model when it is missing", async () => {
+void test("ensureClaudeOnboarding skips host model when it is missing", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-onboarding-missing-model-");
   const hostHome = createTempDir("agent-infra-claude-host-missing-model-");
@@ -214,7 +214,7 @@ test("ensureClaudeOnboarding skips host model when it is missing", async () => {
   }
 });
 
-test("ensureClaudeOnboarding skips empty host model", async () => {
+void test("ensureClaudeOnboarding skips empty host model", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-onboarding-empty-model-");
   const hostHome = createTempDir("agent-infra-claude-host-empty-model-");
@@ -230,7 +230,7 @@ test("ensureClaudeOnboarding skips empty host model", async () => {
   }
 });
 
-test("ensureClaudeOnboarding ignores malformed host json", async () => {
+void test("ensureClaudeOnboarding ignores malformed host json", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-onboarding-malformed-host-");
   const hostHome = createTempDir("agent-infra-claude-host-malformed-");
@@ -247,7 +247,7 @@ test("ensureClaudeOnboarding ignores malformed host json", async () => {
   }
 });
 
-test("ensureClaudeOnboarding inherits host launch-pin flag when sandbox is absent", async () => {
+void test("ensureClaudeOnboarding inherits host launch-pin flag when sandbox is absent", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-launchpin-inherit-");
   const hostHome = createTempDir("agent-infra-claude-launchpin-host-");
@@ -267,7 +267,7 @@ test("ensureClaudeOnboarding inherits host launch-pin flag when sandbox is absen
   }
 });
 
-test("ensureClaudeOnboarding preserves existing sandbox launch-pin flag value", async () => {
+void test("ensureClaudeOnboarding preserves existing sandbox launch-pin flag value", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-launchpin-preserve-");
   const hostHome = createTempDir("agent-infra-claude-launchpin-host-preserve-");
@@ -292,7 +292,7 @@ test("ensureClaudeOnboarding preserves existing sandbox launch-pin flag value", 
   }
 });
 
-test("ensureClaudeOnboarding skips launch-pin flag when host omits it", async () => {
+void test("ensureClaudeOnboarding skips launch-pin flag when host omits it", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-launchpin-omit-");
   const hostHome = createTempDir("agent-infra-claude-launchpin-host-omit-");
@@ -308,7 +308,7 @@ test("ensureClaudeOnboarding skips launch-pin flag when host omits it", async ()
   }
 });
 
-test("ensureClaudeOnboarding inherits all matching launch-pin flags for future models", async () => {
+void test("ensureClaudeOnboarding inherits all matching launch-pin flags for future models", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-launchpin-future-");
   const hostHome = createTempDir("agent-infra-claude-launchpin-host-future-");
@@ -332,7 +332,7 @@ test("ensureClaudeOnboarding inherits all matching launch-pin flags for future m
   }
 });
 
-test("ensureClaudeOnboarding skips launch-pin flag values that are not strictly true", async () => {
+void test("ensureClaudeOnboarding skips launch-pin flag values that are not strictly true", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-launchpin-nonboolean-");
   const hostHome = createTempDir("agent-infra-claude-launchpin-host-nonboolean-");
@@ -358,7 +358,7 @@ test("ensureClaudeOnboarding skips launch-pin flag values that are not strictly 
   }
 });
 
-test("ensureClaudeSettings creates settings.json with skipDangerousModePermissionPrompt", async () => {
+void test("ensureClaudeSettings creates settings.json with skipDangerousModePermissionPrompt", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-settings-");
 
@@ -371,7 +371,7 @@ test("ensureClaudeSettings creates settings.json with skipDangerousModePermissio
   }
 });
 
-test("ensureClaudeSettings skips write when skipDangerousModePermissionPrompt is already set", async () => {
+void test("ensureClaudeSettings skips write when skipDangerousModePermissionPrompt is already set", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-settings-noop-");
   const settingsPath = path.join(tmpDir, "settings.json");
@@ -389,7 +389,7 @@ test("ensureClaudeSettings skips write when skipDangerousModePermissionPrompt is
   }
 });
 
-test("ensureClaudeSettings inherits host effort level when sandbox field is absent", async () => {
+void test("ensureClaudeSettings inherits host effort level when sandbox field is absent", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-settings-effort-");
   const hostHome = createTempDir("agent-infra-claude-host-effort-");
@@ -411,7 +411,7 @@ test("ensureClaudeSettings inherits host effort level when sandbox field is abse
   }
 });
 
-test("ensureClaudeSettings preserves existing sandbox effort level", async () => {
+void test("ensureClaudeSettings preserves existing sandbox effort level", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-settings-keep-effort-");
   const hostHome = createTempDir("agent-infra-claude-host-keep-effort-");
@@ -437,7 +437,7 @@ test("ensureClaudeSettings preserves existing sandbox effort level", async () =>
   }
 });
 
-test("ensureClaudeSettings skips missing host effort level", async () => {
+void test("ensureClaudeSettings skips missing host effort level", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-settings-missing-effort-");
   const hostHome = createTempDir("agent-infra-claude-host-missing-effort-");
@@ -454,7 +454,7 @@ test("ensureClaudeSettings skips missing host effort level", async () => {
   }
 });
 
-test("ensureClaudeSettings skips empty host effort level", async () => {
+void test("ensureClaudeSettings skips empty host effort level", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-settings-empty-effort-");
   const hostHome = createTempDir("agent-infra-claude-host-empty-effort-");
@@ -471,7 +471,7 @@ test("ensureClaudeSettings skips empty host effort level", async () => {
   }
 });
 
-test("ensureClaudeSettings inherits host provider env and model settings", async () => {
+void test("ensureClaudeSettings inherits host provider env and model settings", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-settings-provider-");
   const hostHome = createTempDir("agent-infra-claude-host-provider-");
@@ -540,7 +540,7 @@ test("ensureClaudeSettings inherits host provider env and model settings", async
   }
 });
 
-test("ensureClaudeSettings preserves sandbox provider fields and fills missing env", async () => {
+void test("ensureClaudeSettings preserves sandbox provider fields and fills missing env", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-settings-provider-keep-");
   const hostHome = createTempDir("agent-infra-claude-host-provider-keep-");
@@ -585,7 +585,7 @@ test("ensureClaudeSettings preserves sandbox provider fields and fills missing e
   }
 });
 
-test("ensureClaudeSettings skips invalid host env values and non-object sandbox env", async () => {
+void test("ensureClaudeSettings skips invalid host env values and non-object sandbox env", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-settings-provider-invalid-");
   const hostHome = createTempDir("agent-infra-claude-host-provider-invalid-");
@@ -622,7 +622,7 @@ test("ensureClaudeSettings skips invalid host env values and non-object sandbox 
   }
 });
 
-test("ensureClaudeSettings skips non-object host env without defaulting effort env", async () => {
+void test("ensureClaudeSettings skips non-object host env without defaulting effort env", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-settings-host-env-invalid-");
   const hostHome = createTempDir("agent-infra-claude-host-env-invalid-");
@@ -639,7 +639,7 @@ test("ensureClaudeSettings skips non-object host env without defaulting effort e
   }
 });
 
-test("ensureClaudeSettings skips malformed host settings", async () => {
+void test("ensureClaudeSettings skips malformed host settings", async () => {
   await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-claude-settings-malformed-host-");
   const hostHome = createTempDir("agent-infra-claude-host-malformed-settings-");
@@ -656,7 +656,7 @@ test("ensureClaudeSettings skips malformed host settings", async () => {
   }
 });
 
-test("ensureCodexModelInheritance creates config with host model fields", async () => {
+void test("ensureCodexModelInheritance creates config with host model fields", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-model-");
   const hostHome = createTempDir("agent-infra-codex-host-model-");
@@ -678,7 +678,7 @@ test("ensureCodexModelInheritance creates config with host model fields", async 
   }
 });
 
-test("ensureCodexModelInheritance projects current project hook trust into the sandbox path", async () => {
+void test("ensureCodexModelInheritance projects current project hook trust into the sandbox path", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-hook-trust-");
   const hostHome = createTempDir("agent-infra-codex-host-hook-trust-");
@@ -719,7 +719,7 @@ test("ensureCodexModelInheritance projects current project hook trust into the s
   }
 });
 
-test("ensureCodexModelInheritance replaces stale sandbox hook trust and preserves unrelated state", async () => {
+void test("ensureCodexModelInheritance replaces stale sandbox hook trust and preserves unrelated state", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-hook-trust-refresh-");
   const hostHome = createTempDir("agent-infra-codex-host-hook-trust-refresh-");
@@ -771,7 +771,7 @@ test("ensureCodexModelInheritance replaces stale sandbox hook trust and preserve
   }
 });
 
-test("ensureCodexModelInheritance removes sandbox hook trust revoked on the host", async () => {
+void test("ensureCodexModelInheritance removes sandbox hook trust revoked on the host", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-hook-trust-revoke-");
   const hostHome = createTempDir("agent-infra-codex-host-hook-trust-revoke-");
@@ -860,7 +860,7 @@ for (const hostConfig of [
   });
 }
 
-test("ensureCodexModelInheritance removes MCP servers and inherits only disabled Codex features", async () => {
+void test("ensureCodexModelInheritance removes MCP servers and inherits only disabled Codex features", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-mcp-clean-");
   const hostHome = createTempDir("agent-infra-codex-host-mcp-clean-");
@@ -916,7 +916,7 @@ test("ensureCodexModelInheritance removes MCP servers and inherits only disabled
   }
 });
 
-test("ensureCodexModelInheritance does not copy enabled Codex features", async () => {
+void test("ensureCodexModelInheritance does not copy enabled Codex features", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-enabled-features-");
   const hostHome = createTempDir("agent-infra-codex-host-enabled-features-");
@@ -948,7 +948,7 @@ test("ensureCodexModelInheritance does not copy enabled Codex features", async (
   }
 });
 
-test("ensureCodexModelInheritance keeps model fields before workspace trust section", async () => {
+void test("ensureCodexModelInheritance keeps model fields before workspace trust section", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-model-order-");
   const hostHome = createTempDir("agent-infra-codex-host-order-");
@@ -983,7 +983,7 @@ test("ensureCodexModelInheritance keeps model fields before workspace trust sect
   }
 });
 
-test("ensureCodexModelInheritance inherits model_auto_compact_token_limit", async () => {
+void test("ensureCodexModelInheritance inherits model_auto_compact_token_limit", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-compact-");
   const hostHome = createTempDir("agent-infra-codex-host-compact-");
@@ -1008,7 +1008,7 @@ test("ensureCodexModelInheritance inherits model_auto_compact_token_limit", asyn
   }
 });
 
-test("ensureCodexModelInheritance skips invalid numeric inherits", async () => {
+void test("ensureCodexModelInheritance skips invalid numeric inherits", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-compact-invalid-");
   const hostHome = createTempDir("agent-infra-codex-host-compact-invalid-");
@@ -1033,7 +1033,7 @@ test("ensureCodexModelInheritance skips invalid numeric inherits", async () => {
   }
 });
 
-test("ensureCodexModelInheritance preserves existing sandbox model_auto_compact_token_limit", async () => {
+void test("ensureCodexModelInheritance preserves existing sandbox model_auto_compact_token_limit", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-compact-keep-");
   const hostHome = createTempDir("agent-infra-codex-host-compact-keep-");
@@ -1057,7 +1057,7 @@ test("ensureCodexModelInheritance preserves existing sandbox model_auto_compact_
   }
 });
 
-test("ensureCodexModelInheritance ignores model fields outside the root table", async () => {
+void test("ensureCodexModelInheritance ignores model fields outside the root table", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-model-section-");
   const hostHome = createTempDir("agent-infra-codex-host-section-");
@@ -1077,7 +1077,7 @@ test("ensureCodexModelInheritance ignores model fields outside the root table", 
   }
 });
 
-test("ensureCodexModelInheritance preserves existing sandbox model field", async () => {
+void test("ensureCodexModelInheritance preserves existing sandbox model field", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-model-keep-");
   const hostHome = createTempDir("agent-infra-codex-host-keep-");
@@ -1100,7 +1100,7 @@ test("ensureCodexModelInheritance preserves existing sandbox model field", async
   }
 });
 
-test("ensureCodexModelInheritance ignores malformed host config", async () => {
+void test("ensureCodexModelInheritance ignores malformed host config", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-model-malformed-");
   const hostHome = createTempDir("agent-infra-codex-host-malformed-");
@@ -1116,7 +1116,7 @@ test("ensureCodexModelInheritance ignores malformed host config", async () => {
   }
 });
 
-test("ensureCodexModelInheritance leaves malformed sandbox config alone", async () => {
+void test("ensureCodexModelInheritance leaves malformed sandbox config alone", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-model-malformed-sandbox-");
   const hostHome = createTempDir("agent-infra-codex-host-valid-for-malformed-sandbox-");
@@ -1138,7 +1138,7 @@ test("ensureCodexModelInheritance leaves malformed sandbox config alone", async 
   }
 });
 
-test("ensureCodexModelInheritance copies a relative host catalog and rewrites to the container path", async () => {
+void test("ensureCodexModelInheritance copies a relative host catalog and rewrites to the container path", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-catalog-rel-");
   const hostHome = createTempDir("agent-infra-codex-host-catalog-rel-");
@@ -1168,7 +1168,7 @@ test("ensureCodexModelInheritance copies a relative host catalog and rewrites to
   }
 });
 
-test("ensureCodexModelInheritance copies an absolute host catalog", async () => {
+void test("ensureCodexModelInheritance copies an absolute host catalog", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-catalog-abs-");
   const hostHome = createTempDir("agent-infra-codex-host-catalog-abs-");
@@ -1195,7 +1195,7 @@ test("ensureCodexModelInheritance copies an absolute host catalog", async () => 
   }
 });
 
-test("ensureCodexModelInheritance expands a tilde host catalog path", async () => {
+void test("ensureCodexModelInheritance expands a tilde host catalog path", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-catalog-tilde-");
   const hostHome = createTempDir("agent-infra-codex-host-catalog-tilde-");
@@ -1220,7 +1220,7 @@ test("ensureCodexModelInheritance expands a tilde host catalog path", async () =
   }
 });
 
-test("ensureCodexModelInheritance preserves an existing sandbox model_catalog_json", async () => {
+void test("ensureCodexModelInheritance preserves an existing sandbox model_catalog_json", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-catalog-keep-");
   const hostHome = createTempDir("agent-infra-codex-host-catalog-keep-");
@@ -1246,7 +1246,7 @@ test("ensureCodexModelInheritance preserves an existing sandbox model_catalog_js
   }
 });
 
-test("ensureCodexModelInheritance skips a missing host catalog file", async () => {
+void test("ensureCodexModelInheritance skips a missing host catalog file", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-catalog-missing-");
   const hostHome = createTempDir("agent-infra-codex-host-catalog-missing-");
@@ -1272,7 +1272,7 @@ test("ensureCodexModelInheritance skips a missing host catalog file", async () =
   }
 });
 
-test("ensureCodexModelInheritance skips a host catalog path that is a directory", async () => {
+void test("ensureCodexModelInheritance skips a host catalog path that is a directory", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-catalog-dir-");
   const hostHome = createTempDir("agent-infra-codex-host-catalog-dir-");
@@ -1293,7 +1293,7 @@ test("ensureCodexModelInheritance skips a host catalog path that is a directory"
   }
 });
 
-test("ensureCodexModelInheritance keeps catalog and model before the workspace trust section", async () => {
+void test("ensureCodexModelInheritance keeps catalog and model before the workspace trust section", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-catalog-order-");
   const hostHome = createTempDir("agent-infra-codex-host-catalog-order-");
@@ -1321,7 +1321,7 @@ test("ensureCodexModelInheritance keeps catalog and model before the workspace t
   }
 });
 
-test("ensureCodexModelInheritance honors a non-default container codex dir", async () => {
+void test("ensureCodexModelInheritance honors a non-default container codex dir", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-catalog-customdir-");
   const hostHome = createTempDir("agent-infra-codex-host-catalog-customdir-");
@@ -1346,7 +1346,7 @@ test("ensureCodexModelInheritance honors a non-default container codex dir", asy
   }
 });
 
-test("ensureCodexModelInheritance skips a non-string model_catalog_json", async () => {
+void test("ensureCodexModelInheritance skips a non-string model_catalog_json", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-catalog-nonstring-");
   const hostHome = createTempDir("agent-infra-codex-host-catalog-nonstring-");
@@ -1372,7 +1372,7 @@ test("ensureCodexModelInheritance skips a non-string model_catalog_json", async 
   }
 });
 
-test("ensureCodexModelInheritance skips an empty model_catalog_json", async () => {
+void test("ensureCodexModelInheritance skips an empty model_catalog_json", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-catalog-empty-");
   const hostHome = createTempDir("agent-infra-codex-host-catalog-empty-");
@@ -1393,7 +1393,7 @@ test("ensureCodexModelInheritance skips an empty model_catalog_json", async () =
   }
 });
 
-test("ensureCodexModelInheritance skips an unreadable host catalog file", onPlatforms("linux", "darwin"), async () => {
+void test("ensureCodexModelInheritance skips an unreadable host catalog file", onPlatforms("linux", "darwin"), async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-catalog-unreadable-");
   const hostHome = createTempDir("agent-infra-codex-host-catalog-unreadable-");
@@ -1432,7 +1432,7 @@ test("ensureCodexModelInheritance skips an unreadable host catalog file", onPlat
   }
 });
 
-test("ensureOpenCodeSandboxState creates config with host model fields", async () => {
+void test("ensureOpenCodeSandboxState creates config with host model fields", async () => {
   const opencodeSandbox = await loadFreshEsm<OpenCodeSandboxModule>("lib/agent-clients/adapters/opencode-sandbox.js");
   const tmpDir = createTempDir("agent-infra-opencode-model-");
   const hostHome = createTempDir("agent-infra-opencode-host-model-");
@@ -1457,7 +1457,7 @@ test("ensureOpenCodeSandboxState creates config with host model fields", async (
   }
 });
 
-test("ensureOpenCodeSandboxState preserves existing sandbox model fields", async () => {
+void test("ensureOpenCodeSandboxState preserves existing sandbox model fields", async () => {
   const opencodeSandbox = await loadFreshEsm<OpenCodeSandboxModule>("lib/agent-clients/adapters/opencode-sandbox.js");
   const tmpDir = createTempDir("agent-infra-opencode-model-keep-");
   const hostHome = createTempDir("agent-infra-opencode-host-keep-");
@@ -1496,7 +1496,7 @@ test("ensureOpenCodeSandboxState preserves existing sandbox model fields", async
   }
 });
 
-test("ensureOpenCodeSandboxState inherits small model when host model is missing", async () => {
+void test("ensureOpenCodeSandboxState inherits small model when host model is missing", async () => {
   const opencodeSandbox = await loadFreshEsm<OpenCodeSandboxModule>("lib/agent-clients/adapters/opencode-sandbox.js");
   const tmpDir = createTempDir("agent-infra-opencode-small-model-only-");
   const hostHome = createTempDir("agent-infra-opencode-host-small-model-only-");
@@ -1518,7 +1518,7 @@ test("ensureOpenCodeSandboxState inherits small model when host model is missing
   }
 });
 
-test("ensureOpenCodeSandboxState skips missing host model fields", async () => {
+void test("ensureOpenCodeSandboxState skips missing host model fields", async () => {
   const opencodeSandbox = await loadFreshEsm<OpenCodeSandboxModule>("lib/agent-clients/adapters/opencode-sandbox.js");
   const tmpDir = createTempDir("agent-infra-opencode-model-missing-");
   const hostHome = createTempDir("agent-infra-opencode-host-missing-");
@@ -1534,7 +1534,7 @@ test("ensureOpenCodeSandboxState skips missing host model fields", async () => {
   }
 });
 
-test("ensureOpenCodeSandboxState skips empty host model fields", async () => {
+void test("ensureOpenCodeSandboxState skips empty host model fields", async () => {
   const opencodeSandbox = await loadFreshEsm<OpenCodeSandboxModule>("lib/agent-clients/adapters/opencode-sandbox.js");
   const tmpDir = createTempDir("agent-infra-opencode-model-empty-");
   const hostHome = createTempDir("agent-infra-opencode-host-empty-");
@@ -1554,7 +1554,7 @@ test("ensureOpenCodeSandboxState skips empty host model fields", async () => {
   }
 });
 
-test("ensureOpenCodeSandboxState ignores malformed host json", async () => {
+void test("ensureOpenCodeSandboxState ignores malformed host json", async () => {
   const opencodeSandbox = await loadFreshEsm<OpenCodeSandboxModule>("lib/agent-clients/adapters/opencode-sandbox.js");
   const tmpDir = createTempDir("agent-infra-opencode-model-malformed-");
   const hostHome = createTempDir("agent-infra-opencode-host-malformed-");
@@ -1570,7 +1570,7 @@ test("ensureOpenCodeSandboxState ignores malformed host json", async () => {
   }
 });
 
-test("ensureOpenCodeSandboxState ignores malformed tool-root config", async () => {
+void test("ensureOpenCodeSandboxState ignores malformed tool-root config", async () => {
   const opencodeSandbox = await loadFreshEsm<OpenCodeSandboxModule>("lib/agent-clients/adapters/opencode-sandbox.js");
   const tmpDir = createTempDir("agent-infra-opencode-model-malformed-sandbox-");
   const hostHome = createTempDir("agent-infra-opencode-host-valid-for-malformed-sandbox-");
@@ -1594,7 +1594,7 @@ test("ensureOpenCodeSandboxState ignores malformed tool-root config", async () =
   }
 });
 
-test("ensureCodexWorkspaceTrust appends workspace trust to config.toml", async () => {
+void test("ensureCodexWorkspaceTrust appends workspace trust to config.toml", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-trust-");
 
@@ -1610,7 +1610,7 @@ test("ensureCodexWorkspaceTrust appends workspace trust to config.toml", async (
   }
 });
 
-test("ensureCodexWorkspaceTrust skips when workspace trust already exists", async () => {
+void test("ensureCodexWorkspaceTrust skips when workspace trust already exists", async () => {
   const sandboxCreate = await loadSandboxCreate();
   const tmpDir = createTempDir("agent-infra-codex-trust-noop-");
   const configPath = path.join(tmpDir, "config.toml");

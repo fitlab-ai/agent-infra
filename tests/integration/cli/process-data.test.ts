@@ -32,7 +32,7 @@ function run(root: string, home: string, args: string[], env: NodeJS.ProcessEnv 
   return spawnSync('node', [CLI_PATH, 'data', ...args], { cwd: root, encoding: 'utf8', env: isolatedEnv });
 }
 
-test('historical v1 snapshots remain readable through explicit roots while local capture is retired', () => {
+void test('historical v1 snapshots remain readable through explicit roots while local capture is retired', () => {
   const { root, home, project } = fixture();
   const dataRoot = path.join(root, '.historical-data');
   const store = createObjectStore(dataRoot);
@@ -97,7 +97,7 @@ test('historical v1 snapshots remain readable through explicit roots while local
   assert.equal(fs.existsSync(path.join(home, 'export.json')), false);
 });
 
-test('local, all and excerpt capture options fail before creating the data root', () => {
+void test('local, all and excerpt capture options fail before creating the data root', () => {
   for (const args of [['capture', '--source', 'local'], ['capture', '--source', 'all'], ['capture', '--include-excerpts']]) {
     const { root, home } = fixture();
     const result = run(root, home, args);
@@ -106,21 +106,21 @@ test('local, all and excerpt capture options fail before creating the data root'
   }
 });
 
-test('unknown data subcommand fails without creating the default root', () => {
+void test('unknown data subcommand fails without creating the default root', () => {
   const { root, home } = fixture();
   const result = run(root, home, ['unknown']);
   assert.equal(result.status, 1);
   assert.equal(fs.existsSync(path.join(home, '.agent-infra', 'data-store')), false);
 });
 
-test('data help exposes the v2 export as-of option', () => {
+void test('data help exposes the v2 export as-of option', () => {
   const { root, home } = fixture();
   const result = run(root, home, ['--help']);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /export .*--as-of <ISO>/);
 });
 
-test('full capture uses explicit GitHub pages through a fake gh boundary', () => {
+void test('full capture uses explicit GitHub pages through a fake gh boundary', () => {
   const { root, home, project } = fixture();
   const fake = path.join(root, 'fake-gh.mjs');
   fs.writeFileSync(fake, `
@@ -182,7 +182,7 @@ process.exit(1);
   assert.match(exported.stdout, /"schema":"normalized\/v2"/);
 });
 
-test('invalid project configuration fails before creating the default root', () => {
+void test('invalid project configuration fails before creating the default root', () => {
   const missing = fixture();
   fs.rmSync(path.join(missing.root, '.agents', '.airc.json'));
   const missingConfig = run(missing.root, missing.home, ['verify', 'missing-snapshot']);
@@ -197,7 +197,7 @@ test('invalid project configuration fails before creating the default root', () 
   assert.equal(fs.existsSync(path.join(invalid.home, '.agent-infra', 'data-store')), false);
 });
 
-test('default root rejects symlink components inside the home boundary', () => {
+void test('default root rejects symlink components inside the home boundary', () => {
   const { root, home } = fixture(undefined, false);
   const linked = path.join(home, '.agent-infra');
   const target = path.join(home, 'outside');

@@ -89,7 +89,7 @@ function writeCanonical(activeDir: string, taskId: string): void {
   );
 }
 
-test('A1: `decisions` and `d` are equivalent', () => {
+void test('A1: `decisions` and `d` are equivalent', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000001';
   writeCanonical(activeDir, taskId);
@@ -100,7 +100,7 @@ test('A1: `decisions` and `d` are equivalent', () => {
   assert.equal(a.stdout, b.stdout);
 });
 
-test('A2: resolves bare short id and full TASK-id; rejects removed hash and unknown refs', () => {
+void test('A2: resolves bare short id and full TASK-id; rejects removed hash and unknown refs', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000002';
   writeCanonical(activeDir, taskId);
@@ -118,7 +118,7 @@ test('A2: resolves bare short id and full TASK-id; rejects removed hash and unkn
   assert.match(bad.stderr, /ai task decisions:/);
 });
 
-test('A3: --help exits 0; no args requires a matching current context', () => {
+void test('A3: --help exits 0; no args requires a matching current context', () => {
   const { repoRoot } = mkFixture();
   const help = runCli(['task', 'd', '--help'], repoRoot);
   assert.equal(help.status, 0);
@@ -130,7 +130,7 @@ test('A3: --help exits 0; no args requires a matching current context', () => {
   assert.match(none.stderr, /no active task matches current branch/);
 });
 
-test('A4: default list shows pending decision rows from every review stage', () => {
+void test('A4: default list shows pending decision rows from every review stage', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000003';
   writeCanonical(activeDir, taskId);
@@ -148,7 +148,7 @@ test('A4: default list shows pending decision rows from every review stage', () 
   assert.match(out.stdout, new RegExp(`View one item: ai task decisions --task ${taskId} --item <ordinal\\|ledger-id>`));
 });
 
-test('CD-2 review: title cleanup keeps numeric-prefix ids distinct', () => {
+void test('CD-2 review: title cleanup keeps numeric-prefix ids distinct', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000012';
   writeTask(activeDir, taskId, [
@@ -187,7 +187,7 @@ test('CD-2 review: title cleanup keeps numeric-prefix ids distinct', () => {
   assert.match(long.stdout, /### AN-11：多位编号选择/);
 });
 
-test('A5: empty candidate set prints a notice and exits 0', () => {
+void test('A5: empty candidate set prints a notice and exits 0', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000004';
   // Only a decided row -> default (pending) list is empty.
@@ -197,7 +197,7 @@ test('A5: empty candidate set prints a notice and exits 0', () => {
   assert.equal(out.stdout, 'No pending decisions.\n');
 });
 
-test('A6: select a review finding by ordinal and ledger id', () => {
+void test('A6: select a review finding by ordinal and ledger id', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000005';
   writeCanonical(activeDir, taskId);
@@ -220,7 +220,7 @@ test('A6: select a review finding by ordinal and ledger id', () => {
   assert.match(byOrdinal.stdout, /### PL-1：方案回退范围/);
 });
 
-test('A7: --all includes decided rows; --stage filters; --format markdown', () => {
+void test('A7: --all includes decided rows; --stage filters; --format markdown', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000006';
   writeCanonical(activeDir, taskId);
@@ -248,7 +248,7 @@ test('A7: --all includes decided rows; --stage filters; --format markdown', () =
   assert.equal(badFmt.status, 1);
 });
 
-test('A8: command is read-only (task.md unchanged)', () => {
+void test('A8: command is read-only (task.md unchanged)', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000007';
   writeCanonical(activeDir, taskId);
@@ -262,7 +262,7 @@ test('A8: command is read-only (task.md unchanged)', () => {
   assert.ok(before.equals(after), 'task.md must not be modified by decisions');
 });
 
-test('missing ledger reports a structured diagnostic without rendering an empty decision list or writing', () => {
+void test('missing ledger reports a structured diagnostic without rendering an empty decision list or writing', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000022';
   writeTask(activeDir, taskId, [], { includeLedger: false });
@@ -278,7 +278,7 @@ test('missing ledger reports a structured diagnostic without rendering an empty 
   assert.equal(fs.statSync(taskMd).mtimeMs, beforeMtime);
 });
 
-test('CD-1: decided detail finds records under the Human Rulings heading', () => {
+void test('CD-1: decided detail finds records under the Human Rulings heading', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000010';
   writeTask(activeDir, taskId, ['| HD-2 | plan | - | decision | human-decided | task.md#HDR-1 |'], {
@@ -295,7 +295,7 @@ test('CD-1: decided detail finds records under the Human Rulings heading', () =>
   assert.ok(out.stdout.indexOf('Recorded choice:') < out.stdout.indexOf('Tracking:'));
 });
 
-test('CD-2: decided detail keeps the original context without asking for another decision', () => {
+void test('CD-2: decided detail keeps the original context without asking for another decision', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000011';
   writeCanonical(activeDir, taskId);
@@ -308,7 +308,7 @@ test('CD-2: decided detail keeps the original context without asking for another
   assert.match(out.stdout, /Tracking:/);
 });
 
-test('HD-2: an explicit decided id is selectable without --all and does not use historical details', () => {
+void test('HD-2: an explicit decided id is selectable without --all and does not use historical details', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000023';
   writeCanonical(activeDir, taskId);
@@ -320,7 +320,7 @@ test('HD-2: an explicit decided id is selectable without --all and does not use 
   assert.doesNotMatch(out.stdout, /裁定记录放在哪里/);
 });
 
-test('evidence resolution fails explicitly for an invalid or ambiguous anchor and degrades for a missing anchor', () => {
+void test('evidence resolution fails explicitly for an invalid or ambiguous anchor and degrades for a missing anchor', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000024';
   writeTask(activeDir, taskId, [
@@ -359,7 +359,7 @@ test('evidence resolution fails explicitly for an invalid or ambiguous anchor an
   assert.match(ambiguous.stderr, /cannot resolve AN-3/);
 });
 
-test('B3: missing detail block degrades gracefully and exits 0', () => {
+void test('B3: missing detail block degrades gracefully and exits 0', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000008';
   writeTask(activeDir, taskId, ['| CD-9 | code | 3 | blocker | needs-human-decision | review-code-r3.md#CD-9 |']);
@@ -370,7 +370,7 @@ test('B3: missing detail block degrades gracefully and exits 0', () => {
   assert.match(out.stdout, /Tracking:\nstage: code\nseverity: blocker\nstatus: needs-human-decision\nevidence: review-code-r3\.md#CD-9/);
 });
 
-test('PL-2: duplicate ledger id fails closed for id and ordinal selectors', () => {
+void test('PL-2: duplicate ledger id fails closed for id and ordinal selectors', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000009';
   writeTask(activeDir, taskId, [

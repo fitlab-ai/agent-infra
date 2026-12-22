@@ -34,7 +34,7 @@ const FULL_ANALYSIS = '# Analysis\n\n## 流程裁定\n\n- **本任务路径**：
 function lifecycleInput(name: string, suffix = ''): string {
   return name.startsWith('analysis') ? `${FULL_ANALYSIS}${suffix}` : `# ${name}${suffix}\n`;
 }
-test('review completion accepts the current valid review artifact', () => {
+void test('review completion accepts the current valid review artifact', () => {
   const f = fixture('requirement-analysis-review');
   try {
     const started = run(f.root, [f.id, 'review-analysis.started', '--agent', 'codex']);
@@ -50,7 +50,7 @@ test('review completion accepts the current valid review artifact', () => {
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('started lifecycle events ignore malformed legacy invalidation history', () => {
+void test('started lifecycle events ignore malformed legacy invalidation history', () => {
   const f = fixture('requirement-analysis');
   try {
     fs.appendFileSync(f.file, '\n## 产物失效记录\n\nnot a valid legacy table\n');
@@ -473,7 +473,7 @@ last_reviewed_commit: abcdef1234567890
   return f;
 }
 
-test('internal task-event rejects a non-standard --agent token', () => {
+void test('internal task-event rejects a non-standard --agent token', () => {
   const f = fixture();
   const before = fs.readFileSync(f.file);
   const out = run(f.root, [f.id, 'plan.started', '--agent', 'devuser']);
@@ -485,7 +485,7 @@ test('internal task-event rejects a non-standard --agent token', () => {
   assert.deepEqual(fs.readFileSync(f.file), before);
 });
 
-test('internal task-event normalizes a long --agent to the short token on write', () => {
+void test('internal task-event normalizes a long --agent to the short token on write', () => {
   const f = fixture();
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'claude-code']);
   assert.equal(started.status, 0, started.stderr);
@@ -496,7 +496,7 @@ test('internal task-event normalizes a long --agent to the short token on write'
   assert.match(content, /assigned_to: claude/);
 });
 
-test('internal task-event accepts the human manual-executor token', () => {
+void test('internal task-event accepts the human manual-executor token', () => {
   const f = fixture();
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'human']);
   assert.equal(started.status, 0, started.stderr);
@@ -504,7 +504,7 @@ test('internal task-event accepts the human manual-executor token', () => {
   assert.match(fs.readFileSync(f.file, 'utf8'), /by human — started/);
 });
 
-test('internal task-event keeps a blocked task state mismatch closed', () => {
+void test('internal task-event keeps a blocked task state mismatch closed', () => {
   const root = createTempDir('task-event-override-');
   spawnSync('git', ['init', '-q'], { cwd: root });
   const id = 'TASK-20260101-000002';
@@ -526,7 +526,7 @@ test('internal task-event keeps a blocked task state mismatch closed', () => {
   }
 });
 
-test('internal task-event applies a started/completed pair and replays as no-op', () => {
+void test('internal task-event applies a started/completed pair and replays as no-op', () => {
   const f = fixture();
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'codex', '--round', '1']);
   assert.equal(started.status, 0, started.stderr);
@@ -550,7 +550,7 @@ test('internal task-event applies a started/completed pair and replays as no-op'
   assert.deepEqual(parseArtifactReceipts(content).rows.filter((row) => row.output === 'plan.md').map((row) => row.input), ['analysis.md', 'review-analysis.md']);
 });
 
-test('completed replay uses the valid completion fact when its done row is missing or malformed', () => {
+void test('completed replay uses the valid completion fact when its done row is missing or malformed', () => {
   for (const doneRow of ['missing', 'malformed']) {
     const f = fixture();
     try {
@@ -582,7 +582,7 @@ test('completed replay uses the valid completion fact when its done row is missi
   }
 });
 
-test('plan completion gate allows a valid plan to resume after review-plan advances current_step', async () => {
+void test('plan completion gate allows a valid plan to resume after review-plan advances current_step', async () => {
   const f = fixture();
   try {
     const configDir = path.join(f.root, '.agents', 'skills', 'plan-task', 'config');
@@ -611,7 +611,7 @@ test('plan completion gate allows a valid plan to resume after review-plan advan
   }
 });
 
-test('task-event rejects a different lifecycle start while one execution is open', () => {
+void test('task-event rejects a different lifecycle start while one execution is open', () => {
   const f = fixture();
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'codex']);
   assert.equal(started.status, 0, started.stderr);
@@ -630,7 +630,7 @@ test('task-event rejects a different lifecycle start while one execution is open
   assert.deepEqual(fs.readFileSync(f.file), beforeBlocked);
 });
 
-test('task-event applies the same execution lock to both manual validation families', () => {
+void test('task-event applies the same execution lock to both manual validation families', () => {
   const f = fixture();
   assert.equal(run(f.root, [f.id, 'plan.started', '--agent', 'codex']).status, 0);
 
@@ -643,7 +643,7 @@ test('task-event applies the same execution lock to both manual validation famil
   }
 });
 
-test('started replay is idempotent despite request identity and input drift', () => {
+void test('started replay is idempotent despite request identity and input drift', () => {
   const f = fixture();
   const first = run(f.root, [
     f.id, 'plan.started', '--agent', 'codex', '--initiator', 'model',
@@ -667,7 +667,7 @@ test('started replay is idempotent despite request identity and input drift', ()
   assert.equal(JSON.parse(drifted.stdout).status, 'no-op');
 });
 
-test('completion accepts the skill result when task input changes after started', () => {
+void test('completion accepts the skill result when task input changes after started', () => {
   const f = fixture();
   const started = run(f.root, [
     f.id, 'plan.started', '--agent', 'codex', '--initiator', 'model',
@@ -685,7 +685,7 @@ test('completion accepts the skill result when task input changes after started'
   assert.equal(JSON.parse(completed.stdout).status, 'applied');
 });
 
-test('task-event blocks other lifecycle starts while either manual validation family is open', () => {
+void test('task-event blocks other lifecycle starts while either manual validation family is open', () => {
   for (const event of ['manual-validation.started', 'validation-run.started']) {
     const f = fixture('code-review');
     const started = run(f.root, [f.id, event, '--agent', 'codex']);
@@ -699,7 +699,7 @@ test('task-event blocks other lifecycle starts while either manual validation fa
   }
 });
 
-test('manual-validation started persists its transaction identity for idempotent rollover recovery', () => {
+void test('manual-validation started persists its transaction identity for idempotent rollover recovery', () => {
   const f = fixture('code-review');
   const args = [f.id, 'manual-validation.started', '--agent', 'codex', '--initiator', 'model', '--request-id', 'mv-generation-1', '--reason-code', 'user-request', '--transaction-id', 'mv-generation-1'];
   const started = run(f.root, args);
@@ -715,7 +715,7 @@ test('manual-validation started persists its transaction identity for idempotent
   assert.equal(JSON.parse(conflict.stdout).error.code, 'EVENT_LOG_CONFLICT');
 });
 
-test('standalone manual validation does not require an approved code review', () => {
+void test('standalone manual validation does not require an approved code review', () => {
   for (const event of ['manual-validation.started', 'validation-run.started']) {
     const f = fixture('code-review');
     fs.writeFileSync(path.join(f.dir, 'review-code.md'), reviewArtifact('Code Review', 'code.md', '拒绝'));
@@ -725,7 +725,7 @@ test('standalone manual validation does not require an approved code review', ()
   }
 });
 
-test('task-event requires an explicit trigger for lifecycle events', () => {
+void test('task-event requires an explicit trigger for lifecycle events', () => {
   const f = fixture('technical-design');
   const before = fs.readFileSync(f.file);
   const out = spawnSync('node', [INTERNAL_CLI_PATH, 'task-event', f.id, 'analyze.started', '--agent', 'codex'], {
@@ -736,7 +736,7 @@ test('task-event requires an explicit trigger for lifecycle events', () => {
   assert.deepEqual(fs.readFileSync(f.file), before);
 });
 
-test('started derives its round and completion rejects an unlanded artifact', () => {
+void test('started derives its round and completion rejects an unlanded artifact', () => {
   const f = fixture();
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'codex']);
   const startedResult = JSON.parse(started.stdout);
@@ -749,7 +749,7 @@ test('started derives its round and completion rejects an unlanded artifact', ()
   assert.deepEqual(fs.readFileSync(f.file), before);
 });
 
-test('local completion rejects a stale finalizer digest before mutating task state', () => {
+void test('local completion rejects a stale finalizer digest before mutating task state', () => {
   for (const kind of ['artifactSha256', 'semanticDigest'] as const) {
     const f = fixture();
     assert.equal(run(f.root, [f.id, 'plan.started', '--agent', 'codex']).status, 0);
@@ -769,7 +769,7 @@ test('local completion rejects a stale finalizer digest before mutating task sta
   }
 });
 
-test('local completion accepts a valid current artifact without finalizer provenance', () => {
+void test('local completion accepts a valid current artifact without finalizer provenance', () => {
   const f = fixture();
   assert.equal(run(f.root, [f.id, 'plan.started', '--agent', 'codex']).status, 0);
   const artifact = path.join(f.dir, 'plan.md');
@@ -786,7 +786,7 @@ test('local completion accepts a valid current artifact without finalizer proven
   assert.match(fs.readFileSync(f.file, 'utf8'), /current_step: technical-design/);
 });
 
-test('local completion remains valid after a direct artifact revalidation', () => {
+void test('local completion remains valid after a direct artifact revalidation', () => {
   const f = fixture();
   assert.equal(run(f.root, [f.id, 'plan.started', '--agent', 'codex']).status, 0);
   const artifact = path.join(f.dir, 'plan.md');
@@ -807,7 +807,7 @@ test('local completion remains valid after a direct artifact revalidation', () =
   assert.equal(JSON.parse(completed.stdout).status, 'applied');
 });
 
-test('local completion accepts a direct formal artifact repair', () => {
+void test('local completion accepts a direct formal artifact repair', () => {
   const f = fixture();
   assert.equal(run(f.root, [f.id, 'plan.started', '--agent', 'codex']).status, 0);
   const artifact = path.join(f.dir, 'plan.md');
@@ -834,7 +834,7 @@ test('local completion accepts a direct formal artifact repair', () => {
   assert.equal(JSON.parse(completed.stdout).status, 'applied');
 });
 
-test('local completion uses the repository verification config for its language', () => {
+void test('local completion uses the repository verification config for its language', () => {
   const f = fixture();
   const configDir = path.join(f.root, '.agents', 'skills', 'plan-task', 'config');
   fs.mkdirSync(configDir, { recursive: true });
@@ -866,7 +866,7 @@ test('local completion uses the repository verification config for its language'
   assert.equal(JSON.parse(completed.stdout).status, 'applied');
 });
 
-test('completed event preserves source @ content without blocking task state', () => {
+void test('completed event preserves source @ content without blocking task state', () => {
   const f = fixture();
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'codex']);
   assert.equal(started.status, 0, started.stderr);
@@ -877,7 +877,7 @@ test('completed event preserves source @ content without blocking task state', (
   assert.notDeepEqual(fs.readFileSync(f.file), before);
 });
 
-test('started replay keeps the open identity after its artifact lands', () => {
+void test('started replay keeps the open identity after its artifact lands', () => {
   const f = fixture();
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'codex']);
   assert.equal(started.status, 0, started.stderr);
@@ -890,7 +890,7 @@ test('started replay keeps the open identity after its artifact lands', () => {
   assert.equal((fs.readFileSync(f.file, 'utf8').match(/Plan Task \(Round 1\) \[started\]/g) ?? []).length, 1);
 });
 
-test('started replay retains its identity when the activity row is damaged', () => {
+void test('started replay retains its identity when the activity row is damaged', () => {
   const f = fixture();
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'codex']);
   assert.equal(started.status, 0, started.stderr);
@@ -904,7 +904,7 @@ test('started replay retains its identity when the activity row is damaged', () 
   assert.equal(JSON.parse(repeated.stdout).status, 'no-op');
 });
 
-test('manual validation replay retains its structured round when completed history changes', () => {
+void test('manual validation replay retains its structured round when completed history changes', () => {
   const f = fixture('code-review');
   const args = [f.id, 'manual-validation.started', '--agent', 'codex', '--transaction-id', 'mv-probe', '--round', '1'];
   const started = run(f.root, args);
@@ -920,7 +920,7 @@ test('manual validation replay retains its structured round when completed histo
   assert.equal(result.round, 1);
 });
 
-test('valid completion facts close a started row for event mutual exclusion', () => {
+void test('valid completion facts close a started row for event mutual exclusion', () => {
   const f = fixture('requirement-analysis');
   recordFixtureCompletion(f.dir, 'analysis.md');
   const task = fs.readFileSync(f.file, 'utf8');
@@ -931,7 +931,7 @@ test('valid completion facts close a started row for event mutual exclusion', ()
   assert.equal(JSON.parse(started.stdout).status, 'planned');
 });
 
-test('plan event reopens technical design after commit preparation', () => {
+void test('plan event reopens technical design after commit preparation', () => {
   const f = fixture('commit');
   fs.writeFileSync(path.join(f.dir, 'plan.md'), '# Plan round 1\n');
   recordFixtureCompletion(f.dir, 'plan.md');
@@ -961,7 +961,7 @@ test('plan event reopens technical design after commit preparation', () => {
   assert.match(content, /`plan-r2\.md`/);
 });
 
-test('plan event reopens technical design after code review', () => {
+void test('plan event reopens technical design after code review', () => {
   const f = fixture('code-review');
   fs.writeFileSync(path.join(f.dir, 'review-analysis.md'), reviewArtifact('Analysis Review', 'analysis.md'));
   addReceipt(f.file, {
@@ -995,7 +995,7 @@ test('plan event reopens technical design after code review', () => {
   assert.match(content, /`plan-r2\.md`/);
 });
 
-test('standalone plan start does not require a fresh analysis review', () => {
+void test('standalone plan start does not require a fresh analysis review', () => {
   const f = fixture('code-review');
   fs.writeFileSync(path.join(f.dir, 'review-analysis.md'), reviewArtifact('Analysis Review', 'analysis.md'));
   addReceipt(f.file, {
@@ -1012,7 +1012,7 @@ test('standalone plan start does not require a fresh analysis review', () => {
   assert.equal(JSON.parse(started.stdout).status, 'applied');
 });
 
-test('manual validation completion requires coordinator evidence and receipt identity', () => {
+void test('manual validation completion requires coordinator evidence and receipt identity', () => {
   const f = fixture('code-review');
   const started = run(f.root, [f.id, 'manual-validation.started', '--agent', 'codex']);
   assert.equal(started.status, 0, started.stderr);
@@ -1024,7 +1024,7 @@ test('manual validation completion requires coordinator evidence and receipt ide
   assert.match(content, /Complete Manual Validation \[started\]/);
 });
 
-test('dry-run returns planned without changing task bytes for start and completion', () => {
+void test('dry-run returns planned without changing task bytes for start and completion', () => {
   const f = fixture();
   const before = fs.readFileSync(f.file);
   const out = run(f.root, [f.id, 'plan.started', '--agent', 'codex', '--round', '1', '--dry-run']);
@@ -1042,7 +1042,7 @@ test('dry-run returns planned without changing task bytes for start and completi
   assert.deepEqual(fs.readFileSync(f.file), beforeCompletion);
 });
 
-test('task-event timestamps keep an ASCII offset in negative-offset timezones', () => {
+void test('task-event timestamps keep an ASCII offset in negative-offset timezones', () => {
   const f = fixture();
   const env = { ...sandboxControlSafeEnv(), TZ: 'America/Los_Angeles' };
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'codex', '--round', '1'], env);
@@ -1052,7 +1052,7 @@ test('task-event timestamps keep an ASCII offset in negative-offset timezones', 
   assert.equal(JSON.parse(repeated.stdout).status, 'no-op');
 });
 
-test('completion without an open start fails without changing the file', () => {
+void test('completion without an open start fails without changing the file', () => {
   const f = fixture();
   const before = fs.readFileSync(f.file);
   const out = run(f.root, [f.id, 'plan.completed', '--agent', 'codex', '--round', '1', '--artifact', 'plan.md', '--artifact-sha256', '0'.repeat(64), '--semantic-digest', '0'.repeat(64)]);
@@ -1061,7 +1061,7 @@ test('completion without an open start fails without changing the file', () => {
   assert.deepEqual(fs.readFileSync(f.file), before);
 });
 
-test('historical done-only activity does not suppress a new current start', () => {
+void test('historical done-only activity does not suppress a new current start', () => {
   const f = fixture();
   fs.appendFileSync(
     f.file,
@@ -1074,7 +1074,7 @@ test('historical done-only activity does not suppress a new current start', () =
   assert.match(fs.readFileSync(f.file, 'utf8'), /Plan Task \(Round 1\) \[started\]/);
 });
 
-test('analysis can restart from code when task requirements expand', () => {
+void test('analysis can restart from code when task requirements expand', () => {
   const f = fixture('code');
 
   const started = run(f.root, [
@@ -1110,7 +1110,7 @@ test('analysis can restart from code when task requirements expand', () => {
   assert.match(content, /`analysis-r2\.md`/);
 });
 
-test('streamlined design rework is consumed after the analysis upgrade step', () => {
+void test('streamlined design rework is consumed after the analysis upgrade step', () => {
   const f = fixture('code-review');
   try {
     fs.writeFileSync(path.join(f.dir, 'analysis.md'), FULL_ANALYSIS.replace('完整路径', '精简路径'));
@@ -1138,7 +1138,7 @@ test('streamlined design rework is consumed after the analysis upgrade step', ()
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('code completion rejects a missing lifecycle input freeze without writing completion facts or receipts', () => {
+void test('code completion rejects a missing lifecycle input freeze without writing completion facts or receipts', () => {
   const f = fixture('code');
   try {
     fs.writeFileSync(path.join(f.dir, 'plan.md'), '# Plan\n');
@@ -1165,7 +1165,7 @@ test('code completion rejects a missing lifecycle input freeze without writing c
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('standalone started events may skip qualification recovery ordering', () => {
+void test('standalone started events may skip qualification recovery ordering', () => {
   const f = fixture('code-review');
   for (const [name, content] of [
     ['review-analysis.md', reviewArtifact('Analysis Review', 'analysis.md')],
@@ -1202,7 +1202,7 @@ test('standalone started events may skip qualification recovery ordering', () =>
   assert.equal(JSON.parse(started.stdout).artifact, 'analysis-r2.md');
 });
 
-test('analysis restart is authorized by explicit intent without current-step adjacency', () => {
+void test('analysis restart is authorized by explicit intent without current-step adjacency', () => {
   const f = fixture('technical-design');
   const started = run(f.root, [
     f.id, 'analyze.started', '--agent', 'codex', '--reason-code', 'new-requirement',
@@ -1212,7 +1212,7 @@ test('analysis restart is authorized by explicit intent without current-step adj
   assert.equal(JSON.parse(started.stdout).artifact, 'analysis-r2.md');
 });
 
-test('explicit trigger can start analysis without a current_step adjacency match', () => {
+void test('explicit trigger can start analysis without a current_step adjacency match', () => {
   const f = fixture('technical-design');
   const started = run(f.root, [
     f.id, 'analyze.started', '--agent', 'codex', '--initiator', 'model',
@@ -1283,7 +1283,7 @@ for (const scenario of [
   });
 }
 
-test('review-code event completes the regular code review path', () => {
+void test('review-code event completes the regular code review path', () => {
   const f = fixture('code');
   fs.writeFileSync(path.join(f.dir, 'code.md'), '# Code\n');
   recordFixtureCompletion(f.dir, 'code.md');
@@ -1306,7 +1306,7 @@ test('review-code event completes the regular code review path', () => {
   assert.match(content, /`review-code\.md`/);
 });
 
-test('review-code completes against the Git diff without a code artifact receipt', () => {
+void test('review-code completes against the Git diff without a code artifact receipt', () => {
   const f = fixture('code');
   fs.writeFileSync(path.join(f.dir, 'code.md'), '# Code\n');
   recordFixtureCompletion(f.dir, 'code.md');
@@ -1325,7 +1325,7 @@ test('review-code completes against the Git diff without a code artifact receipt
   assert.match(task, /review-code\.completed.*review-code\.md/);
 });
 
-test('review completion rejects the same missing schema pattern used by finalization', () => {
+void test('review completion rejects the same missing schema pattern used by finalization', () => {
   const f = fixture('requirement-analysis-review');
   fs.writeFileSync(path.join(f.dir, 'analysis.md'), FULL_ANALYSIS);
   const started = run(f.root, [f.id, 'review-analysis.started', '--agent', 'codex']);
@@ -1434,7 +1434,7 @@ for (const scenario of reviewScenarios) {
   });
 }
 
-test('approved review completion rejects non-zero finding counts even when payload and ledger match', () => {
+void test('approved review completion rejects non-zero finding counts even when payload and ledger match', () => {
   const scenario = reviewScenarios[2];
   const f = prepareReview(scenario, [
     '| CD-1 | code | 1 | blocker | open | review-code.md#CD-1 |',
@@ -1467,7 +1467,7 @@ for (const verdict of ['changes-requested', 'rejected'] as const) {
   });
 }
 
-test('review completion rejects unresolved summary placeholders before mutating task.md', () => {
+void test('review completion rejects unresolved summary placeholders before mutating task.md', () => {
   const scenario = reviewScenarios[0];
   const f = prepareReview(scenario, []);
   const artifactPath = path.join(f.dir, scenario.artifact);
@@ -1484,7 +1484,7 @@ test('review completion rejects unresolved summary placeholders before mutating 
   assert.deepEqual(fs.readFileSync(f.file), before);
 });
 
-test('approved dry-run rejects mismatched finding counts without changing task bytes', () => {
+void test('approved dry-run rejects mismatched finding counts without changing task bytes', () => {
   const scenario = reviewScenarios[1];
   const f = prepareReview(scenario, [
     '| PL-1 | plan | 1 | major | open | review-plan.md#PL-1 |'
@@ -1501,7 +1501,7 @@ test('approved dry-run rejects mismatched finding counts without changing task b
   assert.deepEqual(fs.readFileSync(f.file), before);
 });
 
-test('approved review completion reports an invalid ledger as an invalid task document', () => {
+void test('approved review completion reports an invalid ledger as an invalid task document', () => {
   const scenario = reviewScenarios[0];
   const f = prepareReview(scenario, []);
   fs.writeFileSync(f.file, fs.readFileSync(f.file, 'utf8').replace(
@@ -1519,7 +1519,7 @@ test('approved review completion reports an invalid ledger as an invalid task do
   assert.deepEqual(fs.readFileSync(f.file), before);
 });
 
-test('completed approved review rejects stale finding counts after the ledger changes', () => {
+void test('completed approved review rejects stale finding counts after the ledger changes', () => {
   const scenario = reviewScenarios[2];
   const f = prepareReview(scenario, []);
   const finalized = finalizeReview(f, scenario);
@@ -1543,7 +1543,7 @@ test('completed approved review rejects stale finding counts after the ledger ch
   assert.deepEqual(fs.readFileSync(f.file), beforeReplay);
 });
 
-test('review completion replays the same current result without another activity entry', () => {
+void test('review completion replays the same current result without another activity entry', () => {
   const scenario = reviewScenarios[2];
   const f = prepareReview(scenario, []);
   const finalized = finalizeReview(f, scenario);
@@ -1558,7 +1558,7 @@ test('review completion replays the same current result without another activity
   assert.deepEqual(fs.readFileSync(f.file), beforeReplay);
 });
 
-test('review completion refuses to rewrite a completed review artifact', () => {
+void test('review completion refuses to rewrite a completed review artifact', () => {
   const scenario = reviewScenarios[2];
   const f = prepareReview(scenario, []);
   assert.equal(finalizeReview(f, scenario).status, 0);
@@ -1573,7 +1573,7 @@ test('review completion refuses to rewrite a completed review artifact', () => {
   assert.equal(fs.readFileSync(f.file, 'utf8'), beforeTask);
 });
 
-test('review completion rejects replay when its reviewed input later changes', () => {
+void test('review completion rejects replay when its reviewed input later changes', () => {
   const scenario = reviewScenarios[2];
   const f = prepareReview(scenario, []);
   assert.equal(finalizeReview(f, scenario).status, 0);
@@ -1586,7 +1586,7 @@ test('review completion rejects replay when its reviewed input later changes', (
   assert.deepEqual(fs.readFileSync(f.file, 'utf8'), before);
 });
 
-test('review completion dry-run leaves current task bytes unchanged', () => {
+void test('review completion dry-run leaves current task bytes unchanged', () => {
   const scenario = reviewScenarios[2];
   const f = prepareReview(scenario, []);
   const finalized = finalizeReview(f, scenario);
@@ -1602,7 +1602,7 @@ test('review completion dry-run leaves current task bytes unchanged', () => {
   assert.deepEqual(fs.readFileSync(f.file), beforeTask);
 });
 
-test('review completion dry-run is repeatable with current review facts', () => {
+void test('review completion dry-run is repeatable with current review facts', () => {
   const scenario = reviewScenarios[2];
   const f = prepareReview(scenario, []);
   const finalized = finalizeReview(f, scenario);
@@ -1617,7 +1617,7 @@ test('review completion dry-run is repeatable with current review facts', () => 
   assert.deepEqual(fs.readFileSync(f.file), beforeTask);
 });
 
-test('review-code event completes a supplemental round against the latest code artifact', () => {
+void test('review-code event completes a supplemental round against the latest code artifact', () => {
   const f = fixture('code-review');
   fs.writeFileSync(path.join(f.dir, 'code.md'), '# Code\n');
   fs.writeFileSync(path.join(f.dir, 'review-code.md'), reviewCodeArtifact());
@@ -1662,7 +1662,7 @@ test('review-code event completes a supplemental round against the latest code a
   assert.match(content, /`review-code-r2\.md`/);
 });
 
-test('review-code completion anchors an approved clean reviewed commit', () => {
+void test('review-code completion anchors an approved clean reviewed commit', () => {
   const f = fixture('code-review');
   const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: f.root, encoding: 'utf8' }).stdout.trim();
   const tree = spawnSync('git', ['rev-parse', 'HEAD^{tree}'], { cwd: f.root, encoding: 'utf8' }).stdout.trim();
@@ -1688,7 +1688,7 @@ test('review-code completion anchors an approved clean reviewed commit', () => {
   assert.match(fs.readFileSync(f.file, 'utf8'), new RegExp(`^last_reviewed_commit: ${head}$`, 'm'));
 });
 
-test('review-code completion anchors the task branch worktree when the task workspace is on the host', () => {
+void test('review-code completion anchors the task branch worktree when the task workspace is on the host', () => {
   const f = fixture('code-review');
   const branch = 'agent-infra-bugfix-worktree-anchor';
   const registeredWorktree = path.join(f.root, 'task-worktree');
@@ -1729,7 +1729,7 @@ test('review-code completion anchors the task branch worktree when the task work
   assert.match(fs.readFileSync(sandboxFixture.file, 'utf8'), new RegExp(`^last_reviewed_commit: ${head}$`, 'm'));
 });
 
-test('review-code completion records the result without authorizing a changed implementation', () => {
+void test('review-code completion records the result without authorizing a changed implementation', () => {
   const f = fixture('code-review');
   const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: f.root, encoding: 'utf8' }).stdout.trim();
   const tree = spawnSync('git', ['rev-parse', 'HEAD^{tree}'], { cwd: f.root, encoding: 'utf8' }).stdout.trim();
@@ -1761,7 +1761,7 @@ test('review-code completion records the result without authorizing a changed im
   assert.match(fs.readFileSync(f.file, 'utf8'), new RegExp(`^last_reviewed_commit: ${head}$`, 'm'));
 });
 
-test('review-code event allows a supplemental round after commit preparation', () => {
+void test('review-code event allows a supplemental round after commit preparation', () => {
   const f = fixture('commit');
   fs.writeFileSync(path.join(f.dir, 'code.md'), '# Code\n');
   fs.writeFileSync(path.join(f.dir, 'review-code.md'), reviewCodeArtifact());
@@ -1783,7 +1783,7 @@ test('review-code event allows a supplemental round after commit preparation', (
   assert.equal(startedResult.artifact, 'review-code-r2.md');
 });
 
-test('review-code event is authorized by explicit intent without current-step adjacency', () => {
+void test('review-code event is authorized by explicit intent without current-step adjacency', () => {
   const f = fixture('technical-design');
   fs.writeFileSync(path.join(f.dir, 'code.md'), '# Code\n');
 
@@ -1791,7 +1791,7 @@ test('review-code event is authorized by explicit intent without current-step ad
   assert.equal(started.status, 0, started.stdout || started.stderr);
 });
 
-test('decision code event clears the review baseline and consumes its input on completion', () => {
+void test('decision code event clears the review baseline and consumes its input on completion', () => {
   const f = decisionFixture();
   const started = run(f.root, [
     f.id, 'code.started', '--agent', 'codex', '--implementation-input', 'II-1'
@@ -1827,7 +1827,7 @@ test('decision code event clears the review baseline and consumes its input on c
   assert.equal(JSON.parse(repeated.stdout).status, 'no-op');
 });
 
-test('internal event preserves a human decision in the same task directory', () => {
+void test('internal event preserves a human decision in the same task directory', () => {
   const f = decisionFixture();
   const task = fs.readFileSync(f.file, 'utf8')
     .replace(
@@ -1854,7 +1854,7 @@ test('internal event preserves a human decision in the same task directory', () 
   assert.match(afterEvent, /Code Task \(Round 2, decision II-1\) \[started\]/);
 });
 
-test('code completion uses the plan identity bound by code.started', () => {
+void test('code completion uses the plan identity bound by code.started', () => {
   const f = decisionFixture();
   const started = run(f.root, [f.id, 'code.started', '--agent', 'codex', '--implementation-input', 'II-1']);
   assert.equal(started.status, 0, started.stderr);
@@ -1882,7 +1882,7 @@ for (const scenario of reviewScenarios) {
   });
 }
 
-test('code completion keeps its original result counts and permits only exact replay', () => {
+void test('code completion keeps its original result counts and permits only exact replay', () => {
   const f = fixture('technical-design-review');
   try {
     fs.writeFileSync(path.join(f.dir, 'plan.md'), localArtifact('plan'));
@@ -1927,7 +1927,7 @@ test('code completion keeps its original result counts and permits only exact re
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('code completion rejects a plan changed after code started', () => {
+void test('code completion rejects a plan changed after code started', () => {
   const f = fixture('technical-design-review');
   fs.writeFileSync(path.join(f.dir, 'plan.md'), '# Plan v1\n');
   recordFixtureCompletion(f.dir, 'plan.md');
@@ -1951,7 +1951,7 @@ test('code completion rejects a plan changed after code started', () => {
   assert.deepEqual(fs.readFileSync(f.file), before);
 });
 
-test('code completion accepts the current valid artifact without finalizer provenance', () => {
+void test('code completion accepts the current valid artifact without finalizer provenance', () => {
   const f = decisionFixture();
   const started = run(f.root, [f.id, 'code.started', '--agent', 'codex', '--implementation-input', 'II-1']);
   assert.equal(started.status, 0, started.stderr);
@@ -1970,7 +1970,7 @@ test('code completion accepts the current valid artifact without finalizer prove
   assert.equal(JSON.parse(completed.stdout).status, 'applied');
 });
 
-test('code-r7 completion accepts a directly repaired report', () => {
+void test('code-r7 completion accepts a directly repaired report', () => {
   const f = fixture('code');
   const planPath = path.join(f.dir, 'plan.md');
   fs.writeFileSync(planPath, localArtifact('plan'));
@@ -2071,7 +2071,7 @@ test('code-r7 completion accepts a directly repaired report', () => {
   assert.equal((fs.readFileSync(f.file, 'utf8').match(/^.* — \*\*Code Task \(Round 7, fix for review-code-r6\.md\)\*\* by codex — Fixed /gm) ?? []).length, 1);
 });
 
-test('awaiting input updates task state when the activity log is missing', () => {
+void test('awaiting input updates task state when the activity log is missing', () => {
   const f = fixture('technical-design');
   try {
     const before = fs.readFileSync(f.file, 'utf8').replace('## Activity Log\n\n', '');
@@ -2085,7 +2085,7 @@ test('awaiting input updates task state when the activity log is missing', () =>
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('awaiting input keeps the same business state across ambiguous and malformed logs', () => {
+void test('awaiting input keeps the same business state across ambiguous and malformed logs', () => {
   for (const log of ['## Activity Log\n\n## 活动日志\n', '## Activity Log\n\n- malformed\n']) {
     const f = fixture('technical-design');
     try {
@@ -2101,7 +2101,7 @@ test('awaiting input keeps the same business state across ambiguous and malforme
   }
 });
 
-test('validation-run completion replays its existing fact without activity log history', () => {
+void test('validation-run completion replays its existing fact without activity log history', () => {
   const f = fixture('requirement-analysis-review');
   try {
     const started = run(f.root, [f.id, 'validation-run.started', '--agent', 'codex']);

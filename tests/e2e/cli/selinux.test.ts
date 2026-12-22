@@ -28,7 +28,7 @@ function fakeSelinuxFs(flag: string): SelinuxFs {
   };
 }
 
-test("selinuxLabelForMount returns null outside native linux", async () => {
+void test("selinuxLabelForMount returns null outside native linux", async () => {
   const { selinuxLabelForMount } = await loadFreshEsm<SelinuxModule>("lib/sandbox/engines/selinux.js");
   const fsImpl = fakeSelinuxFs("1\n");
 
@@ -37,7 +37,7 @@ test("selinuxLabelForMount returns null outside native linux", async () => {
   assert.equal(fsImpl.reads, 0);
 });
 
-test("selinuxLabelForMount returns null when enforcing flag is absent", async () => {
+void test("selinuxLabelForMount returns null when enforcing flag is absent", async () => {
   const { selinuxLabelForMount } = await loadFreshEsm<SelinuxModule>("lib/sandbox/engines/selinux.js");
   const fsImpl = {
     readFileSync() {
@@ -50,7 +50,7 @@ test("selinuxLabelForMount returns null when enforcing flag is absent", async ()
   assert.equal(selinuxLabelForMount("native", { platform: "linux", fs: fsImpl, env: {} }), null);
 });
 
-test("selinuxLabelForMount reads enforcing flag once per injected filesystem", async () => {
+void test("selinuxLabelForMount reads enforcing flag once per injected filesystem", async () => {
   const { selinuxLabelForMount } = await loadFreshEsm<SelinuxModule>("lib/sandbox/engines/selinux.js");
   const fsImpl = fakeSelinuxFs("1\n");
   const options = { platform: "linux" as NodeJS.Platform, fs: fsImpl, env: {} };
@@ -60,7 +60,7 @@ test("selinuxLabelForMount reads enforcing flag once per injected filesystem", a
   assert.equal(fsImpl.reads, 1);
 });
 
-test("selinuxLabelForMount supports disable environment controls", async () => {
+void test("selinuxLabelForMount supports disable environment controls", async () => {
   const { selinuxLabelForMount } = await loadFreshEsm<SelinuxModule>("lib/sandbox/engines/selinux.js");
 
   assert.equal(selinuxLabelForMount("native", {
@@ -85,7 +85,7 @@ test("selinuxLabelForMount supports disable environment controls", async () => {
   }), null);
 });
 
-test("validateSelinuxDisableEnv rejects invalid disable values", async () => {
+void test("validateSelinuxDisableEnv rejects invalid disable values", async () => {
   const { validateSelinuxDisableEnv } = await loadFreshEsm<SelinuxModule>("lib/sandbox/engines/selinux.js");
 
   assert.doesNotThrow(() => validateSelinuxDisableEnv({}));

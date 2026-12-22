@@ -61,7 +61,7 @@ function fixture(linkedWorktree = false) {
   return { root, worktreeRoot, callerBranch: callerBranch.stdout.trim(), id, branch };
 }
 
-test('snapshot validation runs at the task commit and removes its temporary worktree', (t) => {
+void test('snapshot validation runs at the task commit and removes its temporary worktree', (t) => {
   const f = fixture();
   t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
   const evidenceFile = path.join(f.root, 'task-bound-evidence.json');
@@ -92,7 +92,7 @@ test('snapshot validation runs at the task commit and removes its temporary work
   assert.equal(worktrees.stdout.match(/^worktree /gm)?.length, 1);
 });
 
-test('snapshot validation completes when global worktree pruning is unavailable', onPlatforms('linux', 'darwin'), (t) => {
+void test('snapshot validation completes when global worktree pruning is unavailable', onPlatforms('linux', 'darwin'), (t) => {
   const f = fixture();
   const binDir = createTempDir('task-validate-git-guard-');
   t.after(() => {
@@ -117,7 +117,7 @@ exec /usr/bin/git "$@"
   assert.equal(payload.evidence.cleanup, 'completed');
 });
 
-test('explicit branch validation writes a non-recoverable branch-only envelope', (t) => {
+void test('explicit branch validation writes a non-recoverable branch-only envelope', (t) => {
   const f = fixture();
   t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
   fs.rmSync(path.join(taskWorkspaceRoot(f.root),  'active', f.id), { recursive: true, force: true });
@@ -134,7 +134,7 @@ test('explicit branch validation writes a non-recoverable branch-only envelope',
   assert.equal(envelope.result.cleanup, 'completed');
 });
 
-test('inplace validation runs in the host worktree and records the validation result', (t) => {
+void test('inplace validation runs in the host worktree and records the validation result', (t) => {
   const f = fixture();
   t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
   const evidenceFile = path.join(f.root, 'inplace-evidence.json');
@@ -162,7 +162,7 @@ test('inplace validation runs in the host worktree and records the validation re
   assert.equal(currentBranch.stdout.trim(), f.branch);
 });
 
-test('inplace validation resolves a linked task worktree from the host repository', (t) => {
+void test('inplace validation resolves a linked task worktree from the host repository', (t) => {
   const f = fixture(true);
   t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
   const evidenceFile = path.join(f.root, 'inplace-linked-evidence.json');

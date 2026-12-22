@@ -347,7 +347,7 @@ for (const c of activityLogCases) {
   }));
 }
 
-test("validate-artifact artifact check fails when a required section is missing", () => (
+void test("validate-artifact artifact check fails when a required section is missing", () => (
   withTempRoot("agent-infra-gate-fail-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", "TASK-20260328-000001");
     write(path.join(taskDir, "task.md"), buildTaskContent());
@@ -359,7 +359,7 @@ test("validate-artifact artifact check fails when a required section is missing"
   })
 ));
 
-test("validate-artifact artifact check accepts an old valid artifact", () => (
+void test("validate-artifact artifact check accepts an old valid artifact", () => (
   withTempRoot("agent-infra-gate-old-artifact-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", "TASK-20260328-000001");
     write(path.join(taskDir, "task.md"), buildTaskContent());
@@ -373,7 +373,7 @@ test("validate-artifact artifact check accepts an old valid artifact", () => (
   })
 ));
 
-test("validate-artifact activity-log accepts an old valid local timestamp", () => (
+void test("validate-artifact activity-log accepts an old valid local timestamp", () => (
   withTempRoot("agent-infra-gate-stale-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", "TASK-20260328-000001");
     const staleTimestamp = formatTimestampInTimeZone(new Date(Date.now() - 45 * 60_000), localTimeZone);
@@ -391,7 +391,7 @@ test("validate-artifact activity-log accepts an old valid local timestamp", () =
   })
 ));
 
-test("validate-artifact completion-checklist fails when a complete-task item is unchecked", () => (
+void test("validate-artifact completion-checklist fails when a complete-task item is unchecked", () => (
   withTempRoot("agent-infra-complete-task-checklist-fail-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", "TASK-20260328-000001");
     write(path.join(taskDir, "task.md"), buildCompletedTaskContent([
@@ -410,7 +410,7 @@ test("validate-artifact completion-checklist fails when a complete-task item is 
   })
 ));
 
-test("validate-artifact completion-checklist ignores fenced historical checklists", () => (
+void test("validate-artifact completion-checklist ignores fenced historical checklists", () => (
   withTempRoot("agent-infra-complete-task-fenced-checklist-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", "TASK-20260328-000001");
     const fencedHistory = [
@@ -433,7 +433,7 @@ test("validate-artifact completion-checklist ignores fenced historical checklist
   })
 ));
 
-test("validate-artifact section parsing honors tilde, longer, and mismatched fence closers", () => (
+void test("validate-artifact section parsing honors tilde, longer, and mismatched fence closers", () => (
   withTempRoot("agent-infra-complete-task-fence-variants-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", "TASK-20260328-000001");
     const checklist = [
@@ -456,7 +456,7 @@ test("validate-artifact section parsing honors tilde, longer, and mismatched fen
   })
 ));
 
-test("validate-artifact task-meta accepts a valid workflow warning with escaped pipes", () => (
+void test("validate-artifact task-meta accepts a valid workflow warning with escaped pipes", () => (
   withTempRoot("agent-infra-workflow-warning-pass-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", "TASK-20260328-000001");
     write(path.join(taskDir, "task.md"), [
@@ -475,7 +475,7 @@ test("validate-artifact task-meta accepts a valid workflow warning with escaped 
   })
 ));
 
-test("validate-artifact task-meta rejects invalid workflow warning lifecycle fields", () => (
+void test("validate-artifact task-meta rejects invalid workflow warning lifecycle fields", () => (
   withTempRoot("agent-infra-workflow-warning-fail-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", "TASK-20260328-000001");
     write(path.join(taskDir, "task.md"), [
@@ -497,13 +497,13 @@ test("validate-artifact task-meta rejects invalid workflow warning lifecycle fie
   })
 ));
 
-test("PR summary callers reference the shared pr-sync rule", () => {
+void test("PR summary callers reference the shared pr-sync rule", () => {
   assertPointsToPrSyncRule(".agents/skills/commit/reference/pr-summary-sync.md");
   assertPointsToPrSyncRule(".agents/skills/create-pr/reference/comment-publish.md");
   assertPointsToPrSyncRule(".agents/skills/complete-manual-validation/reference/summary-update.md");
 });
 
-test("template references point to the shared pr-sync rule", () => {
+void test("template references point to the shared pr-sync rule", () => {
   assertPointsToPrSyncRule("templates/.agents/skills/commit/reference/pr-summary-sync.en.md");
   assertPointsToPrSyncRule("templates/.agents/skills/commit/reference/pr-summary-sync.zh-CN.md");
   assertPointsToPrSyncRule("templates/.agents/skills/create-pr/reference/comment-publish.en.md");
@@ -512,7 +512,7 @@ test("template references point to the shared pr-sync rule", () => {
   assertPointsToPrSyncRule("templates/.agents/skills/complete-manual-validation/reference/summary-update.zh-CN.md");
 });
 
-test("local and zh-CN rule files contain the canonical PR summary structure", () => {
+void test("local and zh-CN rule files contain the canonical PR summary structure", () => {
   // The comment-body template carries the manual-validation section as a placeholder,
   // not a hard-coded ⚠️ heading; the two render branches are documented in prose.
   const zhHeadings = [/## 审查摘要/, /\{manual-validation-section\}/, /### 关键技术决策/, /### 审查历程/, /### 测试结果/];
@@ -527,7 +527,7 @@ test("local and zh-CN rule files contain the canonical PR summary structure", ()
   }
 });
 
-test("template English rule contains the canonical PR summary structure", () => {
+void test("template English rule contains the canonical PR summary structure", () => {
   const file = "templates/.agents/rules/pr-sync.en.md";
   const enHeadings = [/## Review Summary/, /\{manual-validation-section\}/, /### Key Technical Decisions/, /### Review History/, /### Test Results/];
   assertHasCanonicalPrSyncStructure(file, enHeadings);
@@ -539,7 +539,7 @@ test("template English rule contains the canonical PR summary structure", () => 
   assert.match(content, /### ✅ No Manual Verification Needed/, "should document the empty branch without the warning style");
 });
 
-test("typed verification core and skill configs are present", () => {
+void test("typed verification core and skill configs are present", () => {
   [
     "lib/task/verification.ts",
     "lib/task/verification-engine.ts",

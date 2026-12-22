@@ -49,7 +49,7 @@ function config(installed: readonly string[], tools: readonly string[] = ['agent
   };
 }
 
-test('capability plan selects clients only from installInSandbox while preserving non-client tools', () => {
+void test('capability plan selects clients only from installInSandbox while preserving non-client tools', () => {
   const plan = createSandboxCapabilityPlan(config(['codex']));
 
   assert.deepEqual(plan.selectedAgentClients.map((adapter) => adapter.id), ['codex']);
@@ -70,7 +70,7 @@ test('capability plan selects clients only from installInSandbox while preservin
   );
 });
 
-test('canonical all-false state does not fall back to legacy client tool ids', () => {
+void test('canonical all-false state does not fall back to legacy client tool ids', () => {
   assert.throws(
     () => createSandboxCapabilityPlan(config([], ['agent-infra', 'codex'])),
     /must be provided by agentClientState/
@@ -81,7 +81,7 @@ test('canonical all-false state does not fall back to legacy client tool ids', (
   assert.deepEqual(plan.tools.map((tool) => tool.id), ['agent-infra']);
 });
 
-test('Claude sandbox lifecycle is selected only by installInSandbox', () => {
+void test('Claude sandbox lifecycle is selected only by installInSandbox', () => {
   const installed = createSandboxCapabilityPlan(config(['claude-code']));
   const disabled = createSandboxCapabilityPlan(config([]));
 
@@ -96,7 +96,7 @@ test('Claude sandbox lifecycle is selected only by installInSandbox', () => {
   assert.deepEqual(Object.values(disabled.hooksByPhase).flat(), []);
 });
 
-test('capability image contributions derive selected client mounts and adapter extras', () => {
+void test('capability image contributions derive selected client mounts and adapter extras', () => {
   const empty = createSandboxCapabilityPlan(config([]));
   const claude = createSandboxCapabilityPlan(config(['claude-code']));
   const all = createSandboxCapabilityPlan(config([
@@ -139,7 +139,7 @@ test('capability image contributions derive selected client mounts and adapter e
   );
 });
 
-test('capability image contributions reject client mounts outside the container home', () => {
+void test('capability image contributions reject client mounts outside the container home', () => {
   const adapter = getAgentClientAdapter('codex');
   const tool = {
     ...adapter.sandbox.createTool({ home: '/host/alice', project: 'demo' }),
@@ -152,7 +152,7 @@ test('capability image contributions reject client mounts outside the container 
   );
 });
 
-test('runtime signature is host-path independent and changes with selected capabilities', () => {
+void test('runtime signature is host-path independent and changes with selected capabilities', () => {
   const first = createSandboxCapabilityPlan(config(['codex']));
   const movedHome = createSandboxCapabilityPlan({
     ...config(['codex']),
@@ -189,7 +189,7 @@ test('runtime signature is host-path independent and changes with selected capab
   );
 });
 
-test('cleanup inventory includes every registered client independent of selection', () => {
+void test('cleanup inventory includes every registered client independent of selection', () => {
   const empty = createSandboxCapabilityPlan(config([]));
   const full = createSandboxCapabilityPlan(config([
     'claude-code',
@@ -208,7 +208,7 @@ test('cleanup inventory includes every registered client independent of selectio
   );
 });
 
-test('hook runner preserves declaration order and clears deadlines after completion', async () => {
+void test('hook runner preserves declaration order and clears deadlines after completion', async () => {
   const events: string[] = [];
   const cleared: unknown[] = [];
   const hooks: AgentClientSandboxHook[] = [
@@ -245,7 +245,7 @@ test('hook runner preserves declaration order and clears deadlines after complet
   assert.equal(cleared.length, 2);
 });
 
-test('hook timeout aborts the hook and maps to the phase failure policy', async () => {
+void test('hook timeout aborts the hook and maps to the phase failure policy', async () => {
   let triggerTimeout: (() => void) | undefined;
   let observedSignal: AbortSignal | undefined;
   const hook: AgentClientSandboxHook = {
@@ -280,7 +280,7 @@ test('hook timeout aborts the hook and maps to the phase failure policy', async 
   }]);
 });
 
-test('custom tools remain independent from Agent Client selection', () => {
+void test('custom tools remain independent from Agent Client selection', () => {
   const customTool: SandboxTool = {
     id: 'git-lfs',
     name: 'Git LFS',
@@ -299,7 +299,7 @@ test('custom tools remain independent from Agent Client selection', () => {
   assert.deepEqual(plan.tools.map((tool) => tool.id), ['agent-infra', 'git-lfs']);
 });
 
-test('recovery does not compare container capabilities against the current host plan', () => {
+void test('recovery does not compare container capabilities against the current host plan', () => {
   const findings = classifySandboxRecovery({
     identityOk: true,
     containerIdValid: true,

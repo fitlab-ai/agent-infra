@@ -54,7 +54,7 @@ function runCli(args: string[], cwd: string): { status: number | null; stdout: s
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
-test('ai task ls defaults to active state', () => {
+void test('ai task ls defaults to active state', () => {
   const { repoRoot, activeDir } = mkFixtureRepo();
   writeTask(activeDir, 'TASK-20260101-000001', { short_id: '#01', type: 'feature', status: 'active', current_step: 'plan', branch: 'feature-one' });
   writeTask(
@@ -68,7 +68,7 @@ test('ai task ls defaults to active state', () => {
   assert.doesNotMatch(out.stdout, /feature-?two|bug-two/);
 });
 
-test('ai task ls --all spans active + blocked + completed (not archive)', () => {
+void test('ai task ls --all spans active + blocked + completed (not archive)', () => {
   const { repoRoot, activeDir } = mkFixtureRepo();
   writeTask(activeDir, 'TASK-20260101-000001', { short_id: '#01', branch: 'feature-active' });
   writeTask(path.join(taskWorkspaceRoot(repoRoot),  'blocked'), 'TASK-20260101-000002', { short_id: '#02', branch: 'feature-blocked' });
@@ -85,7 +85,7 @@ test('ai task ls --all spans active + blocked + completed (not archive)', () => 
   assert.doesNotMatch(out.stdout, /feature-archive/);
 });
 
-test('ai task ls --blocked filters to blocked state only', () => {
+void test('ai task ls --blocked filters to blocked state only', () => {
   const { repoRoot, activeDir } = mkFixtureRepo();
   writeTask(activeDir, 'TASK-20260101-000001', { short_id: '#01', branch: 'feature-active' });
   writeTask(path.join(taskWorkspaceRoot(repoRoot),  'blocked'), 'TASK-20260101-000002', { short_id: '#02', branch: 'feature-blocked' });
@@ -96,14 +96,14 @@ test('ai task ls --blocked filters to blocked state only', () => {
   assert.doesNotMatch(out.stdout, /feature-active/);
 });
 
-test('ai task ls rejects mutually exclusive flag combos', () => {
+void test('ai task ls rejects mutually exclusive flag combos', () => {
   const { repoRoot } = mkFixtureRepo();
   const out = runCli(['task', 'ls', '--all', '--blocked'], repoRoot);
   assert.notEqual(out.status, 0);
   assert.match(out.stderr, /at most one of/i);
 });
 
-test('ai task ls rejects unexpected positional arguments', () => {
+void test('ai task ls rejects unexpected positional arguments', () => {
   const { repoRoot, activeDir } = mkFixtureRepo();
   writeTask(activeDir, 'TASK-20260101-000001', { short_id: '#01', branch: 'feature-one' });
   const out = runCli(['task', 'ls', 'ignored-positional'], repoRoot);
@@ -111,14 +111,14 @@ test('ai task ls rejects unexpected positional arguments', () => {
   assert.match(out.stderr, /unexpected positional argument/);
 });
 
-test('ai task ls rejects unknown flags', () => {
+void test('ai task ls rejects unknown flags', () => {
   const { repoRoot } = mkFixtureRepo();
   const out = runCli(['task', 'ls', '--bogus'], repoRoot);
   assert.notEqual(out.status, 0);
   assert.match(out.stderr, /unknown flag/i);
 });
 
-test('ai task ls sources the active short id from the registry, ignoring task.md frontmatter', () => {
+void test('ai task ls sources the active short id from the registry, ignoring task.md frontmatter', () => {
   const { repoRoot, activeDir } = mkFixtureRepo();
   // task.md carries a stale frontmatter short_id that must be ignored…
   writeTask(activeDir, 'TASK-20260101-000001', { short_id: '#77', branch: 'feature-reg' });
@@ -131,7 +131,7 @@ test('ai task ls sources the active short id from the registry, ignoring task.md
   assert.doesNotMatch(out.stdout, /#77/);
 });
 
-test('ai task ls renders "-" for an active task absent from the registry', () => {
+void test('ai task ls renders "-" for an active task absent from the registry', () => {
   const { repoRoot, activeDir } = mkFixtureRepo();
   // Frontmatter short_id present but no registry entry → no short id.
   writeTask(activeDir, 'TASK-20260101-000001', { short_id: '#42', branch: 'feature-noreg' });
@@ -141,7 +141,7 @@ test('ai task ls renders "-" for an active task absent from the registry', () =>
   assert.doesNotMatch(out.stdout, /#42/);
 });
 
-test('ai task ls shows the retained short id for completed tasks', () => {
+void test('ai task ls shows the retained short id for completed tasks', () => {
   const { repoRoot, activeDir } = mkFixtureRepo();
   writeTask(
     path.join(taskWorkspaceRoot(repoRoot),  'completed'),
@@ -156,14 +156,14 @@ test('ai task ls shows the retained short id for completed tasks', () => {
   assert.match(out.stdout, /\b03\b/);
 });
 
-test('ai task ls prints empty-state message when no tasks present', () => {
+void test('ai task ls prints empty-state message when no tasks present', () => {
   const { repoRoot } = mkFixtureRepo();
   const out = runCli(['task', 'ls'], repoRoot);
   assert.equal(out.status, 0, out.stderr);
   assert.match(out.stdout, /No tasks under/);
 });
 
-test('ai task ls numbers rows in the # column and prints a Total tail line', () => {
+void test('ai task ls numbers rows in the # column and prints a Total tail line', () => {
   const { repoRoot, activeDir } = mkFixtureRepo();
   writeTask(activeDir, 'TASK-20260101-000001', { branch: 'feature-one' });
   writeTask(activeDir, 'TASK-20260101-000002', { branch: 'feature-two' });

@@ -62,7 +62,7 @@ function restoreDockerContext(previousValue: string | undefined) {
   }
 }
 
-test("sandbox vm stop warns instead of stopping when OrbStack is not running", onPlatforms("darwin", "linux"), async () => {
+void test("sandbox vm stop warns instead of stopping when OrbStack is not running", onPlatforms("darwin", "linux"), async () => {
   const tmpDir = createTempDir("agent-infra-sandbox-vm-stop-orb-");
   const repoDir = path.join(tmpDir, "repo");
   const binDir = path.join(tmpDir, "bin");
@@ -129,7 +129,7 @@ exit 0
   }
 });
 
-test("ensureDocker uses Colima verbose commands for install and startup", async () => {
+void test("ensureDocker uses Colima verbose commands for install and startup", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const messages: string[] = [];
   const verboseCalls: string[][] = [];
@@ -191,7 +191,7 @@ test("ensureDocker uses Colima verbose commands for install and startup", async 
   }
 });
 
-test("resolveEffectiveVm merges adapter defaults without changing user values", async () => {
+void test("resolveEffectiveVm merges adapter defaults without changing user values", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const colimaAdapter = {
     defaultResources(getHost: () => { cpu: number; memory: number }) {
@@ -227,7 +227,7 @@ test("resolveEffectiveVm merges adapter defaults without changing user values", 
   assert.equal(detectCalls, 0);
 });
 
-test("hasUserVmConfig recognizes only explicit resource values", async () => {
+void test("hasUserVmConfig recognizes only explicit resource values", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
 
   assert.equal(sandboxEngine.hasUserVmConfig({}), false);
@@ -237,7 +237,7 @@ test("hasUserVmConfig recognizes only explicit resource values", async () => {
   assert.equal(sandboxEngine.hasUserVmConfig({ disk: 60 }), true);
 });
 
-test("Colima adapter warns when resource values change while VM is already running", async () => {
+void test("Colima adapter warns when resource values change while VM is already running", async () => {
   const { colimaAdapter } = await loadFreshEsm<AdapterModule<"colima">>("lib/sandbox/engines/colima.js");
   const messages: string[] = [];
 
@@ -264,7 +264,7 @@ test("Colima adapter warns when resource values change while VM is already runni
   assert.match(messages[0] ?? "", /Colima VM is already running/);
 });
 
-test("OrbStack adapter hot-applies CPU and memory and warns about disk", async () => {
+void test("OrbStack adapter hot-applies CPU and memory and warns about disk", async () => {
   const { orbstackAdapter } = await loadFreshEsm<AdapterModule<"orbstack">>("lib/sandbox/engines/orbstack.js");
   const verboseCalls: string[][] = [];
   const messages: string[] = [];
@@ -287,7 +287,7 @@ test("OrbStack adapter hot-applies CPU and memory and warns about disk", async (
   assert.match(messages[0] ?? "", /does not expose a fixed disk size/);
 });
 
-test("OrbStack adapter downgrades config failures to warnings", async () => {
+void test("OrbStack adapter downgrades config failures to warnings", async () => {
   const { orbstackAdapter } = await loadFreshEsm<AdapterModule<"orbstack">>("lib/sandbox/engines/orbstack.js");
   const messages: string[] = [];
 
@@ -304,7 +304,7 @@ test("OrbStack adapter downgrades config failures to warnings", async () => {
   assert.match(messages[0] ?? "", /failed to apply OrbStack cpu=4/);
 });
 
-test("Docker Desktop adapter warns for explicit VM resources only", async () => {
+void test("Docker Desktop adapter warns for explicit VM resources only", async () => {
   const { dockerDesktopAdapter } = await loadFreshEsm<AdapterModule<"dockerDesktop">>("lib/sandbox/engines/docker-desktop.js");
   const messages: string[] = [];
   const hasUserVmConfig = (vm: SandboxVmConfigFixture | undefined) => (
@@ -324,7 +324,7 @@ test("Docker Desktop adapter warns for explicit VM resources only", async () => 
   assert.match(messages[0] ?? "", /Docker Desktop manages CPU\/memory\/disk/);
 });
 
-test("native adapter warns that VM resources are not applicable", async () => {
+void test("native adapter warns that VM resources are not applicable", async () => {
   const { nativeAdapter } = await loadFreshEsm<NativeModule>("lib/sandbox/engines/native.js");
   const messages: string[] = [];
 
@@ -336,7 +336,7 @@ test("native adapter warns that VM resources are not applicable", async () => {
   assert.match(messages[0] ?? "", /Linux native Docker has no managed VM/);
 });
 
-test("WSL2 adapter validates Docker Desktop integration and warns on explicit VM resources", async () => {
+void test("WSL2 adapter validates Docker Desktop integration and warns on explicit VM resources", async () => {
   const { wsl2Adapter } = await loadFreshEsm<AdapterModule<"wsl2">>("lib/sandbox/engines/wsl2.js");
   const checks: string[][] = [];
   const messages: string[] = [];
@@ -376,7 +376,7 @@ test("WSL2 adapter validates Docker Desktop integration and warns on explicit VM
   assert.throws(() => wsl2Adapter.stopVm(), /wsl --shutdown/);
 });
 
-test("ensureDocker installs OrbStack and starts the Docker daemon", async () => {
+void test("ensureDocker installs OrbStack and starts the Docker daemon", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const messages: string[] = [];
   const verboseCalls: string[][] = [];
@@ -432,7 +432,7 @@ test("ensureDocker installs OrbStack and starts the Docker daemon", async () => 
   }
 });
 
-test("ensureDocker reports when Docker Desktop is not running", async () => {
+void test("ensureDocker reports when Docker Desktop is not running", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const previousDockerContext = process.env.DOCKER_CONTEXT;
 
@@ -457,7 +457,7 @@ test("ensureDocker reports when Docker Desktop is not running", async () => {
   }
 });
 
-test("ensureDocker applies OrbStack resource flags after daemon checks", async () => {
+void test("ensureDocker applies OrbStack resource flags after daemon checks", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const verboseCalls: string[][] = [];
 
@@ -487,7 +487,7 @@ test("ensureDocker applies OrbStack resource flags after daemon checks", async (
   assert.deepEqual(verboseCalls, [["orb", "config", "set", "cpu", "4"]]);
 });
 
-test("ensureDocker warns when Docker Desktop cannot apply explicit VM resources", async () => {
+void test("ensureDocker warns when Docker Desktop cannot apply explicit VM resources", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const messages: string[] = [];
 
@@ -509,7 +509,7 @@ test("ensureDocker warns when Docker Desktop cannot apply explicit VM resources"
   assert.match(messages[0] ?? "", /Docker Desktop manages CPU\/memory\/disk/);
 });
 
-test("ensureDocker throws native install hint when docker is not installed", async () => {
+void test("ensureDocker throws native install hint when docker is not installed", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
 
   await assert.rejects(
@@ -528,7 +528,7 @@ test("ensureDocker throws native install hint when docker is not installed", asy
   );
 });
 
-test("ensureDocker throws native daemon-down hint when docker info fails and version returns nothing", async () => {
+void test("ensureDocker throws native daemon-down hint when docker info fails and version returns nothing", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const checks: string[][] = [];
 
@@ -563,7 +563,7 @@ test("ensureDocker throws native daemon-down hint when docker info fails and ver
   ]);
 });
 
-test("ensureDocker uses rootless-specific hint when rootless daemon is unreachable", async () => {
+void test("ensureDocker uses rootless-specific hint when rootless daemon is unreachable", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const previousDockerHost = process.env.DOCKER_HOST;
   process.env.DOCKER_HOST = "unix:///run/user/1000/docker.sock";
@@ -598,7 +598,7 @@ test("ensureDocker uses rootless-specific hint when rootless daemon is unreachab
   }
 });
 
-test("ensureDocker uses rootless permission hint when version succeeds but info fails", async () => {
+void test("ensureDocker uses rootless permission hint when version succeeds but info fails", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
 
   await assert.rejects(
@@ -627,7 +627,7 @@ test("ensureDocker uses rootless permission hint when version succeeds but info 
   );
 });
 
-test("ensureDocker throws native permission hint when docker info fails but version succeeds", async () => {
+void test("ensureDocker throws native permission hint when docker info fails but version succeeds", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
 
   await assert.rejects(
@@ -656,7 +656,7 @@ test("ensureDocker throws native permission hint when docker info fails but vers
   );
 });
 
-test("ensureManagedVm gives Linux-specific message for native engine", async () => {
+void test("ensureManagedVm gives Linux-specific message for native engine", async () => {
   const sandboxVm = await loadFreshEsm<typeof import("../../../lib/sandbox/commands/vm.ts")>("lib/sandbox/commands/vm.js");
 
   assert.throws(
@@ -665,7 +665,7 @@ test("ensureManagedVm gives Linux-specific message for native engine", async () 
   );
 });
 
-test("ensureManagedVm points Docker Desktop users to the GUI", async () => {
+void test("ensureManagedVm points Docker Desktop users to the GUI", async () => {
   const sandboxVm = await loadFreshEsm<typeof import("../../../lib/sandbox/commands/vm.ts")>("lib/sandbox/commands/vm.js");
 
   assert.throws(
@@ -674,7 +674,7 @@ test("ensureManagedVm points Docker Desktop users to the GUI", async () => {
   );
 });
 
-test("startManagedVm uses OrbStack status instead of Docker daemon state", async () => {
+void test("startManagedVm uses OrbStack status instead of Docker daemon state", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const checks: string[][] = [];
   const verboseCalls: string[][] = [];
@@ -701,7 +701,7 @@ test("startManagedVm uses OrbStack status instead of Docker daemon state", async
   assert.deepEqual(verboseCalls, [["orb", "start"]]);
 });
 
-test("startManagedVm applies OrbStack resources while leaving a running VM alone", async () => {
+void test("startManagedVm applies OrbStack resources while leaving a running VM alone", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const verboseCalls: string[][] = [];
 
@@ -723,7 +723,7 @@ test("startManagedVm applies OrbStack resources while leaving a running VM alone
   assert.deepEqual(verboseCalls, [["orb", "config", "set", "cpu", "2"]]);
 });
 
-test("stopManagedVm reports unsupported engines instead of silently returning", async () => {
+void test("stopManagedVm reports unsupported engines instead of silently returning", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
 
   assert.throws(
@@ -735,7 +735,7 @@ test("stopManagedVm reports unsupported engines instead of silently returning", 
   );
 });
 
-test("stopManagedVm does not change the current Docker context", async () => {
+void test("stopManagedVm does not change the current Docker context", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const previousDockerContext = process.env.DOCKER_CONTEXT;
 
@@ -759,7 +759,7 @@ test("stopManagedVm does not change the current Docker context", async () => {
   }
 });
 
-test("engineDisplayName describes supported engines", async () => {
+void test("engineDisplayName describes supported engines", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   assert.equal(sandboxEngine.engineDisplayName("orbstack"), "OrbStack");
   assert.equal(sandboxEngine.engineDisplayName("docker-desktop"), "Docker Desktop");

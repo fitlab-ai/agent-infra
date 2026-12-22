@@ -4,7 +4,7 @@ import fs from "node:fs";
 
 import { filePath } from "../../helpers.ts";
 
-test("build does not emit dist/package.json", () => {
+void test("build does not emit dist/package.json", () => {
   assert.equal(
     fs.existsSync(filePath("dist/package.json")),
     false,

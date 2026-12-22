@@ -18,7 +18,7 @@ function stateFor(enabledMask: number, installMask: number): AgentClientState {
   }])) as AgentClientState;
 }
 
-test('all 16 project integration combinations stay equivalent across core and standalone contracts', async () => {
+void test('all 16 project integration combinations stay equivalent across core and standalone contracts', async () => {
   const standalone = await loadFreshEsm<SyncTemplatesModule>(
     '.agents/skills/update-agent-infra/scripts/sync-templates.js'
   );

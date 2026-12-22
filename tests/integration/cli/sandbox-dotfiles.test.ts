@@ -120,7 +120,7 @@ function readMaterializeResult(sandboxDotfiles: DotfilesModule, srcDir: string, 
   return { result, stderr: stderrChunks.join("") };
 }
 
-test("buildContainerEnvFile writes tool env vars to a private env file", async () => {
+void test("buildContainerEnvFile writes tool env vars to a private env file", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-env-file-");
 
@@ -141,7 +141,7 @@ test("buildContainerEnvFile writes tool env vars to a private env file", async (
   }
 });
 
-test("buildContainerEnvFile stores GH_TOKEN in the env file but not docker argv", async () => {
+void test("buildContainerEnvFile stores GH_TOKEN in the env file but not docker argv", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-env-file-token-");
 
@@ -164,7 +164,7 @@ test("buildContainerEnvFile stores GH_TOKEN in the env file but not docker argv"
   }
 });
 
-test("buildContainerEnvFile falls back to the host GH token on WSL2", async () => {
+void test("buildContainerEnvFile falls back to the host GH token on WSL2", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-env-file-wsl2-token-");
   const calls: string[] = [];
@@ -194,7 +194,7 @@ test("buildContainerEnvFile falls back to the host GH token on WSL2", async () =
   }
 });
 
-test("buildContainerEnvFile keeps the WSL2 engine token as the preferred result", async () => {
+void test("buildContainerEnvFile keeps the WSL2 engine token as the preferred result", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-env-file-wsl2-preferred-");
   let hostEnvDir = "";
@@ -217,7 +217,7 @@ test("buildContainerEnvFile keeps the WSL2 engine token as the preferred result"
   }
 });
 
-test("buildContainerEnvFile does not use the host fallback outside WSL2", async () => {
+void test("buildContainerEnvFile does not use the host fallback outside WSL2", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   const envFile = sandboxCreate.buildContainerEnvFile([], "native", () => "", {
@@ -229,7 +229,7 @@ test("buildContainerEnvFile does not use the host fallback outside WSL2", async 
   assert.deepEqual(envFile.dockerArgs, []);
 });
 
-test("buildContainerEnvFile remains best-effort when both WSL2 token lookups fail", async () => {
+void test("buildContainerEnvFile remains best-effort when both WSL2 token lookups fail", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   const envFile = sandboxCreate.buildContainerEnvFile([], "wsl2", () => "", {
@@ -240,7 +240,7 @@ test("buildContainerEnvFile remains best-effort when both WSL2 token lookups fai
   assert.doesNotThrow(() => envFile.cleanup());
 });
 
-test("buildContainerEnvFile returns empty docker args when there are no env vars", async () => {
+void test("buildContainerEnvFile returns empty docker args when there are no env vars", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   const envFile = sandboxCreate.buildContainerEnvFile([
@@ -251,7 +251,7 @@ test("buildContainerEnvFile returns empty docker args when there are no env vars
   assert.doesNotThrow(() => envFile.cleanup());
 });
 
-test("buildContainerEnvFile cleanup removes the temporary directory", async () => {
+void test("buildContainerEnvFile cleanup removes the temporary directory", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-env-file-cleanup-");
 
@@ -269,7 +269,7 @@ test("buildContainerEnvFile cleanup removes the temporary directory", async () =
   }
 });
 
-test("buildContainerEnvFile rejects newlines and removes the temporary directory", async () => {
+void test("buildContainerEnvFile rejects newlines and removes the temporary directory", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-env-file-newline-");
 
@@ -283,7 +283,7 @@ test("buildContainerEnvFile rejects newlines and removes the temporary directory
   }
 });
 
-test("buildContainerEnvFile uses engine-aware env-file paths for WSL2", async () => {
+void test("buildContainerEnvFile uses engine-aware env-file paths for WSL2", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   const envFile = sandboxCreate.buildContainerEnvFile([
@@ -300,7 +300,7 @@ test("buildContainerEnvFile uses engine-aware env-file paths for WSL2", async ()
   assert.deepEqual(envFile.dockerArgs, ["--env-file", "/mnt/f/tmp/agent-infra-env-fixed/env"]);
 });
 
-test("buildDotfilesVolumeArgs returns volume args when host dir exists", async () => {
+void test("buildDotfilesVolumeArgs returns volume args when host dir exists", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   const args = sandboxCreate.buildDotfilesVolumeArgs("native", "/host/dotfiles", () => true);
@@ -308,7 +308,7 @@ test("buildDotfilesVolumeArgs returns volume args when host dir exists", async (
   assert.deepEqual(args, ["-v", "/host/dotfiles:/dotfiles:ro"]);
 });
 
-test("buildDotfilesVolumeArgs returns empty when host dir is missing or falsy", async () => {
+void test("buildDotfilesVolumeArgs returns empty when host dir is missing or falsy", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   assert.deepEqual(sandboxCreate.buildDotfilesVolumeArgs("native", "/host/dotfiles", () => false), []);
@@ -316,7 +316,7 @@ test("buildDotfilesVolumeArgs returns empty when host dir is missing or falsy", 
   assert.deepEqual(sandboxCreate.buildDotfilesVolumeArgs("native", ""), []);
 });
 
-test("buildDotfilesVolumeArgs applies engine-aware path on wsl2", async () => {
+void test("buildDotfilesVolumeArgs applies engine-aware path on wsl2", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   const args = sandboxCreate.buildDotfilesVolumeArgs(
@@ -328,7 +328,7 @@ test("buildDotfilesVolumeArgs applies engine-aware path on wsl2", async () => {
   assert.deepEqual(args, ["-v", "/mnt/c/Users/u/.agent-infra/dotfiles:/dotfiles:ro"]);
 });
 
-test("materializeDotfiles returns null when source directory is missing", async () => {
+void test("materializeDotfiles returns null when source directory is missing", async () => {
   const sandboxDotfiles = await loadFreshEsm<typeof import("../../../lib/sandbox/dotfiles.ts")>("lib/sandbox/dotfiles.js");
   const { tmpDir, srcDir, cacheDir } = makeDotfilesFixture();
 
@@ -344,7 +344,7 @@ test("materializeDotfiles returns null when source directory is missing", async 
   }
 });
 
-test("materializeDotfiles dereferences a regular file symlink", async () => {
+void test("materializeDotfiles dereferences a regular file symlink", async () => {
   const sandboxDotfiles = await loadFreshEsm<typeof import("../../../lib/sandbox/dotfiles.ts")>("lib/sandbox/dotfiles.js");
   const { tmpDir, srcDir, cacheDir, externalDir } = makeDotfilesFixture();
 
@@ -369,7 +369,7 @@ test("materializeDotfiles dereferences a regular file symlink", async () => {
   }
 });
 
-test("materializeDotfiles dereferences a directory symlink", async () => {
+void test("materializeDotfiles dereferences a directory symlink", async () => {
   const sandboxDotfiles = await loadFreshEsm<typeof import("../../../lib/sandbox/dotfiles.ts")>("lib/sandbox/dotfiles.js");
   const { tmpDir, srcDir, cacheDir, externalDir } = makeDotfilesFixture();
 
@@ -396,7 +396,7 @@ test("materializeDotfiles dereferences a directory symlink", async () => {
   }
 });
 
-test("materializeDotfiles warns on dangling symlink and continues", async () => {
+void test("materializeDotfiles warns on dangling symlink and continues", async () => {
   const sandboxDotfiles = await loadFreshEsm<typeof import("../../../lib/sandbox/dotfiles.ts")>("lib/sandbox/dotfiles.js");
   const { tmpDir, srcDir, cacheDir } = makeDotfilesFixture();
 
@@ -419,7 +419,7 @@ test("materializeDotfiles warns on dangling symlink and continues", async () => 
   }
 });
 
-test("materializeDotfiles breaks symlink cycles via active realpath set", async () => {
+void test("materializeDotfiles breaks symlink cycles via active realpath set", async () => {
   const sandboxDotfiles = await loadFreshEsm<typeof import("../../../lib/sandbox/dotfiles.ts")>("lib/sandbox/dotfiles.js");
   const { tmpDir, srcDir, cacheDir } = makeDotfilesFixture();
 
@@ -444,7 +444,7 @@ test("materializeDotfiles breaks symlink cycles via active realpath set", async 
   }
 });
 
-test("materializeDotfiles caps recursion at maxDepth", async () => {
+void test("materializeDotfiles caps recursion at maxDepth", async () => {
   const sandboxDotfiles = await loadFreshEsm<typeof import("../../../lib/sandbox/dotfiles.ts")>("lib/sandbox/dotfiles.js");
   const { tmpDir, srcDir, cacheDir } = makeDotfilesFixture();
 
@@ -464,7 +464,7 @@ test("materializeDotfiles caps recursion at maxDepth", async () => {
   }
 });
 
-test("materializeDotfiles dereferences symlinks pointing outside the source tree", async () => {
+void test("materializeDotfiles dereferences symlinks pointing outside the source tree", async () => {
   const sandboxDotfiles = await loadFreshEsm<typeof import("../../../lib/sandbox/dotfiles.ts")>("lib/sandbox/dotfiles.js");
   const { tmpDir, srcDir, cacheDir, externalDir } = makeDotfilesFixture();
 
@@ -486,7 +486,7 @@ test("materializeDotfiles dereferences symlinks pointing outside the source tree
   }
 });
 
-test("materializeDotfiles empties cacheDir contents without removing cacheDir itself", async () => {
+void test("materializeDotfiles empties cacheDir contents without removing cacheDir itself", async () => {
   const sandboxDotfiles = await loadFreshEsm<typeof import("../../../lib/sandbox/dotfiles.ts")>("lib/sandbox/dotfiles.js");
   const { tmpDir, srcDir, cacheDir } = makeDotfilesFixture();
 
@@ -507,7 +507,7 @@ test("materializeDotfiles empties cacheDir contents without removing cacheDir it
   }
 });
 
-test("materializeDotfiles preserves regular files alongside symlinks", async () => {
+void test("materializeDotfiles preserves regular files alongside symlinks", async () => {
   const sandboxDotfiles = await loadFreshEsm<typeof import("../../../lib/sandbox/dotfiles.ts")>("lib/sandbox/dotfiles.js");
   const { tmpDir, srcDir, cacheDir, externalDir } = makeDotfilesFixture();
 
@@ -531,7 +531,7 @@ test("materializeDotfiles preserves regular files alongside symlinks", async () 
   }
 });
 
-test("materializeDotfiles skips fifos silently", onPlatforms("linux", "darwin"), async () => {
+void test("materializeDotfiles skips fifos silently", onPlatforms("linux", "darwin"), async () => {
   const sandboxDotfiles = await loadFreshEsm<typeof import("../../../lib/sandbox/dotfiles.ts")>("lib/sandbox/dotfiles.js");
   const { tmpDir, srcDir, cacheDir } = makeDotfilesFixture();
 

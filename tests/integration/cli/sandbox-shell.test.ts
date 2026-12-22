@@ -129,7 +129,7 @@ function assertError(error: unknown): Error {
   return error;
 }
 
-test("runInteractive emits terminal reset on normal exit", () => {
+void test("runInteractive emits terminal reset on normal exit", () => {
   const output = withFakeStty(0, () => withTTY(true, () => captureStdoutWrite(() => {
     const status = runInteractive(process.execPath, ["-e", "process.exit(0)"]);
 
@@ -142,7 +142,7 @@ test("runInteractive emits terminal reset on normal exit", () => {
   assert.match(output, /\x1b\[\?1006l/);
 });
 
-test("runInteractive emits terminal reset on non-zero exit", () => {
+void test("runInteractive emits terminal reset on non-zero exit", () => {
   const output = withFakeStty(0, () => withTTY(true, () => captureStdoutWrite(() => {
     const status = runInteractive(process.execPath, ["-e", "process.exit(7)"]);
 
@@ -152,7 +152,7 @@ test("runInteractive emits terminal reset on non-zero exit", () => {
   assert.match(output, /\x1b\[\?1049l/);
 });
 
-test("runInteractive emits terminal reset when spawn fails", () => {
+void test("runInteractive emits terminal reset when spawn fails", () => {
   const output = withFakeStty(0, () => withTTY(true, () => captureStdoutWrite(() => {
     const status = runInteractive("agent-infra-missing-command", []);
 
@@ -163,7 +163,7 @@ test("runInteractive emits terminal reset when spawn fails", () => {
   assert.match(output, /\x1b\[\?1049l/);
 });
 
-test("restoreTerminal is a no-op when stdout is not a TTY", () => {
+void test("restoreTerminal is a no-op when stdout is not a TTY", () => {
   const output = withTTY(false, () => captureStdoutWrite(() => {
     restoreTerminal();
   }));
@@ -171,7 +171,7 @@ test("restoreTerminal is a no-op when stdout is not a TTY", () => {
   assert.equal(output, "");
 });
 
-test("restoreTerminal does not throw when stty is unavailable", onPlatforms("linux", "darwin"), () => {
+void test("restoreTerminal does not throw when stty is unavailable", onPlatforms("linux", "darwin"), () => {
   const output = withFakeStty(1, () => withTTY(true, () => captureStdoutWrite(() => {
     assert.doesNotThrow(() => restoreTerminal());
   })));
@@ -179,7 +179,7 @@ test("restoreTerminal does not throw when stty is unavailable", onPlatforms("lin
   assert.match(output, /\x1b\[\?1049l/);
 });
 
-test("terminalEnvFlags forwards iTerm2 detection variables for Shift+Enter support", async () => {
+void test("terminalEnvFlags forwards iTerm2 detection variables for Shift+Enter support", async () => {
   const sandboxEnter = await loadFreshEsm<EnterModule>("lib/sandbox/commands/enter.js");
 
   const flags = sandboxEnter.terminalEnvFlags({
@@ -198,7 +198,7 @@ test("terminalEnvFlags forwards iTerm2 detection variables for Shift+Enter suppo
   ]);
 });
 
-test("terminalEnvFlags omits unset variables instead of forwarding empty values", async () => {
+void test("terminalEnvFlags omits unset variables instead of forwarding empty values", async () => {
   const sandboxEnter = await loadFreshEsm<EnterModule>("lib/sandbox/commands/enter.js");
 
   const flags = sandboxEnter.terminalEnvFlags({
@@ -210,7 +210,7 @@ test("terminalEnvFlags omits unset variables instead of forwarding empty values"
   assert.deepEqual(flags, ["-e", "TERM_PROGRAM=iTerm.app"]);
 });
 
-test("commandErrorMessage prefers stderr over the generic execFileSync message", async () => {
+void test("commandErrorMessage prefers stderr over the generic execFileSync message", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   const message = sandboxCreate.commandErrorMessage({
@@ -221,7 +221,7 @@ test("commandErrorMessage prefers stderr over the generic execFileSync message",
   assert.equal(message, "fatal: invalid reference: missing-branch");
 });
 
-test("commandErrorMessage redacts tokens from fallback error messages", async () => {
+void test("commandErrorMessage redacts tokens from fallback error messages", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
   const message = sandboxCreate.commandErrorMessage({
@@ -232,7 +232,7 @@ test("commandErrorMessage redacts tokens from fallback error messages", async ()
   assert.match(message, /\[REDACTED github token\]/);
 });
 
-test("runVerbose error messages do not include argv", () => {
+void test("runVerbose error messages do not include argv", () => {
   assert.throws(
     () => runVerbose(process.execPath, ["-e", "process.exit(1)", "SECRET_ARG_VALUE"]),
     (error) => {
@@ -244,7 +244,7 @@ test("runVerbose error messages do not include argv", () => {
   );
 });
 
-test("runVerbose timeout messages do not include argv", () => {
+void test("runVerbose timeout messages do not include argv", () => {
   assert.throws(
     () => runVerbose(process.execPath, ["-e", "setTimeout(() => {}, 10_000)", "SECRET_TIMEOUT_VALUE"], {
       timeout: 1
@@ -258,11 +258,11 @@ test("runVerbose timeout messages do not include argv", () => {
   );
 });
 
-test("run captures stdout with no input", () => {
+void test("run captures stdout with no input", () => {
   assert.equal(run(process.execPath, ["-e", "process.stdout.write(' value ')"], { noInput: true }), "value");
 });
 
-test("runSafe forwards stderr on non-zero exit while preserving stdout return", async () => {
+void test("runSafe forwards stderr on non-zero exit while preserving stdout return", async () => {
   const { runSafe } = await loadFreshEsm<typeof import("../../../lib/sandbox/shell.ts")>("lib/sandbox/shell.js");
   const originalWrite = process.stderr.write;
   const writes: Array<string | Uint8Array> = [];
@@ -285,7 +285,7 @@ test("runSafe forwards stderr on non-zero exit while preserving stdout return", 
   }
 });
 
-test("runSafe does not forward stderr on zero exit", async () => {
+void test("runSafe does not forward stderr on zero exit", async () => {
   const { runSafe } = await loadFreshEsm<typeof import("../../../lib/sandbox/shell.ts")>("lib/sandbox/shell.js");
   const originalWrite = process.stderr.write;
   const writes: Array<string | Uint8Array> = [];

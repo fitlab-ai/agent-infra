@@ -21,7 +21,7 @@ function run(root: string, args: string[]) {
   return spawnSync('node', [INTERNAL_CLI_PATH, 'task-warning', ...args], { cwd: root, encoding: 'utf8' });
 }
 
-test('task-warning add/list/set-status preserves structured warning data', () => {
+void test('task-warning add/list/set-status preserves structured warning data', () => {
   const f = fixture();
   try {
     const added = run(f.root, [f.id, 'add', '--step', 'issue-sync', '--severity', 'IMPORTANT', '--code', 'SYNC', '--target', 'task', '--message', 'failed | once', '--action', 'retry']);
@@ -35,7 +35,7 @@ test('task-warning add/list/set-status preserves structured warning data', () =>
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('task-warning rejects invalid enum values without changing task.md', () => {
+void test('task-warning rejects invalid enum values without changing task.md', () => {
   const f = fixture();
   try {
     const before = fs.readFileSync(f.file);
@@ -46,7 +46,7 @@ test('task-warning rejects invalid enum values without changing task.md', () => 
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('task-warning preserves dry-run, duplicate-option, and validation-priority behavior', () => {
+void test('task-warning preserves dry-run, duplicate-option, and validation-priority behavior', () => {
   const f = fixture();
   try {
     const before = fs.readFileSync(f.file);

@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 // dependency). So the only reliable way to exercise the colored zebra path is a
 // fresh child process with color forced on (FORCE_COLOR=1, NO_COLOR removed).
 // This test fails if formatTable forgets to wrap even data rows in pc.dim.
-test('formatTable zebra: even data rows are dim-wrapped when color is forced on', () => {
+void test('formatTable zebra: even data rows are dim-wrapped when color is forced on', () => {
   const tableUrl = new URL('../../../lib/table.ts', import.meta.url).href;
   const script = [
     `import { formatTable } from ${JSON.stringify(tableUrl)};`,

@@ -71,7 +71,7 @@ function writeCompletedTask(
   fs.writeFileSync(path.join(taskDir, extraFile), `${taskId}\n`, "utf8");
 }
 
-test("archive-tasks archives all completed tasks and rebuilds the manifest", () => {
+void test("archive-tasks archives all completed tasks and rebuilds the manifest", () => {
   const repoDir = setupRepo();
 
   try {
@@ -114,7 +114,7 @@ test("archive-tasks archives all completed tasks and rebuilds the manifest", () 
   }
 });
 
-test("archive-tasks keeps the completed task when checksum validation fails", onPlatforms("linux", "darwin"), () => {
+void test("archive-tasks keeps the completed task when checksum validation fails", onPlatforms("linux", "darwin"), () => {
   const repoDir = setupRepo();
 
   try {
@@ -152,7 +152,7 @@ test("archive-tasks keeps the completed task when checksum validation fails", on
   }
 });
 
-test("archive-tasks rolls back the published archive when completed source removal fails", onPlatforms("linux", "darwin"), () => {
+void test("archive-tasks rolls back the published archive when completed source removal fails", onPlatforms("linux", "darwin"), () => {
   const repoDir = setupRepo();
 
   try {
@@ -193,7 +193,7 @@ test("archive-tasks rolls back the published archive when completed source remov
   }
 });
 
-test("archive-tasks limits monthly manifests to 1000 entries with a truncation note", () => {
+void test("archive-tasks limits monthly manifests to 1000 entries with a truncation note", () => {
   const repoDir = setupRepo();
 
   try {
@@ -225,7 +225,7 @@ test("archive-tasks limits monthly manifests to 1000 entries with a truncation n
   }
 });
 
-test("archive-tasks supports --before and explicit task IDs", () => {
+void test("archive-tasks supports --before and explicit task IDs", () => {
   const repoDir = setupRepo();
 
   try {
@@ -259,7 +259,7 @@ test("archive-tasks supports --before and explicit task IDs", () => {
   }
 });
 
-test("archive-tasks supports --days and skips already archived task IDs", () => {
+void test("archive-tasks supports --days and skips already archived task IDs", () => {
   const repoDir = setupRepo();
   const now = new Date();
   const older = new Date(now);

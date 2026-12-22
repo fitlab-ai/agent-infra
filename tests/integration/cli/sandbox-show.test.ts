@@ -37,7 +37,7 @@ function makeConfig(home: string): SandboxConfig {
   } as unknown as SandboxConfig;
 }
 
-test('collectSandboxDetail collects existing worktree and per-tool state dirs', async () => {
+void test('collectSandboxDetail collects existing worktree and per-tool state dirs', async () => {
   const { collectSandboxDetail } = await loadFreshEsm<ShowModule>('lib/sandbox/commands/show.js');
   const home = createTempDir('sb-show-detail-');
   const config = makeConfig(home);
@@ -59,7 +59,7 @@ test('collectSandboxDetail collects existing worktree and per-tool state dirs', 
   assert.deepEqual(codexState.entries, [], 'a tool with no state dir reports no entries');
 });
 
-test('collectSandboxDetail returns empty results when nothing exists for the branch', async () => {
+void test('collectSandboxDetail returns empty results when nothing exists for the branch', async () => {
   const { collectSandboxDetail } = await loadFreshEsm<ShowModule>('lib/sandbox/commands/show.js');
   const home = createTempDir('sb-show-empty-');
   const config = makeConfig(home);
@@ -73,7 +73,7 @@ test('collectSandboxDetail returns empty results when nothing exists for the bra
   }
 });
 
-test('collectSandboxDetail excludes disabled clients even when host state remains', async () => {
+void test('collectSandboxDetail excludes disabled clients even when host state remains', async () => {
   const { collectSandboxDetail } = await loadFreshEsm<ShowModule>('lib/sandbox/commands/show.js');
   const home = createTempDir('sb-show-selected-');
   const config = {
@@ -102,7 +102,7 @@ test('collectSandboxDetail excludes disabled clients even when host state remain
   );
 });
 
-test('collectSandboxDetail covers the legacy (dash) sanitize candidate', async () => {
+void test('collectSandboxDetail covers the legacy (dash) sanitize candidate', async () => {
   const { collectSandboxDetail } = await loadFreshEsm<ShowModule>('lib/sandbox/commands/show.js');
   const home = createTempDir('sb-show-legacy-');
   const config = makeConfig(home);
@@ -162,21 +162,21 @@ function runShow(args: string[], repoRoot: string, binDir: string) {
   });
 }
 
-test('ai sandbox show requires an argument', () => {
+void test('ai sandbox show requires an argument', () => {
   const { repoRoot, binDir } = mkCliFixture();
   const out = runShow([], repoRoot, binDir);
   assert.notEqual(out.status, 0);
   assert.match(out.stdout, /Usage: ai sandbox show/);
 });
 
-test('ai sandbox show --help prints usage and exits 0', () => {
+void test('ai sandbox show --help prints usage and exits 0', () => {
   const { repoRoot, binDir } = mkCliFixture();
   const out = runShow(['--help'], repoRoot, binDir);
   assert.equal(out.status, 0, out.stderr);
   assert.match(out.stdout, /Usage: ai sandbox show/);
 });
 
-test('ai sandbox show <branch> resolves a plain branch name and renders detail', () => {
+void test('ai sandbox show <branch> resolves a plain branch name and renders detail', () => {
   const { repoRoot, binDir, project } = mkCliFixture();
   const out = runShow(['feature-plain'], repoRoot, binDir);
   assert.equal(out.status, 0, out.stderr);
@@ -185,7 +185,7 @@ test('ai sandbox show <branch> resolves a plain branch name and renders detail',
   assert.match(combined, /No worktree for this branch/);
 });
 
-test('ai sandbox show <bare-numeric> resolves the branch via the short-id registry', () => {
+void test('ai sandbox show <bare-numeric> resolves the branch via the short-id registry', () => {
   const { repoRoot, activeDir, scriptPath, binDir, project } = mkCliFixture();
   const taskId = 'TASK-20260101-000007';
   fs.mkdirSync(path.join(activeDir, taskId), { recursive: true });
@@ -206,7 +206,7 @@ test('ai sandbox show <bare-numeric> resolves the branch via the short-id regist
   assert.match(`${out.stdout}\n${out.stderr}`, new RegExp(`Sandbox detail for ${project} .* feature-bound`));
 });
 
-test('ai sandbox show <unknown short id> fails with an actionable registry error', () => {
+void test('ai sandbox show <unknown short id> fails with an actionable registry error', () => {
   const { repoRoot, binDir } = mkCliFixture();
   const out = runShow(['99'], repoRoot, binDir);
   assert.notEqual(out.status, 0);

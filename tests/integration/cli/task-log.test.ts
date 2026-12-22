@@ -53,7 +53,7 @@ function runInternal(args: string[], cwd: string) {
   return spawnSync('node', [INTERNAL_CLI_PATH, ...args], { cwd, encoding: 'utf8' });
 }
 
-test('ai task log <ref> renders legacy done-only entries as one row each, sorted ascending', () => {
+void test('ai task log <ref> renders legacy done-only entries as one row each, sorted ascending', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000007';
   // Intentionally out of order in the file to prove the command sorts by time.
@@ -76,7 +76,7 @@ test('ai task log <ref> renders legacy done-only entries as one row each, sorted
   assert.match(out.stdout, /^Total: 2 steps$/m);
 });
 
-test('ai task log folds a started+done pair onto one row', () => {
+void test('ai task log folds a started+done pair onto one row', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000011';
   writeTask(activeDir, taskId, '## 活动日志', [
@@ -91,7 +91,7 @@ test('ai task log folds a started+done pair onto one row', () => {
   assert.match(out.stdout, /^Total: 1 steps$/m);
 });
 
-test('typed task-activity intents produce a compact paired Review PR row', () => {
+void test('typed task-activity intents produce a compact paired Review PR row', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000019';
   const taskDir = path.join(activeDir, taskId);
@@ -142,7 +142,7 @@ test('typed task-activity intents produce a compact paired Review PR row', () =>
   assert.equal(JSON.parse(invalid.stdout).error.code, 'ACTIVITY_PAYLOAD_INVALID');
 });
 
-test('task-activity rejects duplicate options and missing option values at the CLI boundary', () => {
+void test('task-activity rejects duplicate options and missing option values at the CLI boundary', () => {
   const { repoRoot } = mkFixture();
   const taskId = 'TASK-20260101-000021';
   const duplicate = runInternal([
@@ -159,7 +159,7 @@ test('task-activity rejects duplicate options and missing option values at the C
   assert.equal(JSON.parse(missingValue.stdout).error.code, 'ACTIVITY_PAYLOAD_INVALID');
 });
 
-test('typed task-activity terminate intents render paired aborted and superseded Review PR rows', () => {
+void test('typed task-activity terminate intents render paired aborted and superseded Review PR rows', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000020';
   const taskDir = path.join(activeDir, taskId);
@@ -215,7 +215,7 @@ test('typed task-activity terminate intents render paired aborted and superseded
   );
 });
 
-test('ai task log shows a started-only step as in progress', () => {
+void test('ai task log shows a started-only step as in progress', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000012';
   writeTask(activeDir, taskId, '## 活动日志', [
@@ -230,7 +230,7 @@ test('ai task log shows a started-only step as in progress', () => {
   assert.match(out.stdout, /^Total: 2 steps$/m);
 });
 
-test('ai task log locates an English "## Activity Log" section', () => {
+void test('ai task log locates an English "## Activity Log" section', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000008';
   writeTask(activeDir, taskId, '## Activity Log', [
@@ -243,7 +243,7 @@ test('ai task log locates an English "## Activity Log" section', () => {
   assert.match(out.stdout, /^Total: 1 steps$/m);
 });
 
-test('ai task log folds English human counts into the NOTE on canonical review steps, even for a zh task', () => {
+void test('ai task log folds English human counts into the NOTE on canonical review steps, even for a zh task', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000013';
   writeTask(
@@ -286,7 +286,7 @@ test('ai task log folds English human counts into the NOTE on canonical review s
   );
 });
 
-test('ai task log folds English human counts for an English task', () => {
+void test('ai task log folds English human counts for an English task', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000014';
   writeTask(
@@ -308,7 +308,7 @@ test('ai task log folds English human counts for an English task', () => {
   );
 });
 
-test('ai task log replaces pre-existing human counts on canonical review steps', () => {
+void test('ai task log replaces pre-existing human counts on canonical review steps', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000017';
   writeTask(
@@ -331,7 +331,7 @@ test('ai task log replaces pre-existing human counts on canonical review steps',
   assert.equal(out.stdout.match(/Human-decision:/g)?.length, 1);
 });
 
-test('ai task log renders a human-executed review row as `human` with a `-` STARTED placeholder', () => {
+void test('ai task log renders a human-executed review row as `human` with a `-` STARTED placeholder', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000015';
   // A human review entry: CJK executor name, done-only (no start marker).
@@ -352,7 +352,7 @@ test('ai task log renders a human-executed review row as `human` with a `-` STAR
   assert.match(out.stdout, /^Total: 1 steps$/m);
 });
 
-test('ai task log keeps an AI agent (cursor) as-is with an empty STARTED on a legacy done-only row', () => {
+void test('ai task log keeps an AI agent (cursor) as-is with an empty STARTED on a legacy done-only row', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000016';
   // cursor is a known AI executor; a done-only row must NOT be mistaken for human.
@@ -371,7 +371,7 @@ test('ai task log keeps an AI agent (cursor) as-is with an empty STARTED on a le
   assert.match(out.stdout, /^Total: 1 steps$/m);
 });
 
-test('ai task log renders legacy long-name agents as their short token', () => {
+void test('ai task log renders legacy long-name agents as their short token', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000018';
   // Pre-normalization legacy entries may carry `.airc.json` long names; the
@@ -391,7 +391,7 @@ test('ai task log renders legacy long-name agents as their short token', () => {
   assert.match(out.stdout, /^Total: 2 steps$/m);
 });
 
-test('ai task log fails when the task has no activity log section', () => {
+void test('ai task log fails when the task has no activity log section', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000009';
   const dir = path.join(activeDir, taskId);
@@ -404,7 +404,7 @@ test('ai task log fails when the task has no activity log section', () => {
   assert.match(out.stderr, /no activity log section/);
 });
 
-test('ai task log fails when the activity log section has no entries', () => {
+void test('ai task log fails when the activity log section has no entries', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000010';
   writeTask(activeDir, taskId, '## 活动日志', []);
@@ -414,7 +414,7 @@ test('ai task log fails when the activity log section has no entries', () => {
   assert.match(out.stderr, /no activity log entries/);
 });
 
-test('ai task log preserves readable activity output and reports a missing ledger without writing', () => {
+void test('ai task log preserves readable activity output and reports a missing ledger without writing', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000021';
   writeTask(activeDir, taskId, '## 活动日志', [
@@ -434,14 +434,14 @@ test('ai task log preserves readable activity output and reports a missing ledge
   assert.equal(fs.statSync(taskMd).mtimeMs, beforeMtime);
 });
 
-test('ai task log rejects an unknown ref', () => {
+void test('ai task log rejects an unknown ref', () => {
   const { repoRoot } = mkFixture();
   const out = runCli(['task', 'log', '--task', 'not-a-task'], repoRoot);
   assert.notEqual(out.status, 0);
   assert.match(out.stderr, /ai task log:/);
 });
 
-test('ai task log without a ref requires a matching current context', () => {
+void test('ai task log without a ref requires a matching current context', () => {
   const { repoRoot } = mkFixture();
   const out = runCli(['task', 'log'], repoRoot);
   assert.equal(out.status, 1);

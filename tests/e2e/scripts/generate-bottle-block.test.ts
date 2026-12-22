@@ -60,7 +60,7 @@ function runScript(args: string[]) {
   });
 }
 
-test("generate-bottle-block prints a Homebrew bottle block for all expected platforms", () => {
+void test("generate-bottle-block prints a Homebrew bottle block for all expected platforms", () => {
   withTempDir((dir) => {
     writeBottles(dir);
 
@@ -76,7 +76,7 @@ test("generate-bottle-block prints a Homebrew bottle block for all expected plat
   });
 });
 
-test("generate-bottle-block replaces the formula placeholder when a formula path is provided", () => {
+void test("generate-bottle-block replaces the formula placeholder when a formula path is provided", () => {
   withTempDir((dir) => {
     writeBottles(dir);
     const formulaPath = path.join(dir, "agent-infra.rb");
@@ -98,7 +98,7 @@ test("generate-bottle-block replaces the formula placeholder when a formula path
   });
 });
 
-test("generate-bottle-block fails when an expected platform is missing", () => {
+void test("generate-bottle-block fails when an expected platform is missing", () => {
   withTempDir((dir) => {
     writeBottles(dir, platforms.filter((platform) => platform !== "arm64_golden_gate"));
 
@@ -109,7 +109,7 @@ test("generate-bottle-block fails when an expected platform is missing", () => {
   });
 });
 
-test("generate-bottle-block fails when root URLs disagree", () => {
+void test("generate-bottle-block fails when root URLs disagree", () => {
   withTempDir((dir) => {
     writeBottles(dir, ["arm64_tahoe"]);
     fs.writeFileSync(
@@ -125,7 +125,7 @@ test("generate-bottle-block fails when root URLs disagree", () => {
   });
 });
 
-test("generate-bottle-block quotes path cellar values", () => {
+void test("generate-bottle-block quotes path cellar values", () => {
   withTempDir((dir) => {
     writeBottles(dir, platforms, { cellar: "/opt/homebrew/Cellar" });
 

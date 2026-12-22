@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { loadFreshEsm } from '../../helpers.ts';
 
-test('formatContainerTable now uses short id / "-" instead of running-index', async () => {
+void test('formatContainerTable now uses short id / "-" instead of running-index', async () => {
   const { formatContainerTable } = await loadFreshEsm<typeof import('../../../lib/sandbox/commands/ls.ts')>(
     'lib/sandbox/commands/ls.js'
   );

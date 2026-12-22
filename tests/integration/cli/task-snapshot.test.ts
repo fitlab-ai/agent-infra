@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 
 import { createTempDir, INTERNAL_CLI_PATH } from '../../helpers.ts';
 
-test('internal task-snapshot resolves full and short task refs without writes', () => {
+void test('internal task-snapshot resolves full and short task refs without writes', () => {
   const root = createTempDir('task-snapshot-integration-');
   spawnSync('git', ['init', '-q'], { cwd: root });
   const id = 'TASK-20260101-000001';

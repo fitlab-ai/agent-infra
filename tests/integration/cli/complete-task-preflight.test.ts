@@ -61,7 +61,7 @@ function run(root: string, args: string[]) {
   });
 }
 
-test('compiled preflight does not require a checks snapshot for a bound historical PR', () => {
+void test('compiled preflight does not require a checks snapshot for a bound historical PR', () => {
   const f = fixture();
   try {
     fs.writeFileSync(path.join(f.root, 'README.md'), 'fixture\n');
@@ -113,7 +113,7 @@ test('compiled preflight does not require a checks snapshot for a bound historic
   }
 });
 
-test('preflight success releases only this task short id when its sandbox control root is absent', () => {
+void test('preflight success releases only this task short id when its sandbox control root is absent', () => {
   const f = fixture();
   try {
     fs.writeFileSync(path.join(taskRoot(f.root), 'active', '.short-ids.json'), `${JSON.stringify({ version: 1, ids: { '01': TASK_ID, '02': 'TASK-20260101-000002' } })}\n`);
@@ -132,7 +132,7 @@ test('preflight success releases only this task short id when its sandbox contro
   }
 });
 
-test('host finalization CLI completes the terminal sequence and makes replay idempotent', () => {
+void test('host finalization CLI completes the terminal sequence and makes replay idempotent', () => {
   const f = fixture();
   try {
     const first = run(f.root, ['task-finalization', TASK_ID, 'complete', '--agent', 'codex']);
@@ -154,7 +154,7 @@ test('host finalization CLI completes the terminal sequence and makes replay ide
   }
 });
 
-test('successful replay releases the short id after the target sandbox control root is removed', () => {
+void test('successful replay releases the short id after the target sandbox control root is removed', () => {
   const f = fixture();
   const controlRoot = path.join(f.home, '.agent-infra', 'sandbox-control', taskWorkspaceProject(f.root), 'tasks', TASK_ID);
   try {
@@ -175,7 +175,7 @@ test('successful replay releases the short id after the target sandbox control r
   }
 });
 
-test('failed short id release after successful replay can be retried', () => {
+void test('failed short id release after successful replay can be retried', () => {
   const f = fixture();
   const controlRoot = path.join(f.home, '.agent-infra', 'sandbox-control', taskWorkspaceProject(f.root), 'tasks', TASK_ID);
   const activeDir = path.join(taskRoot(f.root), 'active');
@@ -201,7 +201,7 @@ test('failed short id release after successful replay can be retried', () => {
   }
 });
 
-test('malformed target control state prevents short id release', () => {
+void test('malformed target control state prevents short id release', () => {
   const f = fixture();
   const controlRoot = path.join(f.home, '.agent-infra', 'sandbox-control', taskWorkspaceProject(f.root), 'tasks', TASK_ID);
   const registryPath = path.join(taskRoot(f.root), 'active', '.short-ids.json');
@@ -218,7 +218,7 @@ test('malformed target control state prevents short id release', () => {
   }
 });
 
-test('completed verification resolves the archived task without moving it back to active', () => {
+void test('completed verification resolves the archived task without moving it back to active', () => {
   const f = fixture();
   try {
     assert.equal(run(f.root, ['task-finalization', TASK_ID, 'complete', '--agent', 'codex']).status, 0);

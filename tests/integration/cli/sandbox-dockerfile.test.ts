@@ -116,7 +116,7 @@ function required<T>(value: T | undefined, message = "expected value"): T {
   return value;
 }
 
-test("prepareDockerfile joins runtime fragments in order", async () => {
+void test("prepareDockerfile joins runtime fragments in order", async () => {
   const sandboxDockerfile = await loadFreshEsm<typeof import("../../../lib/sandbox/dockerfile.ts")>("lib/sandbox/dockerfile.js");
   const tmpDir = createTempDir("agent-infra-sandbox-dockerfile-");
 
@@ -139,7 +139,7 @@ test("prepareDockerfile joins runtime fragments in order", async () => {
   }
 });
 
-test("prepareDockerfile applies selected adapter image contributions after the generic base", async () => {
+void test("prepareDockerfile applies selected adapter image contributions after the generic base", async () => {
   const sandboxDockerfile = await loadFreshEsm<typeof import("../../../lib/sandbox/dockerfile.ts")>("lib/sandbox/dockerfile.js");
   const compose = prepareDockerfileForTest.bind(null, sandboxDockerfile.prepareDockerfile) as unknown as (
     config: Record<string, unknown>,
@@ -177,7 +177,7 @@ test("prepareDockerfile applies selected adapter image contributions after the g
   }
 });
 
-test("node runtime setup fails fast on NodeSource download errors", async () => {
+void test("node runtime setup fails fast on NodeSource download errors", async () => {
   const sandboxDockerfile = await loadFreshEsm<typeof import("../../../lib/sandbox/dockerfile.ts")>("lib/sandbox/dockerfile.js");
   const tmpDir = createTempDir("agent-infra-sandbox-node-runtime-");
 
@@ -203,7 +203,7 @@ test("node runtime setup fails fast on NodeSource download errors", async () => 
 // against a stubbed `npm` and a synthetic 3-package list, then assert each
 // package was installed at least once. Form-agnostic — accepts `for` loops,
 // `xargs -n1`, or any equivalent rewrite that preserves the semantic.
-test("prepareDockerfile installs each AI tool package separately", onPlatforms("linux", "darwin"), async () => {
+void test("prepareDockerfile installs each AI tool package separately", onPlatforms("linux", "darwin"), async () => {
   const sandboxDockerfile = await loadFreshEsm<typeof import("../../../lib/sandbox/dockerfile.ts")>("lib/sandbox/dockerfile.js");
   const tmpDir = createTempDir("agent-infra-sandbox-ai-tools-loop-");
   const stubDir = createTempDir("agent-infra-sandbox-npm-stub-");
@@ -260,7 +260,7 @@ test("prepareDockerfile installs each AI tool package separately", onPlatforms("
   }
 });
 
-test("prepareDockerfile includes gh CLI and bash_aliases sourcing", async () => {
+void test("prepareDockerfile includes gh CLI and bash_aliases sourcing", async () => {
   const sandboxDockerfile = await loadFreshEsm<typeof import("../../../lib/sandbox/dockerfile.ts")>("lib/sandbox/dockerfile.js");
   const tmpDir = createTempDir("agent-infra-sandbox-gh-");
 
@@ -284,7 +284,7 @@ test("prepareDockerfile includes gh CLI and bash_aliases sourcing", async () => 
   }
 });
 
-test("prepareDockerfile installs tmux for in-container session recovery", async () => {
+void test("prepareDockerfile installs tmux for in-container session recovery", async () => {
   const sandboxDockerfile = await loadFreshEsm<typeof import("../../../lib/sandbox/dockerfile.ts")>("lib/sandbox/dockerfile.js");
   const tmpDir = createTempDir("agent-infra-sandbox-tmux-");
 
@@ -305,7 +305,7 @@ test("prepareDockerfile installs tmux for in-container session recovery", async 
   }
 });
 
-test("prepareDockerfile installs tzdata for runtime TZ resolution", async () => {
+void test("prepareDockerfile installs tzdata for runtime TZ resolution", async () => {
   const sandboxDockerfile = await loadFreshEsm<typeof import("../../../lib/sandbox/dockerfile.ts")>("lib/sandbox/dockerfile.js");
   const tmpDir = createTempDir("agent-infra-sandbox-tzdata-");
 
@@ -324,7 +324,7 @@ test("prepareDockerfile installs tzdata for runtime TZ resolution", async () => 
   }
 });
 
-test("prepareDockerfile bakes sandbox-tmux-entry script", async () => {
+void test("prepareDockerfile bakes sandbox-tmux-entry script", async () => {
   const sandboxDockerfile = await loadFreshEsm<typeof import("../../../lib/sandbox/dockerfile.ts")>("lib/sandbox/dockerfile.js");
   const tmpDir = createTempDir("agent-infra-sandbox-tmux-entry-");
 
@@ -352,7 +352,7 @@ test("prepareDockerfile bakes sandbox-tmux-entry script", async () => {
   }
 });
 
-test("prepareDockerfile bakes sandbox-dotfiles-link script", async () => {
+void test("prepareDockerfile bakes sandbox-dotfiles-link script", async () => {
   const sandboxDockerfile = await loadFreshEsm<typeof import("../../../lib/sandbox/dockerfile.ts")>("lib/sandbox/dockerfile.js");
   const tmpDir = createTempDir("agent-infra-sandbox-dotfiles-link-");
 
@@ -385,7 +385,7 @@ test("prepareDockerfile bakes sandbox-dotfiles-link script", async () => {
   }
 });
 
-test("prepareDockerfile invokes sandbox-dotfiles-link from sandbox-tmux-entry", async () => {
+void test("prepareDockerfile invokes sandbox-dotfiles-link from sandbox-tmux-entry", async () => {
   const sandboxDockerfile = await loadFreshEsm<typeof import("../../../lib/sandbox/dockerfile.ts")>("lib/sandbox/dockerfile.js");
   const tmpDir = createTempDir("agent-infra-sandbox-dotfiles-entry-");
 
@@ -404,7 +404,7 @@ test("prepareDockerfile invokes sandbox-dotfiles-link from sandbox-tmux-entry", 
   }
 });
 
-test("base.dockerfile rejects empty or non-executable generic runtime scripts", () => {
+void test("base.dockerfile rejects empty or non-executable generic runtime scripts", () => {
   const content = fs.readFileSync(filePath("lib/sandbox/runtimes/base.dockerfile"), "utf8");
   const assertionBlock = content
     .split(/^(?=FROM |USER |ENV |ARG |RUN |WORKDIR |CMD |COPY |ADD )/m)
@@ -421,7 +421,7 @@ test("base.dockerfile rejects empty or non-executable generic runtime scripts", 
   );
 });
 
-test("Claude adapter Dockerfile validates its token status script", () => {
+void test("Claude adapter Dockerfile validates its token status script", () => {
   const content = fs.readFileSync(
     filePath("lib/agent-clients/adapters/runtimes/claude-code.dockerfile"),
     "utf8"
@@ -434,7 +434,7 @@ test("Claude adapter Dockerfile validates its token status script", () => {
   assert.match(assertionBlock, /test -x \/usr\/local\/bin\/cc-token-status/);
 });
 
-test("built-in Dockerfile signature covers the runtime script validation", async () => {
+void test("built-in Dockerfile signature covers the runtime script validation", async () => {
   const sandboxDockerfile = await loadFreshEsm<typeof import("../../../lib/sandbox/dockerfile.ts")>("lib/sandbox/dockerfile.js");
   const config = {
     repoRoot: "/repo",
@@ -456,7 +456,7 @@ test("built-in Dockerfile signature covers the runtime script validation", async
   }
 });
 
-test("prepareDockerfile configures tmux extended keys and terminal env forwarding", async () => {
+void test("prepareDockerfile configures tmux extended keys and terminal env forwarding", async () => {
   const sandboxDockerfile = await loadFreshEsm<typeof import("../../../lib/sandbox/dockerfile.ts")>("lib/sandbox/dockerfile.js");
   const tmpDir = createTempDir("agent-infra-sandbox-tmux-config-");
 
@@ -485,7 +485,7 @@ test("prepareDockerfile configures tmux extended keys and terminal env forwardin
   }
 });
 
-test("buildImage uses verbose docker build output while keeping host UID/GID lookups quiet", async () => {
+void test("buildImage uses verbose docker build output while keeping host UID/GID lookups quiet", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const calls: VerboseCall[] = [];
 
@@ -550,7 +550,7 @@ test("buildImage uses verbose docker build output while keeping host UID/GID loo
   ]);
 });
 
-test("buildImage forwards HOST_UID=0 and HOST_GID=0 unchanged when host runs as root", async () => {
+void test("buildImage forwards HOST_UID=0 and HOST_GID=0 unchanged when host runs as root", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const calls: VerboseCall[] = [];
 
@@ -601,7 +601,7 @@ test("buildImage forwards HOST_UID=0 and HOST_GID=0 unchanged when host runs as 
   ]);
 });
 
-test("isRootlessDocker returns true when DOCKER_HOST points at rootless socket", async () => {
+void test("isRootlessDocker returns true when DOCKER_HOST points at rootless socket", async () => {
   const { isRootlessDocker } = await loadFreshEsm<NativeModule>("lib/sandbox/engines/native.js");
 
   assert.equal(
@@ -610,7 +610,7 @@ test("isRootlessDocker returns true when DOCKER_HOST points at rootless socket",
   );
 });
 
-test("isRootlessDocker falls back to docker info SecurityOptions", async () => {
+void test("isRootlessDocker falls back to docker info SecurityOptions", async () => {
   const { isRootlessDocker } = await loadFreshEsm<NativeModule>("lib/sandbox/engines/native.js");
 
   assert.equal(
@@ -626,7 +626,7 @@ test("isRootlessDocker falls back to docker info SecurityOptions", async () => {
   );
 });
 
-test("buildImage rewrites HOST_UID and HOST_GID to 0 when Docker is rootless", async () => {
+void test("buildImage rewrites HOST_UID and HOST_GID to 0 when Docker is rootless", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const calls: VerboseCall[] = [];
 
@@ -671,14 +671,14 @@ test("buildImage rewrites HOST_UID and HOST_GID to 0 when Docker is rootless", a
   ]);
 });
 
-test("base.dockerfile guards root host uid with useradd -o", () => {
+void test("base.dockerfile guards root host uid with useradd -o", () => {
   const content = fs.readFileSync(filePath("lib/sandbox/runtimes/base.dockerfile"), "utf8");
 
   assert.match(content, /if \[ "\$\{HOST_UID\}" = "0" \]/);
   assert.match(content, /useradd -o -u \$\{HOST_UID\}/);
 });
 
-test("base.dockerfile handles the preinstalled ubuntu UID conflict", onPlatforms("linux", "darwin"), async (t) => {
+void test("base.dockerfile handles the preinstalled ubuntu UID conflict", onPlatforms("linux", "darwin"), async (t) => {
   const content = fs.readFileSync(filePath("lib/sandbox/runtimes/base.dockerfile"), "utf8");
   const runBlock = content
     .split(/^(?=FROM |USER |ENV |ARG |RUN |WORKDIR |CMD |COPY |ADD )/m)
@@ -810,7 +810,7 @@ test("base.dockerfile handles the preinstalled ubuntu UID conflict", onPlatforms
   }
 });
 
-test("prepareDockerfile rejects unknown runtimes", async () => {
+void test("prepareDockerfile rejects unknown runtimes", async () => {
   const sandboxDockerfile = await loadFreshEsm<typeof import("../../../lib/sandbox/dockerfile.ts")>("lib/sandbox/dockerfile.js");
 
   assert.throws(() => prepareDockerfileForTest(sandboxDockerfile.prepareDockerfile, {

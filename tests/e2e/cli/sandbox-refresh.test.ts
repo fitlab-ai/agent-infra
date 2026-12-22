@@ -97,7 +97,7 @@ function validBlob(expiresAt: number = Date.now() + 3_600_000) {
   });
 }
 
-test("probeClaudeStatus maps claude status process results", async () => {
+void test("probeClaudeStatus maps claude status process results", async () => {
   const { probeClaudeStatus } = await loadFreshEsm<RefreshModule>("lib/agent-clients/adapters/claude-code-refresh.js");
 
   assert.deepEqual(probeClaudeStatus((cmd, args, options = {}) => {
@@ -114,7 +114,7 @@ test("probeClaudeStatus maps claude status process results", async () => {
   })), { ok: false, stderr: "auth failed", error: "failed" });
 });
 
-test("runProbe resolves Windows command shims through the shell wrapper", async () => {
+void test("runProbe resolves Windows command shims through the shell wrapper", async () => {
   const { runProbe } = await loadFreshEsm<ShellModule>("lib/sandbox/shell.js");
   const tmpDir = createTempDir("agent-infra-refresh-win32-");
   const claudePath = path.join(tmpDir, "claude.cmd");
@@ -153,7 +153,7 @@ test("runProbe resolves Windows command shims through the shell wrapper", async 
   }
 });
 
-test("refresh batch mode lists discovered projects and syncs each one", async () => {
+void test("refresh batch mode lists discovered projects and syncs each one", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   const stdout: string[] = [];
 
@@ -172,7 +172,7 @@ test("refresh batch mode lists discovered projects and syncs each one", async ()
   });
 });
 
-test("refresh batch mode writes nothing when no projects exist", async () => {
+void test("refresh batch mode writes nothing when no projects exist", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   const stdout: string[] = [];
 
@@ -185,7 +185,7 @@ test("refresh batch mode writes nothing when no projects exist", async () => {
   assert.equal(stdout.join(""), "No project credentials to refresh.\n");
 });
 
-test("refresh prints usage for help flags", async () => {
+void test("refresh prints usage for help flags", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   const stdout: string[] = [];
 
@@ -195,7 +195,7 @@ test("refresh prints usage for help flags", async () => {
   assert.equal(stdout.join(""), "Usage: ai sandbox refresh\n");
 });
 
-test("refresh uses the system home directory in batch mode", async () => {
+void test("refresh uses the system home directory in batch mode", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   let seenHome = "";
 
@@ -212,7 +212,7 @@ test("refresh uses the system home directory in batch mode", async () => {
   assert.ok(seenHome.length > 0);
 });
 
-test("refresh rejects positional arguments", async () => {
+void test("refresh rejects positional arguments", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
 
   assert.throws(
@@ -224,7 +224,7 @@ test("refresh rejects positional arguments", async () => {
   );
 });
 
-test("refresh exits 1 with login prompt when host credentials are missing", async () => {
+void test("refresh exits 1 with login prompt when host credentials are missing", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   const stderr: string[] = [];
 
@@ -243,7 +243,7 @@ test("refresh exits 1 with login prompt when host credentials are missing", asyn
   assert.match(stderr.join(""), /claude \/login/);
 });
 
-test("refresh exits 1 when probe fails after stale host credentials", async () => {
+void test("refresh exits 1 when probe fails after stale host credentials", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   const stderr: string[] = [];
 
@@ -259,7 +259,7 @@ test("refresh exits 1 when probe fails after stale host credentials", async () =
   assert.match(stderr.join(""), /claude \/login/);
 });
 
-test("refresh redacts tokens from failed probe stderr", async () => {
+void test("refresh redacts tokens from failed probe stderr", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   const stderr: string[] = [];
 
@@ -279,7 +279,7 @@ test("refresh redacts tokens from failed probe stderr", async () => {
   assert.doesNotMatch(stderr.join(""), /ghp_123456789012345678901234567890123456/);
 });
 
-test("refresh succeeds after stale host credentials when probe restores valid credentials", async () => {
+void test("refresh succeeds after stale host credentials when probe restores valid credentials", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   let inspected = 0;
 
@@ -298,7 +298,7 @@ test("refresh succeeds after stale host credentials when probe restores valid cr
   assert.equal(inspected, 2);
 });
 
-test("refresh reports unchanged status when destination matches blob", async () => {
+void test("refresh reports unchanged status when destination matches blob", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   const blob = validBlob();
   const stdout: string[] = [];
@@ -319,7 +319,7 @@ test("refresh reports unchanged status when destination matches blob", async () 
   });
 });
 
-test("refresh reconciles from a newer project file without probing claude status", async () => {
+void test("refresh reconciles from a newer project file without probing claude status", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   const hostBlob = validBlob(100);
   const fileBlob = validBlob(200);
@@ -352,7 +352,7 @@ test("refresh reconciles from a newer project file without probing claude status
   });
 });
 
-test("refresh exits 1 when newer sandbox credentials cannot be written to host", async () => {
+void test("refresh exits 1 when newer sandbox credentials cannot be written to host", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   const stderr: string[] = [];
 
@@ -374,7 +374,7 @@ test("refresh exits 1 when newer sandbox credentials cannot be written to host",
   assert.match(stderr.join(""), /keychain write failed: keychain locked/);
 });
 
-test("refresh emits keychain guidance when host keychain is locked", async () => {
+void test("refresh emits keychain guidance when host keychain is locked", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   const stderr: string[] = [];
 
@@ -398,7 +398,7 @@ test("refresh emits keychain guidance when host keychain is locked", async () =>
   assert.doesNotMatch(stderr.join(""), /claudeAiOauth/);
 });
 
-test("refresh emits keychain error detail and guidance for non-locked failures", async () => {
+void test("refresh emits keychain error detail and guidance for non-locked failures", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   const stderr: string[] = [];
 
@@ -424,7 +424,7 @@ test("refresh emits keychain error detail and guidance for non-locked failures",
   assert.doesNotMatch(stderr.join(""), /Command failed/);
 });
 
-test("refresh uses env override credentials without touching keychain", async () => {
+void test("refresh uses env override credentials without touching keychain", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   const previousOverride = process.env.AGENT_INFRA_CLAUDE_CREDENTIALS_FILE;
 
@@ -457,7 +457,7 @@ test("refresh uses env override credentials without touching keychain", async ()
   }
 });
 
-test("refresh continues on per-project sync failure and exits 1 at end", async () => {
+void test("refresh continues on per-project sync failure and exits 1 at end", async () => {
   const { refresh } = await loadFreshEsm<RefreshModule>("lib/sandbox/commands/refresh.js");
   const stderr: string[] = [];
 

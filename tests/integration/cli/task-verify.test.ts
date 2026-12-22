@@ -31,7 +31,7 @@ function codeArtifact(taskId: string, artifact: string): string {
   );
 }
 
-test('internal task-verify resolves task identity and invokes the typed engine', () => {
+void test('internal task-verify resolves task identity and invokes the typed engine', () => {
   const root = createTempDir('task-verify-integration-');
   try {
     spawnSync('git', ['init', '-q'], { cwd: root });
@@ -67,7 +67,7 @@ test('internal task-verify resolves task identity and invokes the typed engine',
   }
 });
 
-test('code artifact verification applies the local structural contract', () => {
+void test('code artifact verification applies the local structural contract', () => {
   const root = createTempDir('task-verify-code-artifact-');
   try {
     spawnSync('git', ['init', '-q'], { cwd: root });
@@ -95,7 +95,7 @@ test('code artifact verification applies the local structural contract', () => {
   }
 });
 
-test('review artifact verification uses the schema pattern contract', () => {
+void test('review artifact verification uses the schema pattern contract', () => {
   const root = createTempDir('task-verify-review-artifact-');
   try {
     spawnSync('git', ['init', '-q'], { cwd: root });
@@ -120,7 +120,7 @@ test('review artifact verification uses the schema pattern contract', () => {
   }
 });
 
-test('required PR delivery gates on normalized merged state and platform availability', () => {
+void test('required PR delivery gates on normalized merged state and platform availability', () => {
   const root = createTempDir('required-pr-delivery-');
   const id = 'TASK-20260101-000001';
   try {
@@ -189,7 +189,7 @@ test('required PR delivery gates on normalized merged state and platform availab
   }
 });
 
-test('review-pr task-verify reports re-sync after publication write-back as a soft audit (PL-8)', () => {
+void test('review-pr task-verify reports re-sync after publication write-back as a soft audit (PL-8)', () => {
   const root = createTempDir('review-pr-verify-');
   try {
     spawnSync('git', ['init', '-q'], { cwd: root });

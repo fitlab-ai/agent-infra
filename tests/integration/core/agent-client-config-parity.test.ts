@@ -42,7 +42,7 @@ function projectStandalone(result: Record<string, unknown>): Record<string, unkn
   };
 }
 
-test('standalone and TypeScript Agent Client normalizers share the same contract vectors', async () => {
+void test('standalone and TypeScript Agent Client normalizers share the same contract vectors', async () => {
   const fixtures = JSON.parse(
     fs.readFileSync(filePath('tests/fixtures/agent-client-config-cases.json'), 'utf8')
   ) as FixtureCase[];

@@ -19,7 +19,7 @@ async function check(content: string) {
   });
 }
 
-test('decision-details gate passes when ids are unique and ignores fenced examples', async () => {
+void test('decision-details gate passes when ids are unique and ignores fenced examples', async () => {
   const result = await check(`~~~md
 ### AN-1：示例 [needs-human-decision]
 ~~~
@@ -30,7 +30,7 @@ test('decision-details gate passes when ids are unique and ignores fenced exampl
   assert.equal(result.status, 'pass');
 });
 
-test('decision-details gate does not hide a later duplicate behind a tilde fence', async () => {
+void test('decision-details gate does not hide a later duplicate behind a tilde fence', async () => {
   const result = await check(`~~~~md \`example\`
 ### AN-1：示例 [needs-human-decision]
 ~~~~
@@ -47,7 +47,7 @@ The earlier review recorded the cause and risk for this behavior.
   assert.match(result.message, /Duplicate decision detail ids/);
 });
 
-test('decision-details gate rejects duplicate ids', async () => {
+void test('decision-details gate rejects duplicate ids', async () => {
   const content = [
     '### AN-1：第一个 [needs-human-decision]',
     '- **要决定什么**：A',

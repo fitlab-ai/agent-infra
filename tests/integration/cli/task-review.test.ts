@@ -91,7 +91,7 @@ for (const scenario of scenarios) {
   });
 }
 
-test('task-review dry-run reports a plan without changing artifact bytes', () => {
+void test('task-review dry-run reports a plan without changing artifact bytes', () => {
   const scenario = scenarios[0];
   const f = fixture(
     scenario,
@@ -107,7 +107,7 @@ test('task-review dry-run reports a plan without changing artifact bytes', () =>
   assert.deepEqual(fs.readFileSync(path.join(f.dir, f.artifact)), before);
 });
 
-test('task-review refreshes numeric finding counts from the current ledger', () => {
+void test('task-review refreshes numeric finding counts from the current ledger', () => {
   const scenario = scenarios[0];
   const f = fixture(
     scenario,
@@ -121,7 +121,7 @@ test('task-review refreshes numeric finding counts from the current ledger', () 
   assert.equal(JSON.parse(result.stdout).status, 'applied');
 });
 
-test('task-review reports duplicate decision details without changing artifact bytes', () => {
+void test('task-review reports duplicate decision details without changing artifact bytes', () => {
   const scenario = scenarios[0];
   const f = fixture(
     scenario,

@@ -38,7 +38,7 @@ function runCli(args: string[], cwd: string) {
   return spawnSync('node', [CLI_PATH, ...args], { cwd, encoding: 'utf8' });
 }
 
-test('ai task show <bare-numeric> prints task.md', () => {
+void test('ai task show <bare-numeric> prints task.md', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000007';
   writeTask(activeDir, taskId, 'feature-seven');
@@ -53,7 +53,7 @@ test('ai task show <bare-numeric> prints task.md', () => {
   assert.match(out.stdout, /body for TASK-20260101-000007/);
 });
 
-test('ai task show rejects removed #1 hash form', () => {
+void test('ai task show rejects removed #1 hash form', () => {
   const { repoRoot, activeDir } = mkFixture();
   const taskId = 'TASK-20260101-000007';
   writeTask(activeDir, taskId, 'feature-seven');
@@ -64,7 +64,7 @@ test('ai task show rejects removed #1 hash form', () => {
   assert.match(out.stderr, /expected bare digits/);
 });
 
-test('ai task show <TASK-id> resolves a completed task (flat layout)', () => {
+void test('ai task show <TASK-id> resolves a completed task (flat layout)', () => {
   const { repoRoot } = mkFixture();
   const completedDir = path.join(taskWorkspaceRoot(repoRoot),  'completed');
   fs.mkdirSync(completedDir, { recursive: true });
@@ -76,7 +76,7 @@ test('ai task show <TASK-id> resolves a completed task (flat layout)', () => {
   assert.match(out.stdout, /feature-completed/);
 });
 
-test('ai task show <TASK-id> resolves an archived task under archive/YYYY/MM/DD/', () => {
+void test('ai task show <TASK-id> resolves an archived task under archive/YYYY/MM/DD/', () => {
   const { repoRoot } = mkFixture();
   // archive-tasks SKILL moves completed tasks into
   //   <task-workspace>/archive/YYYY/MM/DD/TASK-YYYYMMDD-HHMMSS/local/task.md
@@ -103,7 +103,7 @@ test('ai task show <TASK-id> resolves an archived task under archive/YYYY/MM/DD/
   assert.match(out.stdout, /body for archived/);
 });
 
-test('ai task show <TASK-id> resolves an archived task whose archive date differs from task id (cross-day)', () => {
+void test('ai task show <TASK-id> resolves an archived task whose archive date differs from task id (cross-day)', () => {
   const { repoRoot } = mkFixture();
   // archive-tasks uses completed_at/updated_at, which can fall on a different
   // calendar day than the task id timestamp (e.g. task created Jun 12, completed
@@ -129,28 +129,28 @@ test('ai task show <TASK-id> resolves an archived task whose archive date differ
   assert.match(out.stdout, /archived-cross-day/);
 });
 
-test('ai task show <reserved> rejects 0', () => {
+void test('ai task show <reserved> rejects 0', () => {
   const { repoRoot } = mkFixture();
   const out = runCli(['task', 'show', '--task', '0'], repoRoot);
   assert.notEqual(out.status, 0);
   assert.match(out.stderr, /reserved/);
 });
 
-test('ai task show <over-capacity> rejects 100 under shortIdLength=2', () => {
+void test('ai task show <over-capacity> rejects 100 under shortIdLength=2', () => {
   const { repoRoot } = mkFixture();
   const out = runCli(['task', 'show', '--task', '100'], repoRoot);
   assert.notEqual(out.status, 0);
   assert.match(out.stderr, /exceeds/);
 });
 
-test('ai task show <non-numeric> rejects garbage input', () => {
+void test('ai task show <non-numeric> rejects garbage input', () => {
   const { repoRoot } = mkFixture();
   const out = runCli(['task', 'show', '--task', 'not-a-task'], repoRoot);
   assert.notEqual(out.status, 0);
   assert.match(out.stderr, /not a valid short id or TASK-id/);
 });
 
-test('ai task show without a ref requires a matching current context', () => {
+void test('ai task show without a ref requires a matching current context', () => {
   const { repoRoot } = mkFixture();
   const out = runCli(['task', 'show'], repoRoot);
   assert.notEqual(out.status, 0);

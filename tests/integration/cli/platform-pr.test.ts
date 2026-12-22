@@ -44,7 +44,7 @@ function recover(f: { root: string; taskId: string; env: NodeJS.ProcessEnv }) {
   });
 }
 
-test('platform-pr CLI advertises all PR and summary intents', () => {
+void test('platform-pr CLI advertises all PR and summary intents', () => {
   const output = run(['--help']);
   assert.equal(output.status, 0);
   for (const operation of ['inspect', 'resolve-external', 'create', 'bind', 'skip', 'sync', 'sync-in-labels', 'summary-context', 'change-report', 'summary-sync']) {
@@ -52,13 +52,13 @@ test('platform-pr CLI advertises all PR and summary intents', () => {
   }
 });
 
-test('platform-pr sync-in-labels requires a PR token before platform access', () => {
+void test('platform-pr sync-in-labels requires a PR token before platform access', () => {
   const output = run(['sync-in-labels']);
   assert.equal(output.status, 1);
   assert.equal(JSON.parse(output.stdout).error.code, 'PR_PAYLOAD_INVALID');
 });
 
-test('platform-pr sync-in-labels routes all remote reads and writes through an external provider', () => {
+void test('platform-pr sync-in-labels routes all remote reads and writes through an external provider', () => {
   const root = createTempDir('platform-pr-provider-');
   const calls = path.join(root, 'provider-calls.txt');
   try {
@@ -142,7 +142,7 @@ for (const identityKind of ['id', 'key']) {
   });
 }
 
-test('platform-pr sync-in-labels reports unsupported provider capabilities without GitHub fallback', () => {
+void test('platform-pr sync-in-labels reports unsupported provider capabilities without GitHub fallback', () => {
   const root = createTempDir('platform-pr-unsupported-');
   try {
     execFileSync('git', ['init', '-q'], { cwd: root });
@@ -166,7 +166,7 @@ test('platform-pr sync-in-labels reports unsupported provider capabilities witho
   }
 });
 
-test('platform-pr summary-sync validates required report input before invoking the operation', () => {
+void test('platform-pr summary-sync validates required report input before invoking the operation', () => {
   const bodyRoot = createTempDir('platform-pr-summary-');
   const bodyFile = path.join(bodyRoot, 'body.md');
   fs.writeFileSync(bodyFile, '');
@@ -181,7 +181,7 @@ test('platform-pr summary-sync validates required report input before invoking t
   }
 });
 
-test('platform-pr summary-sync strict mode keeps report failures non-zero without changing default warnings', () => {
+void test('platform-pr summary-sync strict mode keeps report failures non-zero without changing default warnings', () => {
   const fixture = createFixture(boundFixture(1));
   try {
     fs.writeFileSync(path.join(fixture.root, 'body.md'), JSON.stringify({
@@ -314,7 +314,7 @@ function createFixture(fact: ReturnType<typeof buildUnboundFact> | ReturnType<ty
   return { root, taskId, taskDir, headSha, pr, calls, counter, env };
 }
 
-test('platform-pr create reports accepted, replay, and uncertain POST outcomes', () => {
+void test('platform-pr create reports accepted, replay, and uncertain POST outcomes', () => {
   const createdFixture = createFixture();
   try {
     const env = { ...createdFixture.env, GH_FAKE_CREATED_HEAD_SHA: createdFixture.headSha };
@@ -365,7 +365,7 @@ test('platform-pr create reports accepted, replay, and uncertain POST outcomes',
   }
 });
 
-test('post-create inspection preserves returned failure and thrown exception classifications', async () => {
+void test('post-create inspection preserves returned failure and thrown exception classifications', async () => {
   for (const mode of ['failure', 'throw'] as const) {
     const f = createFixture();
     try {
@@ -406,7 +406,7 @@ test('post-create inspection preserves returned failure and thrown exception cla
   }
 });
 
-test('platform-pr preserves created outcome when post-accepted task binding fails', () => {
+void test('platform-pr preserves created outcome when post-accepted task binding fails', () => {
   const f = createFixture();
   try {
     const invalidTask = fs.readFileSync(path.join(f.taskDir, 'task.md'), 'utf8')
@@ -435,7 +435,7 @@ test('platform-pr preserves created outcome when post-accepted task binding fail
   }
 });
 
-test('platform-pr bind rejects mismatched task and delivery identities before writing', () => {
+void test('platform-pr bind rejects mismatched task and delivery identities before writing', () => {
   const f = createFixture();
   try {
     fs.writeFileSync(f.pr, JSON.stringify({
@@ -455,7 +455,7 @@ test('platform-pr bind rejects mismatched task and delivery identities before wr
   }
 });
 
-test('platform-pr bind accepts a rebased existing PR without rewriting its historical fact', () => {
+void test('platform-pr bind accepts a rebased existing PR without rewriting its historical fact', () => {
   const f = createFixture(boundFixture(1));
   try {
     const taskPath = path.join(f.taskDir, 'task.md');
@@ -469,7 +469,7 @@ test('platform-pr bind accepts a rebased existing PR without rewriting its histo
   }
 });
 
-test('recovery replays a rebased PR bind before the queued comment without changing the historical fact', () => {
+void test('recovery replays a rebased PR bind before the queued comment without changing the historical fact', () => {
   const f = createFixture(boundFixture(1));
   try {
     const taskPath = path.join(f.taskDir, 'task.md');
@@ -510,7 +510,7 @@ test('recovery replays a rebased PR bind before the queued comment without chang
   }
 });
 
-test('platform-pr bind normalizes a potential merge commit on an open PR', () => {
+void test('platform-pr bind normalizes a potential merge commit on an open PR', () => {
   const f = createFixture();
   try {
     const pr = JSON.parse(fs.readFileSync(f.pr, 'utf8')) as Record<string, unknown>;
@@ -532,7 +532,7 @@ test('platform-pr bind normalizes a potential merge commit on an open PR', () =>
   }
 });
 
-test('platform-pr bind dry-run does not create a replayable journal operation', () => {
+void test('platform-pr bind dry-run does not create a replayable journal operation', () => {
   const f = createFixture();
   try {
     const output = run(['bind', f.taskId, '--agent', 'codex', '--pr', '1', '--dry-run'], { cwd: f.root, env: f.env });
@@ -544,7 +544,7 @@ test('platform-pr bind dry-run does not create a replayable journal operation', 
   }
 });
 
-test('platform-pr external binding rechecks the selected identity before writing', () => {
+void test('platform-pr external binding rechecks the selected identity before writing', () => {
   const f = externalFixture('---\nid: {task-id}\nstatus: active\nplatform_issue_identity: \'{"kind":"number","value":767}\'\n---\n\n# Task\n\n## Activity Log\n');
   try {
     const before = fs.readFileSync(path.join(f.taskDir, 'task.md'), 'utf8');
@@ -563,7 +563,7 @@ test('platform-pr external binding rechecks the selected identity before writing
   }
 });
 
-test('external recheck refuses missing current head instead of reusing the selected head', () => {
+void test('external recheck refuses missing current head instead of reusing the selected head', () => {
   const f = externalFixture('---\nid: {task-id}\nstatus: active\nplatform_issue_identity: \'{"kind":"number","value":7}\'\n---\n\n# Task\n\n## Activity Log\n');
   try {
     const taskPath = path.join(f.taskDir, 'task.md');
@@ -607,7 +607,7 @@ for (const [label, mutation] of [
   });
 }
 
-test('platform-pr skip refuses a bound fact without mutation', () => {
+void test('platform-pr skip refuses a bound fact without mutation', () => {
   const current = createFixture(buildBoundFact({
     identity: {
       resource: { kind: 'number', value: 1 }, repository: 'fitlab-ai/agent-infra',
@@ -628,7 +628,7 @@ test('platform-pr skip refuses a bound fact without mutation', () => {
   }
 });
 
-test('platform-pr skip refuses completed tasks without mutation', () => {
+void test('platform-pr skip refuses completed tasks without mutation', () => {
   const f = externalFixture('---\nid: {task-id}\nstatus: active\n---\n\n# Task\n\n## Activity Log\n');
   try {
     const completedDir = path.join(taskWorkspaceRoot(f.root),  'completed', f.taskId);
@@ -645,7 +645,7 @@ test('platform-pr skip refuses completed tasks without mutation', () => {
   }
 });
 
-test('platform-pr skip writes and replays the current skipped fact without platform calls', () => {
+void test('platform-pr skip writes and replays the current skipped fact without platform calls', () => {
   const f = externalFixture('---\nid: {task-id}\nstatus: active\n---\n\n# Task\n\n## Activity Log\n');
   try {
     const output = run(['skip', f.taskId, '--agent', 'codex'], { cwd: f.root, env: f.env });
@@ -667,7 +667,7 @@ test('platform-pr skip writes and replays the current skipped fact without platf
   }
 });
 
-test('platform-pr skip dry-run does not mutate the current fact', () => {
+void test('platform-pr skip dry-run does not mutate the current fact', () => {
   const f = externalFixture('---\nid: {task-id}\nstatus: active\n---\n\n# Task\n\n## Activity Log\n');
   try {
     const taskPath = path.join(f.taskDir, 'task.md');
@@ -681,7 +681,7 @@ test('platform-pr skip dry-run does not mutate the current fact', () => {
   }
 });
 
-test('platform-pr skip refuses required PR policy and missing facts without mutation', () => {
+void test('platform-pr skip refuses required PR policy and missing facts without mutation', () => {
   const required = externalFixture('---\nid: {task-id}\nstatus: active\n---\n\n# Task\n\n## Activity Log\n');
   try {
     fs.writeFileSync(path.join(required.root, '.agents', '.airc.json'), JSON.stringify({ project: taskWorkspaceProject(required.root), prFlow: 'required' }));
@@ -709,7 +709,7 @@ test('platform-pr skip refuses required PR policy and missing facts without muta
   }
 });
 
-test('platform-pr resolve-external preserves normal tasks and fails explicitly when an empty inventory lacks an Issue', () => {
+void test('platform-pr resolve-external preserves normal tasks and fails explicitly when an empty inventory lacks an Issue', () => {
   const withArtifact = externalFixture('---\nid: {task-id}\nstatus: active\n---\n\n# Task\n\n## Activity Log\n');
   try {
     fs.writeFileSync(path.join(withArtifact.taskDir, 'analysis.md'), '# analysis\n');
@@ -732,7 +732,7 @@ test('platform-pr resolve-external preserves normal tasks and fails explicitly w
   }
 });
 
-test('platform-pr resolve-external paginates, binds one merged fork PR, audits evidence, and replays idempotently', () => {
+void test('platform-pr resolve-external paginates, binds one merged fork PR, audits evidence, and replays idempotently', () => {
   const f = externalFixture('---\nid: {task-id}\nstatus: active\nplatform_issue_identity: \'{"kind":"number","value":767}\'\n---\n\n# Task\n\n## Activity Log\n');
   try {
     const args = ['resolve-external', f.taskId, '--agent', 'codex'];
@@ -769,7 +769,7 @@ test('platform-pr resolve-external paginates, binds one merged fork PR, audits e
   }
 });
 
-test('platform-pr create refuses to locate or create a PR before remote branch delivery', () => {
+void test('platform-pr create refuses to locate or create a PR before remote branch delivery', () => {
   const root = createTempDir('platform-pr-cli-');
   try {
     execFileSync('git', ['init', '-q'], { cwd: root });
@@ -817,7 +817,7 @@ test('platform-pr create refuses to locate or create a PR before remote branch d
   }
 });
 
-test('platform-pr create rechecks a bound PR before replaying it', () => {
+void test('platform-pr create rechecks a bound PR before replaying it', () => {
   const root = createTempDir('platform-pr-bound-replay-');
   try {
     execFileSync('git', ['init', '-q'], { cwd: root });
@@ -871,7 +871,7 @@ test('platform-pr create rechecks a bound PR before replaying it', () => {
   }
 });
 
-test('platform-pr create rejects a bound PR whose head differs from the verified branch', () => {
+void test('platform-pr create rejects a bound PR whose head differs from the verified branch', () => {
   const fixture = createFixture();
   try {
     const taskPath = path.join(fixture.taskDir, 'task.md');
@@ -896,7 +896,7 @@ test('platform-pr create rejects a bound PR whose head differs from the verified
   }
 });
 
-test('platform-pr create does not require commit finalization evidence before remote validation', () => {
+void test('platform-pr create does not require commit finalization evidence before remote validation', () => {
   const root = createTempDir('platform-pr-gate-');
   try {
     execFileSync('git', ['init', '-q'], { cwd: root });
@@ -961,7 +961,7 @@ test('platform-pr create does not require commit finalization evidence before re
   }
 });
 
-test('platform-pr CLI rejects incomplete and conflicting payloads before I/O', () => {
+void test('platform-pr CLI rejects incomplete and conflicting payloads before I/O', () => {
   for (const args of [
     ['create', 'TASK-1', '--agent', 'codex'],
     ['bind', 'TASK-1', '--agent', 'codex'],

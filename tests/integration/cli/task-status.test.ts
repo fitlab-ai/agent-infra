@@ -72,7 +72,7 @@ for (const state of ['active', 'blocked', 'completed'] as const) {
   });
 }
 
-test('ai task status resolves an active task by its short id', () => {
+void test('ai task status resolves an active task by its short id', () => {
   const { repoRoot } = mkFixture();
   const taskId = 'TASK-20260101-000007';
   writeTask(repoRoot, 'active', taskId);
@@ -90,14 +90,14 @@ test('ai task status resolves an active task by its short id', () => {
   assert.match(out.stdout, new RegExp(`^Task ${taskId}  \\(01\\)$`, 'm'));
 });
 
-test('ai task status without a ref requires a matching current context', () => {
+void test('ai task status without a ref requires a matching current context', () => {
   const { repoRoot } = mkFixture();
   const out = runCli(['task', 'status'], repoRoot);
   assert.equal(out.status, 1);
   assert.match(out.stderr, /no active task matches current branch/);
 });
 
-test('ai task status rejects an unknown ref', () => {
+void test('ai task status rejects an unknown ref', () => {
   const { repoRoot } = mkFixture();
   const out = runCli(['task', 'status', '--task', 'not-a-task'], repoRoot);
   assert.notEqual(out.status, 0);

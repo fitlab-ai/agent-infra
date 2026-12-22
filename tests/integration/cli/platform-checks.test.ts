@@ -48,7 +48,7 @@ function createOpaqueChecksTask(root: string) {
   return taskId;
 }
 
-test('platform-checks CLI advertises inspect, watch, run resolution and logs', () => {
+void test('platform-checks CLI advertises inspect, watch, run resolution and logs', () => {
   const output = run(['--help']);
   assert.equal(output.status, 0);
   for (const operation of ['inspect', 'watch', 'resolve-run', 'logs']) {
@@ -56,7 +56,7 @@ test('platform-checks CLI advertises inspect, watch, run resolution and logs', (
   }
 });
 
-test('platform-checks inspect fails when a non-required check fails', () => {
+void test('platform-checks inspect fails when a non-required check fails', () => {
   const root = createTempDir('platform-checks-cli-');
   try {
     execFileSync('git', ['init', '-q'], { cwd: root });
@@ -93,7 +93,7 @@ test('platform-checks inspect fails when a non-required check fails', () => {
   }
 });
 
-test('platform-checks inspect fails closed for conflicting, unknown, and contradictory mergeability', () => {
+void test('platform-checks inspect fails closed for conflicting, unknown, and contradictory mergeability', () => {
   const root = createTempDir('platform-readiness-cli-');
   try {
     execFileSync('git', ['init', '-q'], { cwd: root });
@@ -139,7 +139,7 @@ test('platform-checks inspect fails closed for conflicting, unknown, and contrad
   }
 });
 
-test('platform-checks CLI validates numeric bounds and required arguments before I/O', () => {
+void test('platform-checks CLI validates numeric bounds and required arguments before I/O', () => {
   for (const args of [
     ['watch', 'TASK-1', '--interval-seconds', '0', '--deadline-seconds', '10'],
     ['resolve-run', 'TASK-1'],
@@ -151,7 +151,7 @@ test('platform-checks CLI validates numeric bounds and required arguments before
   }
 });
 
-test('platform-checks CLI resolves a named check run through the configured provider', () => {
+void test('platform-checks CLI resolves a named check run through the configured provider', () => {
   const root = createTempDir('platform-check-run-dispatch-');
   try {
     const taskId = createOpaqueChecksTask(root);
@@ -165,7 +165,7 @@ test('platform-checks CLI resolves a named check run through the configured prov
   }
 });
 
-test('platform-checks CLI fetches the requested run and job logs through the configured provider', () => {
+void test('platform-checks CLI fetches the requested run and job logs through the configured provider', () => {
   const root = createTempDir('platform-check-logs-dispatch-');
   try {
     const taskId = createOpaqueChecksTask(root);
@@ -179,7 +179,7 @@ test('platform-checks CLI fetches the requested run and job logs through the con
   }
 });
 
-test('platform-checks preserves deterministic check errors without degradation', () => {
+void test('platform-checks preserves deterministic check errors without degradation', () => {
   const root = createTempDir('platform-checks-cli-');
   try {
     execFileSync('git', ['init', '-q'], { cwd: root });

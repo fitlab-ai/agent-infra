@@ -33,7 +33,7 @@ function spawnSandboxCli(
   });
 }
 
-test('ai sandbox ls shows only the Containers section (no worktree/state sections)', () => {
+void test('ai sandbox ls shows only the Containers section (no worktree/state sections)', () => {
   const tmpDir = createTempDir('sandbox-ls-compact-');
   try {
     const fixture = writeSandboxEngineFixture(tmpDir, {
@@ -72,7 +72,7 @@ test('ai sandbox ls shows only the Containers section (no worktree/state section
   }
 });
 
-test('ai sandbox ls reports an empty state with no extra sections', () => {
+void test('ai sandbox ls reports an empty state with no extra sections', () => {
   const tmpDir = createTempDir('sandbox-ls-empty-');
   try {
     const fixture = writeSandboxEngineFixture(tmpDir, { project: 'demo', dockerStdoutForPs: '' });

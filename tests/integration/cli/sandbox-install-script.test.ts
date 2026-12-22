@@ -34,14 +34,14 @@ const SHELL_TOOL = {
   setupHint: "fixture"
 };
 
-test("toolNpmPackagesArg returns space-separated npm packages and ignores shell tools", async () => {
+void test("toolNpmPackagesArg returns space-separated npm packages and ignores shell tools", async () => {
   const sandboxTools = await loadFreshEsm<SandboxToolsModule>("lib/sandbox/tools.js");
 
   assert.equal(sandboxTools.toolNpmPackagesArg([NPM_TOOL, SHELL_TOOL]), "@demo/npm-tool@1.0.0");
   assert.equal(sandboxTools.toolNpmPackagesArg([SHELL_TOOL]), "");
 });
 
-test("toolNpmPackagesArg includes the agent-infra builtin package", async () => {
+void test("toolNpmPackagesArg includes the agent-infra builtin package", async () => {
   const sandboxTools = await loadFreshEsm<SandboxToolsModule>("lib/sandbox/tools.js");
   const [agentInfra] = sandboxTools.resolveTools({
     home: "/home/host-user",
@@ -56,14 +56,14 @@ test("toolNpmPackagesArg includes the agent-infra builtin package", async () => 
   ]);
 });
 
-test("toolShellInstallScript returns empty string when no shell tools are present", async () => {
+void test("toolShellInstallScript returns empty string when no shell tools are present", async () => {
   const sandboxTools = await loadFreshEsm<SandboxToolsModule>("lib/sandbox/tools.js");
 
   assert.equal(sandboxTools.toolShellInstallScript([]), "");
   assert.equal(sandboxTools.toolShellInstallScript([NPM_TOOL]), "");
 });
 
-test("toolShellInstallScript composes per-tool shebang + set -e + comment header + cmd", async () => {
+void test("toolShellInstallScript composes per-tool shebang + set -e + comment header + cmd", async () => {
   const sandboxTools = await loadFreshEsm<SandboxToolsModule>("lib/sandbox/tools.js");
 
   const script = sandboxTools.toolShellInstallScript([NPM_TOOL, SHELL_TOOL]);
@@ -74,7 +74,7 @@ test("toolShellInstallScript composes per-tool shebang + set -e + comment header
   assert.equal(script.includes("@demo/npm-tool"), false);
 });
 
-test("toolShellInstallScript handles multi-line shell commands without escaping", async () => {
+void test("toolShellInstallScript handles multi-line shell commands without escaping", async () => {
   const sandboxTools = await loadFreshEsm<SandboxToolsModule>("lib/sandbox/tools.js");
   const multiline = {
     ...SHELL_TOOL,
@@ -87,7 +87,7 @@ test("toolShellInstallScript handles multi-line shell commands without escaping"
   assert.ok(script.includes("# install: multi\necho step-1\necho step-2"));
 });
 
-test("toolShellInstallScriptBase64 round-trips back to the script via base64 decode", async () => {
+void test("toolShellInstallScriptBase64 round-trips back to the script via base64 decode", async () => {
   const sandboxTools = await loadFreshEsm<SandboxToolsModule>("lib/sandbox/tools.js");
 
   const b64 = sandboxTools.toolShellInstallScriptBase64([SHELL_TOOL]);
@@ -96,14 +96,14 @@ test("toolShellInstallScriptBase64 round-trips back to the script via base64 dec
   assert.equal(decoded, sandboxTools.toolShellInstallScript([SHELL_TOOL]));
 });
 
-test("toolShellInstallScriptBase64 returns empty string when no shell tools are present", async () => {
+void test("toolShellInstallScriptBase64 returns empty string when no shell tools are present", async () => {
   const sandboxTools = await loadFreshEsm<SandboxToolsModule>("lib/sandbox/tools.js");
 
   assert.equal(sandboxTools.toolShellInstallScriptBase64([]), "");
   assert.equal(sandboxTools.toolShellInstallScriptBase64([NPM_TOOL]), "");
 });
 
-test("imageSignatureFields exposes only id and install — mount/env fields are excluded", async () => {
+void test("imageSignatureFields exposes only id and install — mount/env fields are excluded", async () => {
   const sandboxTools = await loadFreshEsm<SandboxToolsModule>("lib/sandbox/tools.js");
 
   const withMountA = { ...SHELL_TOOL, containerMount: "/home/devuser/.a", hostLiveMounts: [{ hostPath: FAKE_HOST_PATH, containerSubpath: "auth.json" }] };
@@ -115,7 +115,7 @@ test("imageSignatureFields exposes only id and install — mount/env fields are 
   );
 });
 
-test("imageSignatureFields changes when install.cmd changes — drives docker image rebuild", async () => {
+void test("imageSignatureFields changes when install.cmd changes — drives docker image rebuild", async () => {
   const sandboxTools = await loadFreshEsm<SandboxToolsModule>("lib/sandbox/tools.js");
 
   const v1 = { ...SHELL_TOOL, install: { type: "shell" as const, cmd: "install v1" } };
@@ -127,7 +127,7 @@ test("imageSignatureFields changes when install.cmd changes — drives docker im
   );
 });
 
-test("imageSignatureFields changes when install.type switches from npm to shell", async () => {
+void test("imageSignatureFields changes when install.type switches from npm to shell", async () => {
   const sandboxTools = await loadFreshEsm<SandboxToolsModule>("lib/sandbox/tools.js");
 
   const npm = { ...NPM_TOOL, id: "swap", install: { type: "npm" as const, cmd: "same-cmd" } };

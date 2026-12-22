@@ -32,7 +32,7 @@ function run(root: string, args: string[]) {
   );
 }
 
-test('agent-client next-steps renders enabled built-ins and selected custom tools in text and JSON', () => {
+void test('agent-client next-steps renders enabled built-ins and selected custom tools in text and JSON', () => {
   const root = fixture({
     project: 'demo',
     agentClients: canonical(['codex', 'antigravity-cli']),
@@ -87,7 +87,7 @@ test('agent-client next-steps renders enabled built-ins and selected custom tool
   );
 });
 
-test('agent-client next-steps fails closed for legacy selection and preserves empty output semantics', () => {
+void test('agent-client next-steps fails closed for legacy selection and preserves empty output semantics', () => {
   const legacy = fixture({ project: 'demo', tuis: ['opencode'], sandbox: { tools: { ids: [], definitions: {} } } });
   const legacyResult = run(legacy, ['--skill', 'commit']);
   assert.equal(legacyResult.status, 1);
@@ -99,7 +99,7 @@ test('agent-client next-steps fails closed for legacy selection and preserves em
   assert.equal(emptyResult.stdout, '');
 });
 
-test('agent-client next-steps reports custom diagnostics without hiding valid commands', () => {
+void test('agent-client next-steps reports custom diagnostics without hiding valid commands', () => {
   const root = fixture({
     project: 'demo',
     agentClients: canonical(['codex']),
@@ -120,7 +120,7 @@ test('agent-client next-steps reports custom diagnostics without hiding valid co
   assert.match(result.stderr, /INVALID_CUSTOM_TOOL_INVOCATION_PLACEHOLDER at sandbox\.tools\.definitions\.bad\.invoke/);
 });
 
-test('agent-client next-steps includes selected custom tools when built-in clients are disabled', () => {
+void test('agent-client next-steps includes selected custom tools when built-in clients are disabled', () => {
   const root = fixture({
     project: 'demo',
     agentClients: canonical([]),
@@ -141,7 +141,7 @@ test('agent-client next-steps includes selected custom tools when built-in clien
   assert.equal(result.stdout, '  - Beta: beta plan-task --task 03\n  - Acme: acme plan-task --task 03\n');
 });
 
-test('agent-client next-steps fails closed for invalid config and arguments', () => {
+void test('agent-client next-steps fails closed for invalid config and arguments', () => {
   for (const [root, args, code] of [
     [fixture('{'), ['--skill', 'commit'], 'AGENT_CLIENT_CONFIG_INVALID'],
     [fixture({ project: 'demo', agentClients: [] }), ['--skill', 'commit'], 'MISSING_AGENT_CLIENT'],
@@ -157,7 +157,7 @@ test('agent-client next-steps fails closed for invalid config and arguments', ()
   }
 });
 
-test('agent-client next-steps preserves help priority and first argument error', () => {
+void test('agent-client next-steps preserves help priority and first argument error', () => {
   const root = fixture({ project: 'demo', agentClients: canonical([]) });
   const help = spawnSync(
     process.execPath,
@@ -175,7 +175,7 @@ test('agent-client next-steps preserves help priority and first argument error',
   });
 });
 
-test('agent-client model-selection labels host-only guidance without inventing a catalog', () => {
+void test('agent-client model-selection labels host-only guidance without inventing a catalog', () => {
   const root = fixture({ project: 'demo', agentClients: canonical(['claude-code']) });
   const result = spawnSync(
     process.execPath,
