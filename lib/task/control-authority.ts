@@ -136,20 +136,17 @@ function lifecycleTaskId(request: TaskLifecycleControlRequest, repoRoot: string)
   }
 }
 
-async function applyLifecycleWithAuthority(
+function applyLifecycleWithAuthority(
   context: TaskControlExecutionContext,
   request: TaskLifecycleControlRequest
-): Promise<TaskLifecycleResult> {
+): TaskLifecycleResult {
   const taskId = lifecycleTaskId(request, context.repoRoot);
   const controlRoot = taskId ? controlRootForTask(context, taskId) : undefined;
-  const execute = async (): Promise<TaskLifecycleResult> => {
-    return applyTaskLifecycle(request, {
+  return applyTaskLifecycle(request, {
       repoRoot: context.repoRoot,
       ...(controlRoot ? { controlRoot } : {}),
       ...(context.source === 'direct-host' && context.project ? { controlProject: context.project } : {})
-    });
-  };
-  return await execute();
+  });
 }
 
 function controlRootForTask(context: TaskControlExecutionContext, taskId: string): string | undefined {

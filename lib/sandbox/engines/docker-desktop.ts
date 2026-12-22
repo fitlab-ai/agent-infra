@@ -12,7 +12,7 @@ export const dockerDesktopAdapter: SandboxAdapter = {
     return null;
   },
 
-  async ensure(_config, _onMessage: OnMessage, { runOk }) {
+  ensure(_config, _onMessage: OnMessage, { runOk }) {
     if (!runOk('docker', ['info'], { stdio: ['ignore', 'pipe', 'pipe'] })) {
       throw new Error('Docker Desktop is not running. Please start Docker Desktop manually.');
     }

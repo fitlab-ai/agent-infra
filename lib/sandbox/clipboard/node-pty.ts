@@ -22,13 +22,13 @@ export type NodePty = {
   ): PtyProcess;
 };
 
-export async function loadNodePty(): Promise<NodePty | null> {
+export function loadNodePty(): Promise<NodePty | null> {
   try {
     const require = createRequire(import.meta.url);
     const mod = require('@lydell/node-pty') as NodePty | { default?: NodePty };
     const maybeDefault = mod as { default?: NodePty };
-    return maybeDefault.default ?? (mod as NodePty);
+    return Promise.resolve(maybeDefault.default ?? (mod as NodePty));
   } catch {
-    return null;
+    return Promise.resolve(null);
   }
 }

@@ -18,6 +18,9 @@ function fixture() {
   for (const file of ['package.json', 'eslint.config.mjs', 'run-lint.mjs', 'dependency-scan.mjs', 'check-boundaries.mjs']) copyFileSync(path.join(toolDir, file), path.join(tool, file));
   symlinkSync(path.join(toolDir, 'node_modules'), path.join(tool, 'node_modules'), 'junction');
   for (const dir of ['bin/nested', 'lib', 'tests', 'tests/fixtures', 'lib/node_modules', 'other']) mkdirSync(path.join(root, dir), { recursive: true });
+  writeFileSync(path.join(root, 'tsconfig.test.json'), JSON.stringify({ compilerOptions: { strict: true, noEmit: true }, include: ['bin/**/*.ts', 'lib/**/*.ts', 'tests/**/*.ts'], exclude: ['tests/fixtures', 'node_modules'] }));
+  writeFileSync(path.join(root, 'tsconfig.eslint-declarations.json'), JSON.stringify({ files: ['lib/ambient.d.ts'], compilerOptions: { noEmit: true } }));
+  writeFileSync(path.join(root, 'lib/ambient.d.ts'), 'declare module "ambient" {}\n');
   for (const file of ['bin/nested/probe.ts', 'lib/ok.ts', 'tests/ok.ts']) writeFileSync(path.join(root, file), 'export const ok = 1;\n');
   for (const file of ['tests/fixtures/ignored.ts', 'lib/node_modules/ignored.ts', 'other/ignored.ts']) writeFileSync(path.join(root, file), 'export const = ;\n');
   const run = (cmd, args) => {
@@ -42,6 +45,34 @@ test('npm lint enforces rules, parse failures and source scope', () => {
       assert.equal(result.status, 1, result.stdout + result.stderr);
       assert.match(result.stdout + result.stderr, diagnostic);
     }
+  } finally { rmSync(f.root, { recursive: true, force: true }); }
+});
+
+test('npm lint enforces typed switch and asynchronous safety rules', () => {
+  const f = fixture();
+  try {
+    const cases = [
+      ["type Kind = 'a' | 'b'; export function probe(k: Kind) { switch (k) { case 'a': return 1; default: return 0; } }", 'switch-exhaustiveness-check'],
+      ["enum Kind { A = 'a', B = 'b' } export function probe(k: Kind) { switch (k) { case Kind.A: return 1; default: return 0; } }", 'switch-exhaustiveness-check'],
+      ['declare const work: Promise<boolean>; export function probe() { if (work) return 1; return 0; }', 'no-misused-promises'],
+      ['export async function probe() { return await 1; }', 'await-thenable'],
+      ['export async function probe() { return 1; }', 'require-await']
+    ];
+    for (const [source, rule] of cases) {
+      f.write(source);
+      const result = f.lint();
+      assert.equal(result.status, 1, `${rule}: ${result.stdout}${result.stderr}`);
+      assert.match(result.stdout + result.stderr, new RegExp(`@typescript-eslint/${rule}`));
+    }
+    f.write("type Kind = 'a' | 'b'; export function probe(k: Kind) { switch (k) { case 'a': return 1; case 'b': return 2; } }\n");
+    let result = f.lint();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    f.write("enum Kind { A = 'a', B = 'b' } export function probe(k: Kind) { switch (k) { case Kind.A: return 1; case Kind.B: return 2; } }\n");
+    result = f.lint();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    f.write('declare function work(): Promise<number>; export function transfer() { return work(); } export async function wait() { return await work(); } export function handle() { work().catch(() => {}); }\n');
+    result = f.lint();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
   } finally { rmSync(f.root, { recursive: true, force: true }); }
 });
 

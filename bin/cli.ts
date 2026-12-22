@@ -73,6 +73,16 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function runSynchronousCommand(command: () => number | void): void {
+  try {
+    const code = command();
+    if (code) process.exitCode = code;
+  } catch (error) {
+    process.stderr.write(`Error: ${errorMessage(error)}\n`);
+    process.exitCode = 1;
+  }
+}
+
 async function importCommand(importPath: string) {
   try {
     return await import(importPath);
@@ -105,29 +115,21 @@ if (!taskViewGuardFailed) switch (command) {
     const imported = await importCommand('../lib/cp.ts');
     if (!imported) break;
     const { cmdCp } = imported;
-    const code = await cmdCp(process.argv.slice(3)).catch((e: unknown) => {
-      process.stderr.write(`Error: ${errorMessage(e)}\n`);
-      return 1;
-    });
-    if (code) process.exitCode = code;
+    runSynchronousCommand(() => cmdCp(process.argv.slice(3)));
     break;
   }
   case 'data': {
     const imported = await importCommand('../lib/process-data/index.ts');
     if (!imported) break;
     const { cmdData } = imported;
-    const code = await cmdData(process.argv.slice(3)).catch((e: unknown) => {
-      process.stderr.write(`Error: ${errorMessage(e)}\n`);
-      return 1;
-    });
-    if (code) process.exitCode = code;
+    runSynchronousCommand(() => cmdData(process.argv.slice(3)));
     break;
   }
   case 'decide': {
     const imported = await importCommand('../lib/decide.ts');
     if (!imported) break;
     const { cmdDecide } = imported;
-    await cmdDecide(process.argv.slice(3));
+    cmdDecide(process.argv.slice(3));
     break;
   }
   case 'init': {
@@ -144,10 +146,7 @@ if (!taskViewGuardFailed) switch (command) {
     const imported = await importCommand('../lib/merge.ts');
     if (!imported) break;
     const { cmdMerge } = imported;
-    await cmdMerge(process.argv.slice(3)).catch((e: unknown) => {
-      process.stderr.write(`Error: ${errorMessage(e)}\n`);
-      process.exitCode = 1;
-    });
+    runSynchronousCommand(() => cmdMerge(process.argv.slice(3)));
     break;
   }
   case 'sandbox': {
@@ -185,22 +184,14 @@ if (!taskViewGuardFailed) switch (command) {
     const imported = await importCommand('../lib/self-update.ts');
     if (!imported) break;
     const { cmdUpdate } = imported;
-    const code = await cmdUpdate().catch((e: unknown) => {
-      process.stderr.write(`Error: ${errorMessage(e)}\n`);
-      process.exitCode = 1;
-      return 1;
-    });
-    if (code !== 0) process.exitCode = code;
+    runSynchronousCommand(() => cmdUpdate());
     break;
   }
   case 'sync': {
     const imported = await importCommand('../lib/update.ts');
     if (!imported) break;
     const { cmdSync } = imported;
-    await cmdSync().catch((e: unknown) => {
-      process.stderr.write(`Error: ${errorMessage(e)}\n`);
-      process.exitCode = 1;
-    });
+    runSynchronousCommand(() => cmdSync());
     break;
   }
   case 'version': {

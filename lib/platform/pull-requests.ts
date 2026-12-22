@@ -1845,7 +1845,7 @@ function applySkippedPullRequestFact(
   });
 }
 
-async function skipPlatformPullRequestFactWithProjection(taskRef: string, options: SkipFactOptions): Promise<PullRequestResult> {
+function skipPlatformPullRequestFactWithProjection(taskRef: string, options: SkipFactOptions): PullRequestResult {
   const resolved = resolveTaskRef(taskRef, options.cwd ? { repoRoot: options.cwd } : {});
   if (!resolved.ok) return result('failed', resolved.taskId, null, null, {
     error: { code: resolved.code, message: resolved.message, retryable: false }
@@ -1854,7 +1854,7 @@ async function skipPlatformPullRequestFactWithProjection(taskRef: string, option
     error: { code: 'TASK_STATE_INVALID', message: 'platform-pr skip requires an active task', retryable: false }
   });
   try {
-    return await applySkippedPullRequestFact(resolved, options);
+    return applySkippedPullRequestFact(resolved, options);
   } catch (error) {
     return result('failed', resolved.taskId, null, null, {
       error: { code: 'PR_SKIP_FAILED', message: error instanceof Error ? error.message : String(error), retryable: false }
@@ -1882,8 +1882,8 @@ async function createPlatformPullRequest(taskRef: string, options: CreateOptions
 async function resolveExternalPullRequestWithWarnings(taskRef: string, options: ResolveExternalOptions): Promise<ExternalPullRequestResult> {
   return withActivityWarnings(taskRef, options.cwd, await resolveExternalPullRequest(taskRef, options));
 }
-async function skipPlatformPullRequestFact(taskRef: string, options: SkipFactOptions): Promise<PullRequestResult> {
-  return withActivityWarnings(taskRef, options.cwd, await skipPlatformPullRequestFactWithProjection(taskRef, options));
+function skipPlatformPullRequestFact(taskRef: string, options: SkipFactOptions): PullRequestResult {
+  return withActivityWarnings(taskRef, options.cwd, skipPlatformPullRequestFactWithProjection(taskRef, options));
 }
 
 export { bindPlatformPullRequest, createPlatformPullRequest, inspectPlatformPullRequest, inspectPlatformPullRequestByNumber, recoverCreatedPullRequest, resolveExternalPullRequestWithWarnings as resolveExternalPullRequest, skipPlatformPullRequestFact, selectExternalPullRequest, syncPlatformPullRequest, syncPlatformPullRequestInLabels };

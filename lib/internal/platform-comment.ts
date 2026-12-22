@@ -168,7 +168,7 @@ function persistStagedSummary(target: string, taskId: string, content: unknown):
   return true;
 }
 
-async function runStageSummary(taskRef: string, values: Record<string, string | boolean>, cwd: string): Promise<void> {
+function runStageSummary(taskRef: string, values: Record<string, string | boolean>, cwd: string): void {
   if (rejectUnexpectedFlags('stage-summary', values, ['cwd', 'bodyFile'])) return;
   if (typeof values.bodyFile !== 'string') { fail('stage-summary requires --body-file'); return; }
   let body: string;

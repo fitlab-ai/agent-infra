@@ -43,21 +43,25 @@ function providerError(error: PlatformError | ProviderError): ProviderError {
   return { code: error.code, message: error.message };
 }
 
-function publicProviderErrors(provider: PlatformProvider): PlatformProvider {
-  const sanitize = async (call: () => Promise<unknown>): Promise<unknown> => {
+type LocalProvider<T> = T extends (...args: infer A) => Promise<infer R>
+  ? (...args: A) => R | Promise<R>
+  : T extends object ? { [K in keyof T]: LocalProvider<T[K]> } : T;
+
+function publicProviderErrors(provider: LocalProvider<PlatformProvider>): PlatformProvider {
+  const sanitize = async (call: () => unknown): Promise<unknown> => {
     const result = await call();
     if (!result || typeof result !== 'object' || (result as { ok?: unknown }).ok !== false) return result;
     const envelope = result as { error?: PlatformError | ProviderError };
     return envelope.error ? { ...(result as Record<string, unknown>), error: providerError(envelope.error) } : result;
   };
-  const wrapped: PlatformProvider = { ...provider, context: { ...provider.context } };
+  const wrapped = { ...provider, context: { ...provider.context } } as PlatformProvider;
   wrapped.context.resolve = (input) => sanitize(() => provider.context.resolve(input)) as ReturnType<PlatformProvider['context']['resolve']>;
   for (const groupName of ['issues', 'comments', 'changeRequests', 'checks', 'reviews', 'releases', 'securityAlerts', 'repositoryMetadata', 'verification'] as const) {
     const group = provider[groupName];
     if (!group) continue;
     const target: Record<string, unknown> = { ...group };
     for (const method of Object.keys(group)) {
-      const original = group[method as keyof typeof group] as (...args: never[]) => Promise<unknown>;
+      const original = group[method as keyof typeof group] as (...args: never[]) => unknown;
       target[method] = (input: unknown) => sanitize(() => original(input as never));
     }
     (wrapped as unknown as Record<string, unknown>)[groupName] = target;
@@ -692,9 +696,9 @@ function releaseSnapshotDetails(response: any, runs: any) {
   };
 }
 
-function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'issues' | 'comments' | 'changeRequests' | 'checks' | 'reviews' | 'releases' | 'securityAlerts' | 'repositoryMetadata' | 'verification'> {
-  const issues: NonNullable<PlatformProvider['issues']> = {
-    async listLabels({ context }) {
+function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<PlatformProvider>, 'issues' | 'comments' | 'changeRequests' | 'checks' | 'reviews' | 'releases' | 'securityAlerts' | 'repositoryMetadata' | 'verification'> {
+  const issues: NonNullable<LocalProvider<PlatformProvider>['issues']> = {
+    listLabels({ context }) {
       const response = client.json<any>(['api', '--paginate', '--slurp', `repos/${repository(context)}/labels?per_page=100`], { cwd: context.workingDirectory });
       if (!response.ok) return response;
       const values = Array.isArray(response.value)
@@ -705,7 +709,7 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
       }
       return { ok: true, value: [...new Set(values.map((entry: any) => String(entry.name)))].sort() };
     },
-    async listMilestones({ context }) {
+    listMilestones({ context }) {
       const response = client.json<any>(['api', '--paginate', '--slurp', `repos/${repository(context)}/milestones?state=open&per_page=100`], { cwd: context.workingDirectory });
       if (!response.ok) return response;
       const values = Array.isArray(response.value)
@@ -716,7 +720,7 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
       }
       return { ok: true, value: [...new Set(values.map((entry: any) => String(entry.title)))].sort() };
     },
-    async describeRepository({ context }): Promise<ProviderResult<RepositoryMetadataSnapshot>> {
+    describeRepository({ context }): ProviderResult<RepositoryMetadataSnapshot> {
       const repositoryName = repository(context);
       const info = client.json<any>(['api', `repos/${repositoryName}`], { cwd: context.workingDirectory });
       if (!info.ok) return info;
@@ -754,7 +758,7 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
         }
       };
     },
-    async inspect({ context, target }) {
+    inspect({ context, target }) {
       const number = resourceIdentityNumber(target);
       if (!number) return invalid('ISSUE_NUMBER_INVALID', 'Issue number must be positive');
       const fetched = inspectGitHubIssue(client, repository(context), number, context.workingDirectory);
@@ -762,7 +766,7 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
       const graph = graphState(client, repository(context), number, context.workingDirectory);
       return { ok: true, value: issueSnapshot(fetched.value, graph || undefined) };
     },
-    async create({ context, desired }) {
+    create({ context, desired }) {
       let milestone: number | null = null;
       if (desired.milestone) {
         const milestones = client.json<any>(['api', '--paginate', '--slurp', `repos/${repository(context)}/milestones?state=open&per_page=100`], { cwd: context.workingDirectory });
@@ -792,7 +796,7 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
       if (!Number.isInteger(number) || number <= 0) return invalid('ISSUE_CREATE_RESPONSE_INVALID', 'Issue create response lacks issue number');
       return createReceipt(String(number));
     },
-    async update({ context, target, currentLabels, patch }) {
+    update({ context, target, currentLabels, patch }) {
       const number = resourceIdentityNumber(target);
       if (!number) return invalid('ISSUE_NUMBER_INVALID', 'Issue number must be positive');
       const { issueType, fields, labels, ...restPatch } = patch;
@@ -826,8 +830,8 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
     }
   };
 
-  const comments: NonNullable<PlatformProvider['comments']> = {
-    async list({ context, parent }) {
+  const comments: NonNullable<LocalProvider<PlatformProvider>['comments']> = {
+    list({ context, parent }) {
       const number = resourceIdentityNumber(parent);
       if (!number) return invalid('ISSUE_NUMBER_INVALID', 'Issue number must be positive');
       const response = client.json<any>(['api', '--paginate', '--slurp', `repos/${repository(context)}/issues/${number}/comments?per_page=100`], { cwd: context.workingDirectory });
@@ -843,7 +847,7 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
       });
       return { ok: true, value: comments.map((comment: any) => commentSnapshot(comment, ordered ? Number(comment.id) : null)) };
     },
-    async write({ context, parent, body, existingComment }) {
+    write({ context, parent, body, existingComment }) {
       const number = resourceIdentityNumber(parent);
       if (!number) return invalid('ISSUE_NUMBER_INVALID', 'Issue number must be positive');
       const commentId = githubResourceToken(existingComment);
@@ -856,7 +860,7 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
       if (!response.ok) return response;
       return createReceipt(String(response.value?.id || commentId || ''));
     },
-    async delete({ context, comment }) {
+    delete({ context, comment }) {
       const commentId = githubResourceToken(comment);
       if (!commentId) return invalid('COMMENT_ID_INVALID', 'Comment id is required');
       const response = client.text(['api', `repos/${repository(context)}/issues/comments/${commentId}`, '-X', 'DELETE'], { cwd: context.workingDirectory, method: 'DELETE' });
@@ -865,8 +869,8 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
     }
   };
 
-  const changeRequests: NonNullable<PlatformProvider['changeRequests']> = {
-    async verifyHead({ context, head }) {
+  const changeRequests: NonNullable<LocalProvider<PlatformProvider>['changeRequests']> = {
+    verifyHead({ context, head }) {
       let localHead: string;
       try {
         localHead = repositoryHead(context.workingDirectory);
@@ -881,14 +885,14 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
       };
       return { ok: true, value: { sha: localHead } };
     },
-    async inspect({ context, target }) {
+    inspect({ context, target }) {
       const number = resourceIdentityNumber(target);
       if (!number) return invalid('PR_NUMBER_INVALID', 'Pull request number must be positive');
       const fetched = inspectGitHubPullRequest(client, repository(context), number, context.workingDirectory);
       if (!fetched.ok) return fetched;
       return { ok: true, value: changeRequestSnapshot(fetched.value) };
     },
-    async listFiles({ context, target }) {
+    listFiles({ context, target }) {
       const number = resourceIdentityNumber(target);
       if (!number) return invalid('PR_NUMBER_INVALID', 'Pull request number must be positive');
       const response = client.json<unknown>(['api', '--paginate', '--slurp', `repos/${repository(context)}/pulls/${number}/files?per_page=100`], { cwd: context.workingDirectory });
@@ -898,19 +902,19 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
         ? { ok: true, value: files }
         : invalid('IN_LABEL_SYNC_FILES_INVALID', 'Pull request files response is incomplete');
     },
-    async listClosingIssues({ context, target }) {
+    listClosingIssues({ context, target }) {
       const number = resourceIdentityNumber(target);
       if (!number) return invalid('PR_NUMBER_INVALID', 'Pull request number must be positive');
       return fetchClosingIssues(client, repository(context), context.workingDirectory, number);
     },
-    async listClosing({ context, issue }) {
+    listClosing({ context, issue }) {
       const number = resourceIdentityNumber(issue);
       if (!number) return invalid('ISSUE_NUMBER_INVALID', 'Issue number must be positive');
       const fetched = inspectGitHubIssueClosingChangeRequests(client, repository(context), number, context.workingDirectory);
       if (!fetched.ok) return fetched;
       return { ok: true, value: fetched.value.map(changeRequestSnapshot) };
     },
-    async create({ context, base, head, title, body, draft }) {
+    create({ context, base, head, title, body, draft }) {
       const response = client.json<any>(['api', `repos/${repository(context)}/pulls`, '-X', 'POST', '--input', '-'], {
         cwd: context.workingDirectory,
         method: 'POST',
@@ -921,7 +925,7 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
       if (!Number.isInteger(number) || number <= 0) return invalid('PR_CREATE_RESPONSE_INVALID', 'Pull request create response lacks number');
       return createReceipt(String(number));
     },
-    async update({ context, target, currentLabels, patch }) {
+    update({ context, target, currentLabels, patch }) {
       const number = resourceIdentityNumber(target);
       if (!number) return invalid('PR_NUMBER_INVALID', 'Pull request number must be positive');
       const { labels, assignees, milestone, ...pullRequestPatch } = patch;
@@ -961,7 +965,7 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
       }
       return { ok: true, value: { changed, remoteId: String(number) } };
     },
-    async resolveGitEvidence({ context, target, expected }) {
+    resolveGitEvidence({ context, target, expected }) {
       const number = resourceIdentityNumber(target);
       if (!number) return invalid('PR_NUMBER_INVALID', 'Pull request number must be positive');
       return resolveGitHubChangeRequestGitEvidence({
@@ -973,19 +977,19 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
         baseRef: expected.targetBranch || 'main'
       });
     },
-    async listCommitPullRequestAssociations({ context, commitSha }) {
+    listCommitPullRequestAssociations({ context, commitSha }) {
       if (!/^[0-9a-f]{40}$/i.test(commitSha)) return invalid('PR_MERGE_EVIDENCE_SOURCE_UNAVAILABLE', 'Commit identity is invalid');
       return listGitHubCommitPullRequestAssociations(client, repository(context), commitSha, context.workingDirectory);
     }
   };
 
-  const checks: NonNullable<PlatformProvider['checks']> = {
-    async inspectRequired({ context, changeRequest }) {
+  const checks: NonNullable<LocalProvider<PlatformProvider>['checks']> = {
+    inspectRequired({ context, changeRequest }) {
       const number = resourceIdentityNumber(changeRequest);
       if (!number) return invalid('PR_NUMBER_INVALID', 'Pull request number must be positive');
       return inspectGitHubRequiredChecks(client, repository(context), number, context.workingDirectory);
     },
-    async resolveRun({ context, changeRequest, checkName, detailsUrl }) {
+    resolveRun({ context, changeRequest, checkName, detailsUrl }) {
       const number = resourceIdentityNumber(changeRequest);
       if (!number) return invalid('PR_NUMBER_INVALID', 'Pull request number must be positive');
       const direct = detailsUrl ? parseRunJobIdentity(detailsUrl) : null;
@@ -1001,7 +1005,7 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
         ? { ok: true, value: { runId: String(candidate.id), jobId: candidate.job_id ? String(candidate.job_id) : undefined, name: checkName, status: String(candidate.status || ''), conclusion: candidate.conclusion, detailsUrl: candidate.details_url } }
         : invalid('CHECK_RUN_NOT_FOUND', 'Check run was not found');
     },
-    async fetchLogs({ context, runId, jobId }) {
+    fetchLogs({ context, runId, jobId }) {
       const args = jobId
         ? ['api', `repos/${repository(context)}/actions/jobs/${jobId}/logs`]
         : ['run', 'view', runId, '--repo', repository(context), '--log-failed'];
@@ -1011,8 +1015,8 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
     }
   };
 
-  const reviews: NonNullable<PlatformProvider['reviews']> = {
-    async list({ context, changeRequest }) {
+  const reviews: NonNullable<LocalProvider<PlatformProvider>['reviews']> = {
+    list({ context, changeRequest }) {
       const number = resourceIdentityNumber(changeRequest);
       if (!number) return invalid('PR_NUMBER_INVALID', 'Pull request number must be positive');
       const response = client.json<any[]>(['api', '--paginate', '--slurp', `repos/${repository(context)}/pulls/${number}/reviews?per_page=100`], { cwd: context.workingDirectory });
@@ -1020,7 +1024,7 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
       const values = Array.isArray(response.value) ? response.value.flatMap((entry: any) => Array.isArray(entry) ? entry : [entry]) : [];
       return { ok: true, value: values.filter((review: any) => review?.body).map((review: any): ReviewSnapshot => ({ id: String(review.id || review.node_id || ''), author: review.user?.login ? { id: String(review.user.login), name: String(review.user.login) } : null, commitSha: String(review.commit_id || ''), body: String(review.body), state: String(review.state || ''), submittedAt: String(review.submitted_at || ''), displayUrl: review.html_url })) };
     },
-    async publish({ context, changeRequest, identity, event, body }) {
+    publish({ context, changeRequest, identity, event, body }) {
       const number = resourceIdentityNumber(changeRequest);
       if (!number) return invalid('PR_NUMBER_INVALID', 'Pull request number must be positive');
       const response = client.json<any>(['api', `repos/${repository(context)}/pulls/${number}/reviews`, '-X', 'POST', '--input', '-'], {
@@ -1033,8 +1037,8 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
     }
   };
 
-  const releases: NonNullable<PlatformProvider['releases']> = {
-    async inspect({ context, tag }) {
+  const releases: NonNullable<LocalProvider<PlatformProvider>['releases']> = {
+    inspect({ context, tag }) {
       const response = client.json<any>(['release', 'view', tag, '--repo', repository(context), '--json', 'tagName,isDraft,url'], { cwd: context.workingDirectory });
       if (!response.ok) return response;
       const runs = client.json<any[]>(['run', 'list', '--repo', repository(context), '--limit', '100', '--json', 'name,workflowName,displayTitle,event,headBranch,headSha,status,conclusion,createdAt,databaseId,attempt,url'], { cwd: context.workingDirectory });
@@ -1042,14 +1046,14 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
       const value = releaseSnapshot(response.value, runs.value, tag);
       return { ok: true, value };
     },
-    async create({ context, tag, title, notes }) {
+    create({ context, tag, title, notes }) {
       const args = ['release', 'create', tag, '--repo', repository(context), '--title', title];
       if (notes) args.push('--notes', notes.text);
       const response = client.text(args, { cwd: context.workingDirectory, method: 'POST' });
       if (!response.ok) return response;
       return createReceipt(tag);
     },
-    async update({ context, release, patch }) {
+    update({ context, release, patch }) {
       const tag = resourceIdentityString(release) || '';
       const args = ['release', 'edit', tag, '--repo', repository(context)];
       if (patch.title) args.push('--title', patch.title);
@@ -1058,7 +1062,7 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
       if (!response.ok) return response;
       return createReceipt(tag);
     },
-    async reconcileMilestones({ context, desired }) {
+    reconcileMilestones({ context, desired }) {
       const listed = client.json<any>(['api', '--paginate', '--slurp', `repos/${repository(context)}/milestones?state=all&per_page=100`], { cwd: context.workingDirectory });
       if (!listed.ok) return listed;
       const values = Array.isArray(listed.value) ? listed.value.flatMap((entry: any) => Array.isArray(entry) ? entry : [entry]) : [];
@@ -1129,8 +1133,8 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
     }
   };
 
-  const securityAlerts: NonNullable<PlatformProvider['securityAlerts']> = {
-    async inspect({ context, kind, number }): Promise<ProviderResult<SecurityAlertSnapshot>> {
+  const securityAlerts: NonNullable<LocalProvider<PlatformProvider>['securityAlerts']> = {
+    inspect({ context, kind, number }): ProviderResult<SecurityAlertSnapshot> {
       if (!Number.isSafeInteger(number) || number <= 0) return invalid('SECURITY_NUMBER_INVALID', 'Alert number must be a positive integer');
       const suffix = kind === 'dependabot' ? 'dependabot' : kind === 'code-scanning' ? 'code-scanning' : null;
       if (!suffix) return invalid('SECURITY_KIND_INVALID', 'Alert kind is invalid');
@@ -1146,7 +1150,7 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
       };
       return { ok: true, value };
     },
-    async dismiss({ context, kind, number, reason, comment }): Promise<ProviderResult<MutationReceipt>> {
+    dismiss({ context, kind, number, reason, comment }): ProviderResult<MutationReceipt> {
       const suffix = kind === 'dependabot' ? 'dependabot' : kind === 'code-scanning' ? 'code-scanning' : null;
       if (!suffix) return invalid('SECURITY_KIND_INVALID', 'Alert kind is invalid');
       if (!Number.isSafeInteger(number) || number <= 0) return invalid('SECURITY_NUMBER_INVALID', 'Alert number must be a positive integer');
@@ -1160,11 +1164,11 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
     }
   };
 
-  const repositoryMetadata: NonNullable<PlatformProvider['repositoryMetadata']> = {
-    async reconcileLabels({ context, desired, cleanupStaleIn }): Promise<ProviderResult<LabelReconciliation>> {
+  const repositoryMetadata: NonNullable<LocalProvider<PlatformProvider>['repositoryMetadata']> = {
+    reconcileLabels({ context, desired, cleanupStaleIn }): ProviderResult<LabelReconciliation> {
       return reconcileGitHubLabels(client, repository(context), context.workingDirectory, desired, cleanupStaleIn);
     },
-    async reconcileMilestones({ context, desired }): Promise<ProviderResult<MilestoneInitialization>> {
+    reconcileMilestones({ context, desired }): ProviderResult<MilestoneInitialization> {
       const listed = client.json<any>(['api', '--paginate', '--slurp', `repos/${repository(context)}/milestones?state=all&per_page=100`], { cwd: context.workingDirectory });
       if (!listed.ok) return listed;
       if (!Array.isArray(listed.value)) return invalid('MILESTONE_RESPONSE_INVALID', 'The platform returned an invalid milestone list');
@@ -1195,7 +1199,7 @@ function createGitHubOperations(client: GitHubClient): Pick<PlatformProvider, 'i
     }
   };
 
-  const verification: NonNullable<PlatformProvider['verification']> = {
+  const verification: NonNullable<LocalProvider<PlatformProvider>['verification']> = {
     async fetchRemoteFacts(input) {
       const issue = input.issue && issues.inspect
         ? await issues.inspect({ context: input.context, target: input.issue })
@@ -1235,7 +1239,7 @@ function createGitHubProvider(
     identity: { issue: 'number', 'pull-request': 'number', comment: 'number', release: 'key' },
     ...createGitHubOperations(client),
     context: {
-      async resolve(contextInput) {
+      resolve(contextInput) {
         return resolveContext(client, contextInput);
       }
     }

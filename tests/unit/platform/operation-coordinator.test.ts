@@ -25,13 +25,13 @@ test('a queued write stays local when an earlier operation cannot drain', async 
         expectedDigest: createHash('sha256').update('review').digest('hex'), dependency: 'deferred'
       },
       agent: 'codex',
-      drain: async () => {
+      drain: () => {
         drainCalled = true;
-        return { status: 'blocked', error: { code: 'NETWORK_TIMEOUT', message: 'prior write remains unknown', retryable: true } };
+        return Promise.resolve({ status: 'blocked', error: { code: 'NETWORK_TIMEOUT', message: 'prior write remains unknown', retryable: true } });
       },
-      execute: async () => {
+      execute: () => {
         executeCalled = true;
-        return platformResult('applied');
+        return Promise.resolve(platformResult('applied'));
       },
       block: (error) => platformResult('blocked', { error }),
       persistenceFailure: (error) => platformResult('failed', { error })
@@ -60,13 +60,13 @@ test('the current platform write starts only after earlier work drains', async (
         expectedDigest: createHash('sha256').update('review').digest('hex'), dependency: 'deferred'
       },
       agent: 'codex',
-      drain: async () => {
+      drain: () => {
         events.push('drain');
-        return { status: 'no-op', error: null };
+        return Promise.resolve({ status: 'no-op', error: null });
       },
-      execute: async () => {
+      execute: () => {
         events.push('write');
-        return platformResult('applied');
+        return Promise.resolve(platformResult('applied'));
       },
       block: (error) => platformResult('blocked', { error }),
       persistenceFailure: (error) => platformResult('failed', { error })
@@ -102,7 +102,7 @@ test('a required write waits behind an earlier deferred failure', async () => {
         pullRequest: { action: 'create', baseRef: 'main', headRef: 'feature' }
       },
       agent: 'codex',
-      execute: async () => { executed = true; return platformResult('applied'); },
+      execute: () => { executed = true; return Promise.resolve(platformResult('applied')); },
       block: (error) => platformResult('blocked', { error }),
       persistenceFailure: (error) => platformResult('failed', { error })
     });
@@ -136,7 +136,7 @@ test('Issue closure waits for earlier deferred writes before changing the termin
         issueMetadata: { requirements: false, issueType: false, fields: false, state: 'closed', closeReason: 'not_planned' }
       },
       agent: 'codex',
-      execute: async () => { executed = true; return platformResult('applied'); },
+      execute: () => { executed = true; return Promise.resolve(platformResult('applied')); },
       block: (error) => platformResult('blocked', { error }),
       persistenceFailure: (error) => platformResult('failed', { error })
     });

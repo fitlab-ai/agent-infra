@@ -449,7 +449,7 @@ test('task-create executor preserves request identity when the host service thro
     },
   }, manifest);
   const result = await executeRequest(manifest, '/manifest.json', request, {
-    createTask: async () => { throw new Error('TASK_CREATE_TEST_ESCAPED_EXCEPTION'); }
+    createTask: () => { return Promise.reject(new Error('TASK_CREATE_TEST_ESCAPED_EXCEPTION')); }
   });
   assert.equal(result.exitCode, 1);
   assert.deepEqual(JSON.parse(result.stdout).control, {
@@ -513,7 +513,7 @@ test('task-create executor preserves accepted terminal status when the host serv
       createTask: (value, options) => createTask(value, {
         ...options,
         repoRoot: root,
-        dependencies: { createIssue: async () => { throw new Error('platform issue creation must not run'); } }
+        dependencies: { createIssue: () => { return Promise.reject(new Error('platform issue creation must not run')); } }
       })
     });
     const output = JSON.parse(result.stdout);

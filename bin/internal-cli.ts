@@ -193,22 +193,22 @@ if (!controlRouted && !taskViewGuardFailed && internalRouteRegistered) switch (c
   }
   case 'task-ledger': {
     const { taskLedger } = await import('../lib/internal/task-ledger.ts');
-    await taskLedger(process.argv.slice(3));
+    taskLedger(process.argv.slice(3));
     break;
   }
   case 'task-qualification': {
     const { taskQualification } = await import('../lib/internal/task-qualification.ts');
-    await taskQualification(process.argv.slice(3));
+    taskQualification(process.argv.slice(3));
     break;
   }
   case 'task-warning': {
     const { taskWarning } = await import('../lib/internal/task-warning.ts');
-    await taskWarning(process.argv.slice(3));
+    taskWarning(process.argv.slice(3));
     break;
   }
   case 'task-activity': {
     const { taskActivity } = await import('../lib/internal/task-activity.ts');
-    await taskActivity(process.argv.slice(3));
+    taskActivity(process.argv.slice(3));
     break;
   }
   case 'task-artifact': {
@@ -218,12 +218,12 @@ if (!controlRouted && !taskViewGuardFailed && internalRouteRegistered) switch (c
   }
   case 'task-review': {
     const { taskReview } = await import('../lib/internal/task-review.ts');
-    await taskReview(process.argv.slice(3));
+    taskReview(process.argv.slice(3));
     break;
   }
   case 'task-event': {
     const { taskEvent } = await import('../lib/internal/task-event.ts');
-    await taskEvent(process.argv.slice(3));
+    taskEvent(process.argv.slice(3));
     break;
   }
   case 'task-lifecycle': {

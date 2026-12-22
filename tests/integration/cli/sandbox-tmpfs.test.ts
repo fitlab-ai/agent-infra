@@ -575,7 +575,7 @@ test("completed task-bound recovery keeps the task control root stable after the
   }
 });
 
-test("fresh task-bound readiness succeeds without restart when task.md is readable", async () => {
+test("fresh task-bound readiness succeeds without restart when task.md is readable", () => {
   const tmpDir = createTempDir("agent-infra-fresh-task-bound-healthy-");
   const config = recoveryFixtureConfig(tmpDir);
   const taskId = "TASK-20260814-223553";
@@ -583,7 +583,7 @@ test("fresh task-bound readiness succeeds without restart when task.md is readab
   const writes: string[][] = [];
 
   try {
-    await assert.doesNotReject(() => assertFreshSandboxReady({
+    assert.doesNotThrow(() => assertFreshSandboxReady({
       config,
       engine: "native",
       branch: "feature/demo",
@@ -603,7 +603,7 @@ test("fresh task-bound readiness succeeds without restart when task.md is readab
   }
 });
 
-test("fresh task-bound readiness restarts once when task.md becomes readable", async () => {
+test("fresh task-bound readiness restarts once when task.md becomes readable", () => {
   const tmpDir = createTempDir("agent-infra-fresh-task-bound-retry-");
   const config = recoveryFixtureConfig(tmpDir);
   const taskId = "TASK-20260814-223553";
@@ -612,7 +612,7 @@ test("fresh task-bound readiness restarts once when task.md becomes readable", a
   const writes: string[][] = [];
 
   try {
-    await assert.doesNotReject(() => assertFreshSandboxReady({
+    assert.doesNotThrow(() => assertFreshSandboxReady({
       config,
       engine: "native",
       branch: "feature/demo",
@@ -639,7 +639,7 @@ test("fresh task-bound readiness restarts once when task.md becomes readable", a
   }
 });
 
-test("fresh task-bound readiness remains fail-closed after one unreadable task.md retry", async () => {
+test("fresh task-bound readiness remains fail-closed after one unreadable task.md retry", () => {
   const tmpDir = createTempDir("agent-infra-fresh-task-bound-failed-");
   const config = recoveryFixtureConfig(tmpDir);
   const taskId = "TASK-20260814-223553";
@@ -647,7 +647,7 @@ test("fresh task-bound readiness remains fail-closed after one unreadable task.m
   let restarts = 0;
 
   try {
-    await assert.rejects(() => assertFreshSandboxReady({
+    assert.throws(() => assertFreshSandboxReady({
       config,
       engine: "native",
       branch: "feature/demo",
@@ -673,7 +673,7 @@ test("fresh task-bound readiness remains fail-closed after one unreadable task.m
   }
 });
 
-test("fresh task-bound readiness does not restart a legacy parent topology", async () => {
+test("fresh task-bound readiness does not restart a legacy parent topology", () => {
   const tmpDir = createTempDir("agent-infra-fresh-task-bound-legacy-");
   const config = recoveryFixtureConfig(tmpDir);
   const taskId = "TASK-20260814-223553";
@@ -681,7 +681,7 @@ test("fresh task-bound readiness does not restart a legacy parent topology", asy
   const writes: string[][] = [];
 
   try {
-    await assert.rejects(() => assertFreshSandboxReady({
+    assert.throws(() => assertFreshSandboxReady({
       config,
       engine: "native",
       branch: "feature/demo",
@@ -861,7 +861,7 @@ test("running permission repair re-assesses seed targets before hydration", asyn
         index: 1
       },
       deps: {
-        ensureControlBroker: async () => { brokerChecks += 1; },
+        ensureControlBroker: () => { brokerChecks += 1; return Promise.resolve(); },
         run: () => JSON.stringify([{
           Id: "fixture-container-id",
           Config: { Labels: recoveryLabels(config) },
@@ -1094,9 +1094,10 @@ test("hard recovery failure requires explicit container replacement authorizatio
       branch: "feature/demo",
       row,
       allowRecreate: true,
-      recreate: async () => {
+      recreate: () => {
         assert.deepEqual(replacementCommands, []);
         recreated = true;
+        return Promise.resolve();
       },
       writeWarning: () => {},
       deps
@@ -1229,9 +1230,10 @@ test("container replacement snapshots the worktree before the callback and rejec
         branch: "feature/demo",
         row,
         allowRecreate: true,
-        recreate: async () => {
+        recreate: () => {
           recreated = true;
           fs.writeFileSync(path.join(worktree, "dirty.txt"), "after\n", "utf8");
+          return Promise.resolve();
         },
         writeWarning: () => {},
         deps: {
@@ -1265,7 +1267,7 @@ test("explicit recreation replaces a healthy running container", async () => {
       row,
       allowRecreate: true,
       forceRecreate: true,
-      recreate: async () => { recreated = true; },
+      recreate: () => { recreated = true; return Promise.resolve(); },
       writeWarning: () => {},
       deps: {
         ensureControlBroker: async () => {},
@@ -1304,7 +1306,7 @@ test("recreation rejected by a live replacement lease preserves the running cont
         row,
         allowRecreate: true,
         forceRecreate: true,
-        recreate: async () => { throw replacementBusy; },
+        recreate: () => { return Promise.reject(replacementBusy); },
         writeWarning: () => {},
         deps: {
           ensureControlBroker: async () => {},
@@ -1336,7 +1338,7 @@ test("container replacement preserves the original failure when the worktree is 
         branch: "feature/demo",
         row,
         allowRecreate: true,
-        recreate: async () => { throw originalFailure; },
+        recreate: () => { return Promise.reject(originalFailure); },
         writeWarning: () => {},
         deps: {
           ensureControlBroker: async () => {},
@@ -1379,7 +1381,7 @@ test("container replacement fails before Docker writes when the worktree snapsho
         recreate: async () => {},
         writeWarning: () => {},
         deps: {
-          ensureControlBroker: async () => { throw new Error("SANDBOX_CONTROL_MANIFEST_VERSION_INVALID"); },
+          ensureControlBroker: () => { return Promise.reject(new Error("SANDBOX_CONTROL_MANIFEST_VERSION_INVALID")); },
           runVerbose: (_engine, _cmd, args) => { replacementCommands.push(args); }
         }
       }),
@@ -1410,7 +1412,7 @@ test("container replacement reports how to restore a detached worktree branch", 
         recreate: async () => {},
         writeWarning: () => {},
         deps: {
-          ensureControlBroker: async () => { throw new Error("SANDBOX_CONTROL_MANIFEST_VERSION_INVALID"); },
+          ensureControlBroker: () => { return Promise.reject(new Error("SANDBOX_CONTROL_MANIFEST_VERSION_INVALID")); },
           runVerbose: (_engine, _cmd, args) => { replacementCommands.push(args); }
         }
       }),
@@ -1445,7 +1447,7 @@ test("container replacement names both candidate dirs when the worktree is ambig
         recreate: async () => {},
         writeWarning: () => {},
         deps: {
-          ensureControlBroker: async () => { throw new Error("SANDBOX_CONTROL_MANIFEST_VERSION_INVALID"); },
+          ensureControlBroker: () => { return Promise.reject(new Error("SANDBOX_CONTROL_MANIFEST_VERSION_INVALID")); },
           runVerbose: (_engine, _cmd, args) => { replacementCommands.push(args); }
         }
       }),
@@ -1471,8 +1473,8 @@ test("control broker readiness failure enters the explicit container replacement
     Mounts: recoveryFixtureMounts(config)
   }]);
   const deps = {
-    ensureControlBroker: async () => {
-      throw new Error("SANDBOX_CONTROL_MANIFEST_VERSION_INVALID: expected version 3; container-only recreation is required");
+    ensureControlBroker: () => {
+      return Promise.reject(new Error("SANDBOX_CONTROL_MANIFEST_VERSION_INVALID: expected version 3; container-only recreation is required"));
     },
     run: () => inspect(),
     runOk: () => true,
@@ -1505,7 +1507,7 @@ test("control broker readiness failure enters the explicit container replacement
       branch: "feature/demo",
       row,
       allowRecreate: true,
-      recreate: async () => { recreated = true; },
+      recreate: () => { recreated = true; return Promise.resolve(); },
       writeWarning: () => {},
       deps
     });
@@ -1517,7 +1519,7 @@ test("control broker readiness failure enters the explicit container replacement
   }
 });
 
-test("fresh readiness restarts once when OrbStack workspace mounts are still settling", async () => {
+test("fresh readiness restarts once when OrbStack workspace mounts are still settling", () => {
   const tmpDir = createTempDir("agent-infra-fresh-readiness-orbstack-");
   const config = recoveryFixtureConfig(tmpDir);
   const container = "demo-dev-feature..demo";
@@ -1526,7 +1528,7 @@ test("fresh readiness restarts once when OrbStack workspace mounts are still set
   const settlingDestination = "/task-workspace/completed";
 
   try {
-    await assert.doesNotReject(() => assertFreshSandboxReady({
+    assert.doesNotThrow(() => assertFreshSandboxReady({
       config,
       engine: "native",
       branch: "feature/demo",
@@ -1556,14 +1558,14 @@ test("fresh readiness restarts once when OrbStack workspace mounts are still set
   }
 });
 
-test("fresh readiness remains fail-closed after one workspace mount restart", async () => {
+test("fresh readiness remains fail-closed after one workspace mount restart", () => {
   const tmpDir = createTempDir("agent-infra-fresh-readiness-failed-");
   const config = recoveryFixtureConfig(tmpDir);
   let restarts = 0;
   const settlingDestination = "/task-workspace/completed";
 
   try {
-    await assert.rejects(() => assertFreshSandboxReady({
+    assert.throws(() => assertFreshSandboxReady({
       config,
       engine: "native",
       branch: "feature/demo",

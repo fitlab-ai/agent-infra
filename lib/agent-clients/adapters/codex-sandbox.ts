@@ -255,7 +255,7 @@ function ensureCodexWorkspaceTrust(toolDir: string): void {
 const codexBeforeContainerCreateHook: AgentClientSandboxHook = {
   id: 'codex-before-container-create',
   phase: 'before-container-create',
-  async run(context) {
+  run(context) {
     const create = context.create;
     const entry = create?.resolvedTools.find(({ tool }) => tool.id === 'codex');
     if (!create || !entry) {

@@ -314,13 +314,13 @@ function lifecycleDomainEvidence(
   }
 }
 
-async function readRecoveryDomain(
+function readRecoveryDomain(
   manifest: SandboxControlManifest,
   request: SandboxControlRequest,
   operation: ReturnType<typeof findSandboxControlRecoveryOperation>,
   terminalResult: ReturnType<typeof readSandboxControlTerminalResult>,
   payloadOutput: string | null
-): Promise<RecoveryDomainEvidence> {
+): RecoveryDomainEvidence {
   if (!operation) return { domain: null };
   const taskRef = 'args' in request ? request.args[0] ?? null : manifest.taskId;
   const output = parseControlOutput(payloadOutput);
@@ -349,13 +349,13 @@ function readCommittedCriticalPhases(manifest: SandboxControlManifest, requestId
   });
 }
 
-export async function recoveryResponse(
+export function recoveryResponse(
   manifest: SandboxControlManifest,
   request: SandboxControlRequest,
   evidence: ReturnType<typeof readSandboxControlResultEvidence>,
   payload: ReturnType<typeof readSandboxControlPayload> | null,
   terminalResult: ReturnType<typeof readSandboxControlTerminalResult>
-): Promise<SandboxControlResponse | null> {
+): SandboxControlResponse | null {
   const operationName = recoveryOperationKey(request);
   const operation = operationName ? findSandboxControlRecoveryOperation(request.family, operationName) : null;
   if (!operation) return null;
@@ -365,7 +365,7 @@ export async function recoveryResponse(
     }, payload.stdout);
     if (JSON.stringify(payloadTerminal) !== JSON.stringify(terminalResult)) return unknown(request.id);
   }
-  const recovery = await readRecoveryDomain(manifest, request, operation, terminalResult, payload?.stdout ?? null);
+  const recovery = readRecoveryDomain(manifest, request, operation, terminalResult, payload?.stdout ?? null);
   const binding = operationRecoveryBinding(request.id, manifest.generation, manifest.taskId, request.family, operationName!);
   const decision = classifySandboxControlRecovery({
     operation,
@@ -402,13 +402,13 @@ function availableTerminalMatchesEvidence(
   };
 }
 
-async function terminalMatchesEvidence(
+function terminalMatchesEvidence(
   request: SandboxControlRequest,
   response: SandboxControlResponse,
   evidence: ReturnType<typeof readSandboxControlResultEvidence>,
   payload: ReturnType<typeof readSandboxControlPayload> | null,
   payloadInvalid: boolean
-): Promise<{ valid: boolean; payloadReferenced: boolean }> {
+): { valid: boolean; payloadReferenced: boolean } {
   if (response.version !== 2 || response.id !== request.id || response.phase !== 'completed'
     || response.exitCode !== evidence.exitCode || response.error !== null) {
     return { valid: false, payloadReferenced: false };
@@ -739,7 +739,7 @@ function prepareProcessingEntry(
   return { kind: 'recover', request, resultEvidence, terminalResult, payload } as const;
 }
 
-async function recoverProcessing(manifest: SandboxControlManifest, brokerOwns: () => boolean): Promise<boolean> {
+function recoverProcessing(manifest: SandboxControlManifest, brokerOwns: () => boolean): boolean {
   for (const entry of fs.readdirSync(manifest.processingDir, { withFileTypes: true })) {
     if (!entry.isDirectory() || !/^[a-f0-9-]{16,64}$/.test(entry.name)) continue;
     if (!brokerOwns()) return false;
@@ -759,7 +759,7 @@ async function recoverProcessing(manifest: SandboxControlManifest, brokerOwns: (
         payloadReferenced = false;
         break;
       case 'reconcile': {
-        const reconciliation = await terminalMatchesEvidence(
+        const reconciliation = terminalMatchesEvidence(
           prepared.request, prepared.response, prepared.resultEvidence, prepared.payload, prepared.payloadInvalid
         );
         if (!reconciliation.valid) continue;
@@ -767,7 +767,7 @@ async function recoverProcessing(manifest: SandboxControlManifest, brokerOwns: (
         break;
       }
       case 'recover': {
-        const recovered = await recoveryResponse(manifest, prepared.request, prepared.resultEvidence, prepared.payload, prepared.terminalResult);
+        const recovered = recoveryResponse(manifest, prepared.request, prepared.resultEvidence, prepared.payload, prepared.terminalResult);
         if (!recovered) continue;
         if (!publishRecoveredResponse(manifest, entry.name, recovered, transitionProtocolActive)) continue;
         payloadReferenced = Boolean(prepared.payload);
@@ -1187,7 +1187,7 @@ export async function serveSandboxControl(
   try {
     if (!brokerOwns() || isSandboxControlRootQuiescing(root)) return;
     if (!publishBrokerStarting(initialTaskView)) return;
-    if (!await recoverProcessing(manifest, brokerOwns)) return;
+    if (!recoverProcessing(manifest, brokerOwns)) return;
     firstRoundTaskView = readPublishedTaskView(initialTaskView, 'replace');
   } finally {
     if (firstRoundTaskView === null) releaseBrokerRecord();

@@ -59,6 +59,7 @@ function parseSelection(args: string[]): ParseResult {
       return { ok: true, selection: ['blocked'] };
     case '--completed':
       return { ok: true, selection: ['completed'] };
+    case undefined:
     default:
       return { ok: false, message: `ai task ls: unknown flag: ${flags[0]}` };
   }

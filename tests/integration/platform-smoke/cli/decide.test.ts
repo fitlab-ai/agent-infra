@@ -27,10 +27,10 @@ function makeTask(rows: string[] = [
   return { repoRoot, taskId, taskMd };
 }
 
-test('decide marks a legal pending row and records an independent HDR id', async () => {
+test('decide marks a legal pending row and records an independent HDR id', () => {
   const { repoRoot, taskId, taskMd } = makeTask();
   try {
-    const code = await decide(['--task', taskId, '--item', 'HD-1', '选择 A，保持最小范围。'], {
+    const code = decide(['--task', taskId, '--item', 'HD-1', '选择 A，保持最小范围。'], {
       repoRoot,
       now: () => '2026-07-01 09:30:00+08:00',
       version: 'v0.7.8-alpha.0'
@@ -49,13 +49,13 @@ test('decide marks a legal pending row and records an independent HDR id', async
   }
 });
 
-test('code decisions require explicit implementation intent and create auditable input rows', async () => {
+test('code decisions require explicit implementation intent and create auditable input rows', () => {
   for (const [needs, expectedStatus] of [['true', 'pending'], ['false', 'not-required']] as const) {
     const { repoRoot, taskId, taskMd } = makeTask([
       '| CD-1 | code | 1 | major | needs-human-decision | review-code.md#CD-1 |'
     ]);
     try {
-      const code = await decide([
+      const code = decide([
         '--task', taskId, '--item', 'CD-1', '--needs-implementation', needs, `choose ${needs}`
       ], {
         repoRoot,
@@ -72,7 +72,7 @@ test('code decisions require explicit implementation intent and create auditable
   }
 });
 
-test('implementation intent validation fails before writing task.md', async () => {
+test('implementation intent validation fails before writing task.md', () => {
   const cases = [
     { rows: ['| CD-1 | code | 1 | major | needs-human-decision | review-code.md#CD-1 |'], args: ['CD-1', 'missing flag'] },
     { rows: ['| CD-1 | code | 1 | major | needs-human-decision | review-code.md#CD-1 |'], args: ['CD-1', '--needs-implementation', 'maybe', 'bad flag'] },
@@ -82,7 +82,7 @@ test('implementation intent validation fails before writing task.md', async () =
     const { repoRoot, taskId, taskMd } = makeTask(item.rows);
     try {
       const before = fs.readFileSync(taskMd);
-      assert.equal(await decide(['--task', taskId, '--item', ...item.args], { repoRoot }), 1);
+      assert.equal(decide(['--task', taskId, '--item', ...item.args], { repoRoot }), 1);
       assert.deepEqual(fs.readFileSync(taskMd), before);
     } finally {
       fs.rmSync(repoRoot, { recursive: true, force: true });
@@ -90,11 +90,11 @@ test('implementation intent validation fails before writing task.md', async () =
   }
 });
 
-test('decide rejects option-shaped decision input without writing a pending decision', async () => {
+test('decide rejects option-shaped decision input without writing a pending decision', () => {
   const { repoRoot, taskId, taskMd } = makeTask();
   try {
     const before = fs.readFileSync(taskMd);
-    assert.equal(await decide([
+    assert.equal(decide([
       '--task', taskId, '--item', 'HD-1', '--override-ticket', 'ticket',
       '--override-target', 'continue-local', '--override-scope', 'task-decision', 'choose A'
     ], { repoRoot }), 1);
@@ -104,16 +104,16 @@ test('decide rejects option-shaped decision input without writing a pending deci
   }
 });
 
-test('decide rejects duplicate ids for both stable and ordinal selectors without writes', async () => {
+test('decide rejects duplicate ids for both stable and ordinal selectors without writes', () => {
   const { repoRoot, taskId, taskMd } = makeTask([
     '| HD-1 | plan | - | decision | needs-human-decision | plan.md#HD-1 |',
     '| HD-1 | code | - | decision | needs-human-decision | code.md#HD-1 |'
   ]);
   try {
     const before = fs.readFileSync(taskMd);
-    assert.equal(await decide(['--task', taskId, '--item', 'HD-1', 'x'], { repoRoot }), 1);
+    assert.equal(decide(['--task', taskId, '--item', 'HD-1', 'x'], { repoRoot }), 1);
     assert.ok(before.equals(fs.readFileSync(taskMd)), 'ambiguous selection must not write');
-    assert.equal(await decide(['--task', taskId, '--item', '2', '--needs-implementation', 'true', 'choose code'], {
+    assert.equal(decide(['--task', taskId, '--item', '2', '--needs-implementation', 'true', 'choose code'], {
       repoRoot,
       now: () => '2026-07-01 09:30:00+08:00',
       version: 'v0.7.8-alpha.0'
@@ -124,7 +124,7 @@ test('decide rejects duplicate ids for both stable and ordinal selectors without
   }
 });
 
-test('decide rejects invalid, non-pending, decided, unknown, and invalid ordinal targets without writes', async () => {
+test('decide rejects invalid, non-pending, decided, unknown, and invalid ordinal targets without writes', () => {
   const { repoRoot, taskId, taskMd } = makeTask([
     '| AN-1 | plan | 1 | minor | needs-human-decision | review-analysis.md#AN-1 |',
     '| PL-1 | plan | 1 | minor | confirmed | review-plan.md#PL-1 |',
@@ -134,7 +134,7 @@ test('decide rejects invalid, non-pending, decided, unknown, and invalid ordinal
   try {
     for (const selector of ['AN-1', 'PL-1', 'CD-1', 'PRC-1', 'HD-99', '0']) {
       const before = fs.readFileSync(taskMd);
-      assert.equal(await decide(['--task', taskId, '--item', selector, 'x'], { repoRoot }), 1, selector);
+      assert.equal(decide(['--task', taskId, '--item', selector, 'x'], { repoRoot }), 1, selector);
       assert.ok(before.equals(fs.readFileSync(taskMd)), `${selector} must not modify task.md`);
     }
   } finally {
@@ -142,15 +142,15 @@ test('decide rejects invalid, non-pending, decided, unknown, and invalid ordinal
   }
 });
 
-test('decide rejects missing or already-decided HD rows', async () => {
+test('decide rejects missing or already-decided HD rows', () => {
   const { repoRoot, taskId, taskMd } = makeTask();
   try {
-    assert.equal(await decide(['--task', taskId, '--item', 'HD-9', 'x'], { repoRoot }), 1);
+    assert.equal(decide(['--task', taskId, '--item', 'HD-9', 'x'], { repoRoot }), 1);
     fs.writeFileSync(
       taskMd,
       fs.readFileSync(taskMd, 'utf8').replace('needs-human-decision', 'human-decided')
     );
-    assert.equal(await decide(['--task', taskId, '--item', 'HD-1', 'x'], { repoRoot }), 1);
+    assert.equal(decide(['--task', taskId, '--item', 'HD-1', 'x'], { repoRoot }), 1);
   } finally {
     fs.rmSync(repoRoot, { recursive: true, force: true });
   }

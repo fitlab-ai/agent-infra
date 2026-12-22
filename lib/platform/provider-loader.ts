@@ -228,11 +228,11 @@ async function invokeProviderFactory(
   input: PlatformProviderFactoryInput
 ): Promise<unknown> {
   try {
-    const candidate = factory(input);
+    const candidate: unknown = factory(input);
     if (!candidate || typeof (candidate as PromiseLike<unknown>).then !== 'function') {
       throw providerException('Provider factory must return a Promise', 'PLATFORM_PROVIDER_EXPORT_INVALID');
     }
-    return await candidate;
+    return await (candidate as PromiseLike<unknown>);
   } catch (cause) {
     if (cause && typeof cause === 'object' && 'code' in cause
       && cause.code === 'PLATFORM_PROVIDER_EXPORT_INVALID') throw cause;

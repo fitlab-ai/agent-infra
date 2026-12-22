@@ -240,6 +240,47 @@ test("ensureDocker probes BuildKit with the resolved engine", async () => {
   assert.deepEqual(probes, [["native", "docker", ["buildx", "inspect", "--bootstrap"]]]);
 });
 
+test("ensureDocker continues with BuildKit and resources after engine readiness", async () => {
+  const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
+  const events: string[] = [];
+  const ready = sandboxEngine.ensureDocker(
+    { engine: "native", vm: { cpu: 2 } },
+    () => events.push("resources"),
+    {
+      platformFn: () => "linux",
+      runOkFn(cmd: string, args: string[]) {
+        if (cmd === "docker" && args[0] === "info") {
+          events.push("engine-ready");
+          queueMicrotask(() => events.push("ready-microtask"));
+        }
+        return true;
+      },
+      runOkEngineFn() {
+        events.push("buildkit");
+        return true;
+      }
+    }
+  );
+  events.push("returned");
+  await ready;
+  assert.deepEqual(events, ["engine-ready", "returned", "ready-microtask", "buildkit", "resources"]);
+});
+
+test("ensureDocker rejects a missing engine after the readiness continuation", async () => {
+  const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
+  const events: string[] = [];
+  const ready = sandboxEngine.ensureDocker({ engine: "native" }, null, {
+    platformFn: () => "linux",
+    runOkFn: () => false
+  });
+  const rejected = ready.catch((error: Error) => { events.push("rejected"); return error; });
+  queueMicrotask(() => events.push("microtask"));
+  const error = await rejected;
+  assert.ok(error instanceof Error);
+  assert.match(error.message, /Docker is not installed/);
+  assert.deepEqual(events, ["microtask", "rejected"]);
+});
+
 test("ensureDocker reports a platform-specific BuildKit repair before resource sync", async () => {
   const sandboxEngine = await loadFreshEsm<SandboxEngineModule>("lib/sandbox/engine.js");
   const messages: string[] = [];

@@ -305,7 +305,7 @@ test("clipboard bridge falls back when optional node-pty is unavailable", async 
       readImagePng: () => null
     },
     runOk: () => true,
-    loadPty: async () => null,
+    loadPty: () => Promise.resolve(null),
     runInteractive(_engine, cmd, args) {
       calls.push([cmd, ...args]);
       return 9;
@@ -346,11 +346,11 @@ test("clipboard bridge falls back when node-pty spawn fails", async () => {
       readImagePng: () => null
     },
     runOk: () => true,
-    loadPty: async () => ({
+    loadPty: () => (Promise.resolve({
       spawn() {
         throw new Error("cwd missing");
       }
-    }),
+    })),
     runInteractive(_engine, cmd, args) {
       calls.push([cmd, ...args]);
       return 11;
@@ -403,7 +403,7 @@ test("clipboard bridge injects bracketed paste for image Ctrl+V", async () => {
         readImagePng: () => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
       },
       runOk: () => true,
-      loadPty: async () => ({
+      loadPty: () => (Promise.resolve({
         spawn() {
           return {
             onData() {},
@@ -413,7 +413,7 @@ test("clipboard bridge injects bracketed paste for image Ctrl+V", async () => {
             kill() {}
           };
         }
-      })
+      }))
     });
 
     await new Promise((resolve) => setImmediate(resolve));
@@ -450,9 +450,9 @@ test("clipboard bridge prefers a pending remote image and warns once for a malfo
       adapter: { available: () => ({ ok: false, reason: "headless" }), readImagePng: () => null },
       runOk: () => true,
       writeStderr: (chunk) => stderr.push(chunk),
-      loadPty: async () => ({ spawn() { return {
+      loadPty: () => (Promise.resolve({ spawn() { return {
         onData() {}, onExit(callback) { exitHandler = callback; }, write(data) { writes.push(data); }, resize() {}, kill() {}
-      }; } })
+      }; } }))
     });
     await new Promise((resolve) => setImmediate(resolve));
     stdin.emit("data", Buffer.from("\x16", "binary"));
@@ -517,7 +517,7 @@ test("clipboard bridge converts pasted Windows image paths to container clipboar
         }
       },
       runOk: () => true,
-      loadPty: async () => ({
+      loadPty: () => (Promise.resolve({
         spawn() {
           return {
             onData() {},
@@ -527,7 +527,7 @@ test("clipboard bridge converts pasted Windows image paths to container clipboar
             kill() {}
           };
         }
-      })
+      }))
     });
 
     await new Promise((resolve) => setImmediate(resolve));
@@ -583,7 +583,7 @@ test("clipboard bridge silently forwards Ctrl+V when the clipboard holds no imag
     },
     runOk: () => true,
     writeStderr: (chunk) => stderr.push(chunk),
-    loadPty: async () => ({
+    loadPty: () => (Promise.resolve({
       spawn() {
         return {
           onData() {},
@@ -593,7 +593,7 @@ test("clipboard bridge silently forwards Ctrl+V when the clipboard holds no imag
           kill() {}
         };
       }
-    })
+    }))
   });
 
   await new Promise((resolve) => setImmediate(resolve));
@@ -642,7 +642,7 @@ test("clipboard bridge flushes a standalone ESC after the partial-sequence delay
       readImagePng: () => null
     },
     runOk: () => true,
-    loadPty: async () => ({
+    loadPty: () => (Promise.resolve({
       spawn() {
         return {
           onData() {},
@@ -652,7 +652,7 @@ test("clipboard bridge flushes a standalone ESC after the partial-sequence delay
           kill() {}
         };
       }
-    })
+    }))
   });
 
   await new Promise((resolve) => setImmediate(resolve));
@@ -701,7 +701,7 @@ test("clipboard bridge preserves UTF-8 input bytes for normal text", async () =>
       readImagePng: () => null
     },
     runOk: () => true,
-    loadPty: async () => ({
+    loadPty: () => (Promise.resolve({
       spawn() {
         return {
           onData() {},
@@ -711,7 +711,7 @@ test("clipboard bridge preserves UTF-8 input bytes for normal text", async () =>
           kill() {}
         };
       }
-    })
+    }))
   });
 
   const input = Buffer.from("中文😊", "utf8");
@@ -760,7 +760,7 @@ test("clipboard bridge preserves UTF-8 input split across chunks", async () => {
       readImagePng: () => null
     },
     runOk: () => true,
-    loadPty: async () => ({
+    loadPty: () => (Promise.resolve({
       spawn() {
         return {
           onData() {},
@@ -770,7 +770,7 @@ test("clipboard bridge preserves UTF-8 input split across chunks", async () => {
           kill() {}
         };
       }
-    })
+    }))
   });
 
   const input = Buffer.from("文", "utf8");
@@ -819,7 +819,7 @@ test("clipboard bridge returns signal exit codes before numeric exitCode", async
       readImagePng: () => null
     },
     runOk: () => true,
-    loadPty: async () => ({
+    loadPty: () => (Promise.resolve({
       spawn() {
         return {
           onData() {},
@@ -829,7 +829,7 @@ test("clipboard bridge returns signal exit codes before numeric exitCode", async
           kill() {}
         };
       }
-    })
+    }))
   });
 
   await new Promise((resolve) => setImmediate(resolve));
@@ -875,7 +875,7 @@ test("clipboard bridge ends and restores terminal when stdin closes before pty o
       readImagePng: () => null
     },
     runOk: () => true,
-    loadPty: async () => ({
+    loadPty: () => (Promise.resolve({
       spawn() {
         return {
           onData() {},
@@ -885,7 +885,7 @@ test("clipboard bridge ends and restores terminal when stdin closes before pty o
           kill(signal) { killSignals.push(signal); }
         };
       }
-    })
+    }))
   });
 
   await new Promise((resolve) => setImmediate(resolve));
@@ -938,7 +938,7 @@ test("clipboard bridge forwards original Ctrl+V sequence when image handling fai
     },
     runOk: () => true,
     writeStderr: (chunk) => stderr.push(chunk),
-    loadPty: async () => ({
+    loadPty: () => (Promise.resolve({
       spawn() {
         return {
           onData() {},
@@ -948,7 +948,7 @@ test("clipboard bridge forwards original Ctrl+V sequence when image handling fai
           kill() {}
         };
       }
-    })
+    }))
   });
 
   await new Promise((resolve) => setImmediate(resolve));
@@ -1001,7 +1001,7 @@ test("clipboard bridge pauses stdin on exit so the host process can exit", async
     },
     runOk: () => true,
     writeStderr: () => {},
-    loadPty: async () => ({
+    loadPty: () => (Promise.resolve({
       spawn() {
         return {
           onData() {},
@@ -1011,7 +1011,7 @@ test("clipboard bridge pauses stdin on exit so the host process can exit", async
           kill() {}
         };
       }
-    })
+    }))
   });
 
   await new Promise((resolve) => setImmediate(resolve));
@@ -1035,7 +1035,7 @@ test("clipboard bridge falls back before loading PTY when the mount is unavailab
     stdin: stdin as never, stdout: stdout as never,
     adapter: { available: () => ({ ok: true }), readImagePng: () => null },
     runOk: () => false,
-    loadPty: async () => { loaded = true; return null; },
+    loadPty: () => { loaded = true; return Promise.resolve(null); },
     runInteractive(_engine, cmd, args) { calls.push([cmd, ...args]); return 12; },
     writeStderr: (chunk) => stderr.push(chunk)
   });

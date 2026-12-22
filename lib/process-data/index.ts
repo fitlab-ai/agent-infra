@@ -287,7 +287,7 @@ function exportSnapshot(args: string[]): number {
   return 0;
 }
 
-async function cmdData(args: string[]): Promise<number> {
+function cmdData(args: string[]): number {
   const [command, ...rest] = args;
   if (!command || command === '--help' || command === '-h' || command === 'help') {
     process.stdout.write(USAGE);

@@ -55,7 +55,7 @@ export function parseTaskEventRequest(args: readonly string[]): TaskEventRequest
   return request;
 }
 
-async function taskEvent(args: string[] = []): Promise<void> {
+function taskEvent(args: string[] = []): void {
   if (!ensureInternalHandlerRoute('task-event', args)) return;
   if (args[0] === '--help' || args[0] === '-h') { process.stdout.write(USAGE); return; }
   if (!internalHandlerRoute('task-event', 'event', args[1] ? 'event' : '')) { usageFailure('task ref and event are required'); return; }
@@ -68,7 +68,7 @@ async function taskEvent(args: string[] = []): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  const result = await applyTaskEvent(request);
+  const result = applyTaskEvent(request);
   process.stdout.write(`${JSON.stringify(result)}\n`);
   if (result.status === 'failed') process.exitCode = 1;
 }

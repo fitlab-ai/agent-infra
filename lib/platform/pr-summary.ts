@@ -212,12 +212,12 @@ function readFinalManualEvidence(resolved: ResolvedTaskRef, manual: ManualValida
   return completion.value.receipt.evidenceDigest;
 }
 
-async function manualValidationEvidence(
+function manualValidationEvidence(
   resolved: ResolvedTaskRef,
   manual: ManualValidationSummaryOptions | undefined,
   rendered: string,
   current: PlatformChangeRequestSnapshot
-): Promise<string | null> {
+): string | null {
   validateManualSummaryPhase(manual, rendered);
   if (!manual) return null;
   const prNumber = current.number;
@@ -294,7 +294,7 @@ async function prepareBoundPullRequestSummary(
   const preparedContent = prepareBoundSummaryContent(options.body, taskSnapshot.taskContent);
   const current = await inspectBoundPullRequest(context, resolved.repoRoot, expectedIdentity, loaded);
   if (!current.ok) throw preparationError(current.error?.code || 'PR_SNAPSHOT_UNAVAILABLE', current.error?.message || 'Pull-request snapshot is unavailable');
-  const evidenceDigest = await manualValidationEvidence(resolved, options.manualValidation, preparedContent.rendered, current.value);
+  const evidenceDigest = manualValidationEvidence(resolved, options.manualValidation, preparedContent.rendered, current.value);
   const report = validatedSummaryReport(resolved, options, current.value, taskSnapshot.taskContent);
   const body = renderedSummaryBody(resolved.taskId, preparedContent.rendered, report, options.manualValidation, evidenceDigest, current.value.head.sha);
   return {
@@ -322,7 +322,7 @@ async function validateBoundPullRequestSummary(
   const frontmatter = parseTypedTaskFrontmatter(fs.readFileSync(resolved.taskMdPath, 'utf8'));
   const bound = readPrDeliveryFact(frontmatter, options.runtimeVersion);
   if (bound.status !== 'valid' || bound.fact.state !== 'bound' || !resourceIdentityEquals(bound.fact.identity.resource, prepared.parent)) return { code: 'PLATFORM_OPERATION_IDENTITY_MISMATCH', message: 'Bound pull request identity changed during summary publication', retryable: true };
-  try { await manualValidationEvidence(resolved, prepared.manual, prepared.rendered, latest.value); }
+  try { manualValidationEvidence(resolved, prepared.manual, prepared.rendered, latest.value); }
   catch (error) {
     const value = error as { code?: string; message?: string };
     return { code: value.code || 'MANUAL_VALIDATION_TRANSACTION_REQUIRED', message: value.message || String(error), retryable: false };

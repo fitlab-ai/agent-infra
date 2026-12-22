@@ -16,7 +16,7 @@ function failUsage(message: string): void {
   process.exitCode = 2;
 }
 
-async function taskReview(args: string[] = []): Promise<void> {
+function taskReview(args: string[] = []): void {
   if (!ensureInternalHandlerRoute('task-review', args)) return;
   if (args[0] === '--help' || args[0] === '-h') {
     process.stdout.write(USAGE);

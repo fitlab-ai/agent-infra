@@ -65,6 +65,10 @@ function replaySnapshot(snapshotId: string, chronological: SnapshotEntry[], targ
         case 'unavailable':
           view.set(identity, record);
           break;
+        case 'supersede':
+        case 'unchanged':
+        case 'upsert':
+        case undefined:
         default:
           view.set(identity, { ...record, operation: undefined });
           break;

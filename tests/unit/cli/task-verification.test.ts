@@ -88,7 +88,7 @@ test('review ledger success count includes only scoped, non-exempt rows', async 
   }
 });
 
-test('verification catalog is a closed mapping of all business events', async () => {
+test('verification catalog is a closed mapping of all business events', () => {
   assert.deepEqual(Object.keys(VERIFICATION_CATALOG).sort(), [...EXPECTED_EVENTS].sort());
   const expected = {
     'analyze.awaiting-input': ['analyze-task', 'active', 'checks', undefined, ['task-meta']],

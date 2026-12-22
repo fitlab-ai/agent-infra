@@ -80,7 +80,7 @@ async function handleMetadataOperation(
     return true;
   }
   if (internalHandlerRoute('platform-pr', 'skip', operation)) {
-    finish(await skipPlatformPullRequestFact(taskRef, { cwd, agent, dryRun: values.dryRun === true }));
+    finish(skipPlatformPullRequestFact(taskRef, { cwd, agent, dryRun: values.dryRun === true }));
     return true;
   }
   if (await handleBindingOperation(operation, taskRef, values, cwd, agent)) return true;

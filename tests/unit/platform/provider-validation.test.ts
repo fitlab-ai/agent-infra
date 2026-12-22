@@ -6,7 +6,7 @@ import { invokeProviderOperation, providerErrorRetryable, wrapProviderOperations
 import { serializeResourceIdentity } from '../../../lib/platform/resource-identity.ts';
 
 test('provider invocation maps throws and malformed envelopes to stable failures', async () => {
-  const thrown = await invokeProviderOperation('trae', 'issues.inspect', async () => { throw new Error('secret token'); }, (value) => value as never);
+  const thrown = await invokeProviderOperation('trae', 'issues.inspect', () => { return Promise.reject(new Error('secret token')); }, (value) => value as never);
   assert.equal(thrown.ok, false);
   if (!thrown.ok) {
     assert.equal(thrown.error.code, 'PLATFORM_PROVIDER_OPERATION_FAILED');
@@ -15,27 +15,27 @@ test('provider invocation maps throws and malformed envelopes to stable failures
     assert.doesNotMatch(thrown.error.message, /secret token/);
   }
 
-  const envelope = await invokeProviderOperation('trae', 'issues.inspect', async () => ({ ok: true, value: null }), () => { throw new Error('invalid snapshot'); });
+  const envelope = await invokeProviderOperation('trae', 'issues.inspect', () => (Promise.resolve({ ok: true, value: null })), () => { throw new Error('invalid snapshot'); });
   assert.equal(envelope.ok, false);
   if (!envelope.ok) assert.equal(envelope.error.code, 'PLATFORM_PROVIDER_RESULT_INVALID');
 });
 
 test('provider invocation rejects extra fields in result and error envelopes', async () => {
-  const success = await invokeProviderOperation('trae', 'issues.inspect', async () => ({
+  const success = await invokeProviderOperation('trae', 'issues.inspect', () => (Promise.resolve({
     ok: true, value: { id: 'issue-1' }, extra: true
-  }), (value) => value as never);
+  })), (value) => value as never);
   assert.equal(success.ok, false);
   if (!success.ok) assert.equal(success.error.code, 'PLATFORM_PROVIDER_RESULT_INVALID');
 
-  const failure = await invokeProviderOperation('trae', 'issues.inspect', async () => ({
+  const failure = await invokeProviderOperation('trae', 'issues.inspect', () => (Promise.resolve({
     ok: false, error: { code: 'REMOTE_BUSY', message: 'try later', detail: 'unexpected' }
-  }), (value) => value as never);
+  })), (value) => value as never);
   assert.equal(failure.ok, false);
   if (!failure.ok) assert.equal(failure.error.code, 'PLATFORM_PROVIDER_RESULT_INVALID');
 });
 
 test('provider errors expose code and message while request retry policy stays internal', async () => {
-  const result = await invokeProviderOperation('trae', 'issues.inspect', async () => ({ ok: false, error: { code: 'REMOTE_BUSY', message: 'try later' } }), (value) => value as never);
+  const result = await invokeProviderOperation('trae', 'issues.inspect', () => (Promise.resolve({ ok: false, error: { code: 'REMOTE_BUSY', message: 'try later' } })), (value) => value as never);
   assert.deepEqual(result, { ok: false, error: { code: 'REMOTE_BUSY', message: 'Platform provider is temporarily busy', retryable: true, providerType: 'trae', phase: 'issues.inspect' } });
   assert.equal(providerErrorRetryable('REMOTE_BUSY'), true);
   assert.equal(providerErrorRetryable('PERMISSION_DENIED'), false);
@@ -52,12 +52,12 @@ test('provider metadata is sorted by identity and rejects duplicate identities',
   };
   const provider = wrapProviderOperations({
     type: 'trae', contractVersion: 2, identity: { issue: 'id' },
-    context: { async resolve() { return { ok: true, value: { type: 'trae', scope: { id: 'scope' }, currentUser: null, capabilities: { authenticated: true, comment: false, triage: false, push: false, admin: false }, authenticated: true } }; } },
+    context: { resolve() { return Promise.resolve({ ok: true, value: { type: 'trae', scope: { id: 'scope' }, currentUser: null, capabilities: { authenticated: true, comment: false, triage: false, push: false, admin: false }, authenticated: true } }); } },
     issues: {
-      async describeRepository() { return { ok: true, value: metadata }; },
-      async inspect() { return { ok: false, error: { code: 'UNUSED', message: 'unused' } }; },
-      async create() { return { ok: false, error: { code: 'UNUSED', message: 'unused' } }; },
-      async update() { return { ok: false, error: { code: 'UNUSED', message: 'unused' } }; }
+      describeRepository() { return Promise.resolve({ ok: true, value: metadata }); },
+      inspect() { return Promise.resolve({ ok: false, error: { code: 'UNUSED', message: 'unused' } }); },
+      create() { return Promise.resolve({ ok: false, error: { code: 'UNUSED', message: 'unused' } }); },
+      update() { return Promise.resolve({ ok: false, error: { code: 'UNUSED', message: 'unused' } }); }
     }
   } as never);
   const sorted = await provider.issues!.describeRepository({} as never);
@@ -71,7 +71,7 @@ test('provider metadata is sorted by identity and rejects duplicate identities',
 });
 
 test('provider groups require a primary identity declaration for their resources', () => {
-  const noop = async () => ({ ok: true, value: {} });
+  const noop = () => ({ ok: true, value: {} });
   const result = validatePlatformProvider({
     type: 'trae',
     contractVersion: 2,
@@ -88,7 +88,7 @@ test('provider identity serialization is canonical and declarations cover operat
   assert.equal(serializeResourceIdentity(left), '{"kind":"id","value":"issue-42"}');
   assert.equal(serializeResourceIdentity(left), serializeResourceIdentity(right));
 
-  const noop = async () => ({ ok: true, value: {} });
+  const noop = () => ({ ok: true, value: {} });
   const result = validatePlatformProvider({
     type: 'trae',
     contractVersion: 2,
@@ -101,7 +101,7 @@ test('provider identity serialization is canonical and declarations cover operat
 });
 
 test('verification providers only declare identities consumed by verification', () => {
-  const noop = async () => ({ ok: true, value: {} });
+  const noop = () => ({ ok: true, value: {} });
   const result = validatePlatformProvider({
     type: 'trae',
     contractVersion: 2,
@@ -131,28 +131,28 @@ test('provider result validation rejects duplicate nested options, mismatched id
   const provider = wrapProviderOperations({
     type: 'trae', contractVersion: 2,
     identity: { issue: 'number', 'pull-request': 'id', release: 'key' },
-    context: { async resolve() { return { ok: true, value: {} }; } },
+    context: { resolve() { return Promise.resolve({ ok: true, value: {} }); } },
     issues: {
-      async describeRepository() { return { ok: true, value: metadata }; },
-      async inspect() { return { ok: true, value: issue }; },
-      async create() { return { ok: true, value: { remoteId: 'issue-1', changed: false } }; },
-      async update() { return { ok: true, value: { remoteId: 'issue-1', changed: false } }; }
+      describeRepository() { return Promise.resolve({ ok: true, value: metadata }); },
+      inspect() { return Promise.resolve({ ok: true, value: issue }); },
+      create() { return Promise.resolve({ ok: true, value: { remoteId: 'issue-1', changed: false } }); },
+      update() { return Promise.resolve({ ok: true, value: { remoteId: 'issue-1', changed: false } }); }
     },
     releases: {
-      async inspect() { return { ok: false, error: { code: 'RESOURCE_NOT_FOUND', message: 'not found' } }; },
-      async create() { return { ok: true, value: { remoteId: 'release-1', changed: false } }; },
-      async update() { return { ok: true, value: { remoteId: 'release-1', changed: false } }; },
-      async reconcileMilestones() { return { ok: true, value: { changed: false, created: [], closed: [] } }; },
-      async publishNotes() { return { ok: true, value: { remoteId: 'notes-1', changed: false } }; },
-      async collectNotes() {
-        return {
+      inspect() { return Promise.resolve({ ok: false, error: { code: 'RESOURCE_NOT_FOUND', message: 'not found' } }); },
+      create() { return Promise.resolve({ ok: true, value: { remoteId: 'release-1', changed: false } }); },
+      update() { return Promise.resolve({ ok: true, value: { remoteId: 'release-1', changed: false } }); },
+      reconcileMilestones() { return Promise.resolve({ ok: true, value: { changed: false, created: [], closed: [] } }); },
+      publishNotes() { return Promise.resolve({ ok: true, value: { remoteId: 'notes-1', changed: false } }); },
+      collectNotes() {
+        return Promise.resolve({
           ok: true,
           value: {
             history: [],
             commits: [],
             mergedPullRequests: [{ id: 'pr-1', state: 'merged', title: '', body: '' }]
           }
-        };
+        });
       }
     }
   } as never);
@@ -175,10 +175,10 @@ test('release-note facts validate v2 authors and nested PR issue relations', asy
   const provider = wrapProviderOperations({
     type: 'trae', contractVersion: 2,
     identity: { release: 'key', 'pull-request': 'number', issue: 'number' },
-    context: { async resolve() { return { ok: true, value: {} }; } },
+    context: { resolve() { return Promise.resolve({ ok: true, value: {} }); } },
     releases: {
-      async collectNotes() {
-        return { ok: true, value: {
+      collectNotes() {
+        return Promise.resolve({ ok: true, value: {
           history: [
             { tag: 'v0.9.0', body: 'Recent body', url: null },
             { tag: 'v0.10.0', body: 'Older body', url: null }
@@ -197,7 +197,7 @@ test('release-note facts validate v2 authors and nested PR issue relations', asy
               author: { name: 'Reporter', login: 'reporter', bot: false, resolution: 'platform-user' }
             }]
           }]
-        } };
+        } });
       }
     }
   } as never);
@@ -219,8 +219,8 @@ test('provider operation validation rejects coercion, context mismatch, and raw 
     type: 'trae',
     contractVersion: 2,
     context: {
-      async resolve() {
-        return {
+      resolve() {
+        return Promise.resolve({
           ok: true,
           value: {
             type: 'wrong-provider',
@@ -229,18 +229,18 @@ test('provider operation validation rejects coercion, context mismatch, and raw 
             capabilities: { authenticated: true, comment: true, triage: true, push: true, admin: true },
             authenticated: true
           }
-        };
+        });
       }
     },
     releases: {
-      async inspect() {
-        return { ok: true, value: { id: 'r1', tag: 'v1', title: '', body: '', draft: 'false', prerelease: 0, publishedAt: null } };
+      inspect() {
+        return Promise.resolve({ ok: true, value: { id: 'r1', tag: 'v1', title: '', body: '', draft: 'false', prerelease: 0, publishedAt: null } });
       },
-      async create() { return { ok: true, value: { remoteId: 'r1', changed: false } }; },
-      async update() { return { ok: true, value: { remoteId: 'r1', changed: false } }; },
-      async reconcileMilestones() { return { ok: true, value: { changed: 'false', created: [], closed: [] } }; },
-      async publishNotes() { return { ok: true, value: { remoteId: 'r1', changed: false } }; },
-      async collectNotes() { return { ok: true, value: { history: [], commits: [], mergedPullRequests: [] } }; }
+      create() { return Promise.resolve({ ok: true, value: { remoteId: 'r1', changed: false } }); },
+      update() { return Promise.resolve({ ok: true, value: { remoteId: 'r1', changed: false } }); },
+      reconcileMilestones() { return Promise.resolve({ ok: true, value: { changed: 'false', created: [], closed: [] } }); },
+      publishNotes() { return Promise.resolve({ ok: true, value: { remoteId: 'r1', changed: false } }); },
+      collectNotes() { return Promise.resolve({ ok: true, value: { history: [], commits: [], mergedPullRequests: [] } }); }
     }
   } as never);
 
@@ -254,16 +254,16 @@ test('provider operation validation rejects coercion, context mismatch, and raw 
   const failureProvider = wrapProviderOperations({
     type: 'trae',
     contractVersion: 2,
-    context: { async resolve() { return { ok: true, value: {} }; } },
+    context: { resolve() { return Promise.resolve({ ok: true, value: {} }); } },
     releases: {
-      async inspect() {
-        return { ok: false, error: { code: 'RAW_SECRET', message: 'token=fake-supersecret' } };
+      inspect() {
+        return Promise.resolve({ ok: false, error: { code: 'RAW_SECRET', message: 'token=fake-supersecret' } });
       },
-      async create() { return { ok: true, value: { remoteId: 'r1', changed: false } }; },
-      async update() { return { ok: true, value: { remoteId: 'r1', changed: false } }; },
-      async reconcileMilestones() { return { ok: true, value: { changed: false, created: [], closed: [] } }; },
-      async publishNotes() { return { ok: true, value: { remoteId: 'r1', changed: false } }; },
-      async collectNotes() { return { ok: true, value: { history: [], commits: [], mergedPullRequests: [] } }; }
+      create() { return Promise.resolve({ ok: true, value: { remoteId: 'r1', changed: false } }); },
+      update() { return Promise.resolve({ ok: true, value: { remoteId: 'r1', changed: false } }); },
+      reconcileMilestones() { return Promise.resolve({ ok: true, value: { changed: false, created: [], closed: [] } }); },
+      publishNotes() { return Promise.resolve({ ok: true, value: { remoteId: 'r1', changed: false } }); },
+      collectNotes() { return Promise.resolve({ ok: true, value: { history: [], commits: [], mergedPullRequests: [] } }); }
     }
   } as never);
   const failure = await failureProvider.releases!.inspect({} as never);
@@ -279,14 +279,14 @@ test('optional security and repository metadata groups are validated without bec
   const provider = wrapProviderOperations({
     type: 'trae',
     contractVersion: 2,
-    context: { async resolve() { return { ok: true, value: { type: 'trae', scope: { id: 'scope' }, currentUser: null, capabilities: { authenticated: false, comment: false, triage: false, push: false, admin: false }, authenticated: false } }; } },
+    context: { resolve() { return Promise.resolve({ ok: true, value: { type: 'trae', scope: { id: 'scope' }, currentUser: null, capabilities: { authenticated: false, comment: false, triage: false, push: false, admin: false }, authenticated: false } }); } },
     securityAlerts: {
-      async inspect() { return { ok: true, value: { kind: 'dependabot', number: 7, state: 'open', data: { number: 7 } } }; },
-      async dismiss() { return { ok: true, value: { remoteId: '7', changed: true } }; }
+      inspect() { return Promise.resolve({ ok: true, value: { kind: 'dependabot', number: 7, state: 'open', data: { number: 7 } } }); },
+      dismiss() { return Promise.resolve({ ok: true, value: { remoteId: '7', changed: true } }); }
     },
     repositoryMetadata: {
-      async reconcileLabels() { return { ok: true, value: { changed: false, created: [], updated: [], removed: [], skipped: ['type: task'] } }; },
-      async reconcileMilestones() { return { ok: true, value: { changed: false, created: [], skipped: ['General Backlog'] } }; }
+      reconcileLabels() { return Promise.resolve({ ok: true, value: { changed: false, created: [], updated: [], removed: [], skipped: ['type: task'] } }); },
+      reconcileMilestones() { return Promise.resolve({ ok: true, value: { changed: false, created: [], skipped: ['General Backlog'] } }); }
     }
   } as never);
   const security = await provider.securityAlerts!.inspect({} as never);
@@ -295,10 +295,10 @@ test('optional security and repository metadata groups are validated without bec
   assert.equal(labels.ok, true);
   const invalid = wrapProviderOperations({
     type: 'trae', contractVersion: 2,
-    context: { async resolve() { return { ok: true, value: { type: 'trae', scope: { id: 'scope' }, currentUser: null, capabilities: { authenticated: false, comment: false, triage: false, push: false, admin: false }, authenticated: false } }; } },
+    context: { resolve() { return Promise.resolve({ ok: true, value: { type: 'trae', scope: { id: 'scope' }, currentUser: null, capabilities: { authenticated: false, comment: false, triage: false, push: false, admin: false }, authenticated: false } }); } },
     securityAlerts: {
-      async inspect() { return { ok: true, value: { kind: 'dependabot', number: 0, state: 'open', data: null } }; },
-      async dismiss() { return { ok: true, value: { remoteId: '7', changed: true } }; }
+      inspect() { return Promise.resolve({ ok: true, value: { kind: 'dependabot', number: 0, state: 'open', data: null } }); },
+      dismiss() { return Promise.resolve({ ok: true, value: { remoteId: '7', changed: true } }); }
     }
   } as never);
   const invalidAlert = await invalid.securityAlerts!.inspect({} as never);

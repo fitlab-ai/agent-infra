@@ -75,10 +75,10 @@ test('a locally created task remains progressable when Issue creation is blocked
     const created = await createTask(candidate(), {
       repoRoot: root,
       dependencies: {
-        createIssue: async () => ({
+        createIssue: () => Promise.resolve(({
           status: 'blocked', operations: [], issue: null,
           error: { code: 'NETWORK_TIMEOUT', message: 'Issue creation timed out', retryable: true }
-        }) as any,
+        }) as any),
         addWarning: () => ({ status: 'applied' }) as any
       }
     });

@@ -39,7 +39,7 @@ export type SandboxAdapter = {
   managed: boolean;
   canApplyResources: string;
   defaultResources: (getHost: () => HostResources) => SandboxVmConfig | null;
-  ensure: (config: EffectiveSandboxConfig, onMessage: OnMessage, runFns: RunFns) => Promise<boolean>;
+  ensure: (config: EffectiveSandboxConfig, onMessage: OnMessage, runFns: RunFns) => boolean;
   startVm?: (config: EffectiveSandboxConfig, onMessage: OnMessage, runFns: RunFns) => 'already-running' | 'started';
   stopVm?: (config: EffectiveSandboxConfig, onMessage: OnMessage, runFns: Pick<RunFns, 'run'>) => 'stopped';
   syncResources: (

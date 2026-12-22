@@ -15,6 +15,14 @@ export function createClipboardAdapter({
       return createLinuxClipboardAdapter();
     case 'win32':
       return createWin32ClipboardAdapter();
+    case 'aix':
+    case 'android':
+    case 'cygwin':
+    case 'freebsd':
+    case 'haiku':
+    case 'netbsd':
+    case 'openbsd':
+    case 'sunos':
     default:
       return null;
   }

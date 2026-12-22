@@ -89,7 +89,7 @@ type AgentClientSandboxHook = Readonly<{
   id: string;
   phase: SandboxHookPhase;
   timeoutMs?: number;
-  run(context: AgentClientSandboxHookContext): Promise<AgentClientSandboxHookResult>;
+  run(context: AgentClientSandboxHookContext): AgentClientSandboxHookResult | Promise<AgentClientSandboxHookResult>;
 }>;
 
 type SandboxToolContext = Readonly<{

@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.test.json",
+  "files": ["lib/sandbox/clipboard/node-pty.d.ts"],
+  "include": []
+}

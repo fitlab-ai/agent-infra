@@ -72,7 +72,7 @@ async function prReviewGrade(args: string[] = []): Promise<void> {
   if (unexpected) { fail(`${operation} does not accept '--${unexpected}'`); return; }
 
   if (internalHandlerRoute('pr-review-grade', 'decide', operation)) {
-    await runDecide(values, cwd);
+    runDecide(values, cwd);
     return;
   }
   if (internalHandlerRoute('pr-review-grade', 'resolve-host', operation)) {
@@ -83,7 +83,7 @@ async function prReviewGrade(args: string[] = []): Promise<void> {
   await runVerifyArtifact(values, cwd);
 }
 
-async function runDecide(values: Record<string, string | boolean>, cwd: string): Promise<void> {
+function runDecide(values: Record<string, string | boolean>, cwd: string): void {
   if (typeof values.inputFile !== 'string') { fail('decide requires --input-file'); return; }
   let input: unknown;
   try {

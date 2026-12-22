@@ -59,7 +59,7 @@ async function finalizeSandboxLocal(boundOperation: FinalizationOperation, repoR
   }
   const result = await applyTaskFinalization(boundOperation.request, {
     repoRoot,
-    beforeLifecycle: async (currentTaskId) => {
+    beforeLifecycle: (currentTaskId) => {
       if (currentTaskId !== taskId) throw new Error('SANDBOX_CONTROL_IDENTITY_MISMATCH');
       validateSandboxControlTaskIdentity(
         controlRoot,

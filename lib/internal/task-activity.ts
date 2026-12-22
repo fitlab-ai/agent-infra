@@ -98,7 +98,7 @@ function parseActivityArguments(args: string[]): ActivityArguments {
   return validationError ? { error: validationError } : { values };
 }
 
-async function taskActivity(args: string[] = []): Promise<void> {
+function taskActivity(args: string[] = []): void {
   if (!ensureInternalHandlerRoute('task-activity', args)) return;
   if (args[0] === '--help' || args[0] === '-h') { process.stdout.write(USAGE); return; }
   const parsed = parseActivityArguments(args);
@@ -112,7 +112,7 @@ async function taskActivity(args: string[] = []): Promise<void> {
   }
   const resolved = resolveTaskRef(values.taskRef);
   if (!resolved.ok) { usageFailure(resolved.message); return; }
-  const result = await applyPrReviewActivityIntent(values as PrReviewActivityIntent);
+  const result = applyPrReviewActivityIntent(values as PrReviewActivityIntent);
   process.stdout.write(`${JSON.stringify(result)}\n`);
   if (result.status === 'failed') process.exitCode = 1;
 }

@@ -53,11 +53,11 @@ test("runCommand sends input to stdin and captures stdout and stderr", () => {
   assert.equal(result.stderr, "ERR_PROBE");
 });
 
-test("help flags return usage before parsing or spawning", async () => {
+test("help flags return usage before parsing or spawning", () => {
   for (const helpArg of ["--help", "-h", "help"]) {
     const output = outputDeps();
     let spawnCount = 0;
-    const code = await cmdCp([helpArg], {
+    const code = cmdCp([helpArg], {
       ...output,
       spawnFn: () => {
         spawnCount += 1;
@@ -72,18 +72,18 @@ test("help flags return usage before parsing or spawning", async () => {
   }
 });
 
-test("missing alias returns usage", async () => {
+test("missing alias returns usage", () => {
   const output = outputDeps();
-  const code = await cmdCp([], output);
+  const code = cmdCp([], output);
 
   assert.equal(code, 1);
   assert.match(output.stderr.join(""), /^Usage: ai cp <ssh-alias>/);
 });
 
-test("dash-leading alias is rejected before spawning", async () => {
+test("dash-leading alias is rejected before spawning", () => {
   const output = outputDeps();
   let spawnCount = 0;
-  const code = await cmdCp(["--", "-rf"], {
+  const code = cmdCp(["--", "-rf"], {
     ...output,
     spawnFn: () => {
       spawnCount += 1;
@@ -96,10 +96,10 @@ test("dash-leading alias is rejected before spawning", async () => {
   assert.equal(spawnCount, 0);
 });
 
-test("non-darwin sender is rejected before spawning", async () => {
+test("non-darwin sender is rejected before spawning", () => {
   const output = outputDeps();
   let spawnCount = 0;
-  const code = await cmdCp(["mini"], {
+  const code = cmdCp(["mini"], {
     ...output,
     platform: "linux",
     spawnFn: () => {
@@ -113,10 +113,10 @@ test("non-darwin sender is rejected before spawning", async () => {
   assert.equal(spawnCount, 0);
 });
 
-test("empty clipboard image is reported before spawning", async () => {
+test("empty clipboard image is reported before spawning", () => {
   const output = outputDeps();
   let spawnCount = 0;
-  const code = await cmdCp(["mini"], {
+  const code = cmdCp(["mini"], {
     ...output,
     platform: "darwin",
     createAdapter: () => imageAdapter(null),
@@ -131,12 +131,12 @@ test("empty clipboard image is reported before spawning", async () => {
   assert.equal(spawnCount, 0);
 });
 
-test("happy path uploads png, sets remote clipboard, and cleans up", async () => {
+test("happy path uploads png, sets remote clipboard, and cleans up", () => {
   const output = outputDeps();
   const calls: SpawnCall[] = [];
   const removed: string[] = [];
   const written: Array<{ file: string; data: Buffer }> = [];
-  const code = await cmdCp(["mini"], {
+  const code = cmdCp(["mini"], {
     ...output,
     platform: "darwin",
     createAdapter: () => imageAdapter(Buffer.from("PNG_BYTES")),
@@ -173,11 +173,11 @@ test("happy path uploads png, sets remote clipboard, and cleans up", async () =>
   assert.match(output.stdout.join(""), /copied clipboard image to mini/);
 });
 
-test("scp failure reports captured stderr and only local cleanup runs", async () => {
+test("scp failure reports captured stderr and only local cleanup runs", () => {
   const output = outputDeps();
   const calls: SpawnCall[] = [];
   const removed: string[] = [];
-  const code = await cmdCp(["mini"], {
+  const code = cmdCp(["mini"], {
     ...output,
     platform: "darwin",
     createAdapter: () => imageAdapter(Buffer.from("PNG_BYTES")),
@@ -203,11 +203,11 @@ test("scp failure reports captured stderr and only local cleanup runs", async ()
   assert.deepEqual(removed, ["/tmp/agent-infra-cp-local"]);
 });
 
-test("remote clipboard failure reports captured stderr and runs remote cleanup", async () => {
+test("remote clipboard failure reports captured stderr and runs remote cleanup", () => {
   const output = outputDeps();
   const calls: SpawnCall[] = [];
   const removed: string[] = [];
-  const code = await cmdCp(["mini"], {
+  const code = cmdCp(["mini"], {
     ...output,
     platform: "darwin",
     createAdapter: () => imageAdapter(Buffer.from("PNG_BYTES")),
@@ -238,10 +238,10 @@ test("remote clipboard failure reports captured stderr and runs remote cleanup",
   assert.deepEqual(removed, ["/tmp/agent-infra-cp-local"]);
 });
 
-test("linux remote flow verifies the receiver before uploading and preserves the pending path", async () => {
+test("linux remote flow verifies the receiver before uploading and preserves the pending path", () => {
   const output = outputDeps();
   const calls: SpawnCall[] = [];
-  const code = await cmdCp(["cloud"], {
+  const code = cmdCp(["cloud"], {
     ...output,
     platform: "darwin",
     createAdapter: () => imageAdapter(Buffer.from("PNG_BYTES")),
@@ -265,11 +265,11 @@ test("linux remote flow verifies the receiver before uploading and preserves the
   assert.match(output.stdout.join(""), /uploaded clipboard image to cloud;.*Ctrl\+V/);
 });
 
-test("linux receiver capability failure stops before upload and cleans local files", async () => {
+test("linux receiver capability failure stops before upload and cleans local files", () => {
   const output = outputDeps();
   const calls: SpawnCall[] = [];
   const removed: string[] = [];
-  const code = await cmdCp(["cloud"], {
+  const code = cmdCp(["cloud"], {
     ...output,
     platform: "darwin",
     createAdapter: () => imageAdapter(Buffer.from("PNG_BYTES")),

@@ -56,7 +56,7 @@ function validateIntentValues(kind: string, values: Record<string, unknown>): st
   return undefined;
 }
 
-async function taskWarning(args: string[] = []): Promise<void> {
+function taskWarning(args: string[] = []): void {
   if (!ensureInternalHandlerRoute('task-warning', args)) return;
   if (args[0] === '--help' || args[0] === '-h') { process.stdout.write(USAGE); return; }
   const [taskRef, kind] = args;
@@ -67,7 +67,7 @@ async function taskWarning(args: string[] = []): Promise<void> {
   if (validationError) { usageFailure(validationError); return; }
   const resolved = resolveTaskRef(taskRef);
   if (!resolved.ok) { usageFailure(resolved.message); return; }
-  const result = await applyWorkflowWarningIntent(values as WorkflowWarningIntent);
+  const result = applyWorkflowWarningIntent(values as WorkflowWarningIntent);
   process.stdout.write(`${JSON.stringify(result)}\n`);
   if (result.status === 'failed') process.exitCode = 1;
 }

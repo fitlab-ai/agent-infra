@@ -31,7 +31,7 @@ export const colimaAdapter: SandboxAdapter = {
     };
   },
 
-  async ensure(config, onMessage: OnMessage, { runOk, runSafe, runVerbose }) {
+  ensure(config, onMessage: OnMessage, { runOk, runSafe, runVerbose }) {
     let started = false;
 
     if (!runOk('which', ['colima'], { stdio: ['ignore', 'pipe', 'pipe'] })) {

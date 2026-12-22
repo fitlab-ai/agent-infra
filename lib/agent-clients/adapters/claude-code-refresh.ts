@@ -104,7 +104,7 @@ function retryStaleCredentials(
   return result;
 }
 
-export async function runClaudeCodeRefresh(args: string[], deps: RefreshDeps = {}): Promise<number> {
+export function runClaudeCodeRefresh(args: string[], deps: RefreshDeps = {}): number {
   const {
     spawnFn = runProbe,
     execFn,

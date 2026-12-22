@@ -800,11 +800,11 @@ test("interactive single-worktree authorization uses a separate default-no disca
       { allowDirtyDiscard: true, assumeYes: false },
       {
         interactive: true,
-        confirm: async (options) => {
+        confirm: (options) => {
           confirmationCount += 1;
           assert.equal(options.initialValue, false);
           assert.match(options.message, /Discard this worktree/);
-          return true;
+          return Promise.resolve(true);
         }
       }
     );
@@ -932,10 +932,10 @@ test("sandbox rm clean path uses injectable default-yes confirmations and remove
   try {
     const fixture = writeSandboxEngineFixture(tmpDir, { project: "demo" });
     const { worktree, share } = await cleanRmOneFixture(rm, safety, fixture, tmpDir, branch, {
-      confirm: async (options) => {
+      confirm: (options) => {
         assert.equal(options.initialValue, true);
         prompts.push(options.message);
-        return true;
+        return Promise.resolve(true);
       }
     });
 
@@ -1450,7 +1450,7 @@ test("sandbox purge deletes despite malformed auxiliary evidence", onPlatforms("
     fs.writeFileSync(evidence.intentPath, "{\"version\":1}\n", "utf8");
 
     await withFixtureDocker(fixture, () => rm.rmPurge(config, [], {
-      confirm: async () => true,
+      confirm: () => Promise.resolve(true),
       isCancel: (_value): _value is typeof import("@clack/prompts").CANCEL_SYMBOL => false
     }));
 

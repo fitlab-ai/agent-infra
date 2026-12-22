@@ -75,7 +75,7 @@ function ensureOpenCodeSandboxState(
 const opencodeBeforeContainerCreateHook: AgentClientSandboxHook = {
   id: 'opencode-before-container-create',
   phase: 'before-container-create',
-  async run(context) {
+  run(context) {
     const create = context.create;
     const entry = create?.resolvedTools.find(({ tool }) => tool.id === 'opencode');
     if (!create || !entry) {

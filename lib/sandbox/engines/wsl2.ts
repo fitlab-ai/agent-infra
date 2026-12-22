@@ -40,7 +40,7 @@ export const wsl2Adapter: SandboxAdapter = {
     return null;
   },
 
-  async ensure(config, onMessage: OnMessage, { runOk }) {
+  ensure(config, onMessage: OnMessage, { runOk }) {
     wsl2BackendCheck(runOk, onMessage);
     void config;
     return false;
