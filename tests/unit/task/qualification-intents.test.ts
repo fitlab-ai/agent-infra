@@ -73,7 +73,7 @@ function metadata() {
   return { timestamp: '2026-01-01 01:00:00+00:00', agentInfraVersion: VERSION };
 }
 
-test('proposal writes only pending qualification data and is idempotent', () => {
+void test('proposal writes only pending qualification data and is idempotent', () => {
   const { repoRoot, taskMd } = fixture();
   try {
     const before = fs.readFileSync(taskMd, 'utf8');
@@ -109,7 +109,7 @@ test('proposal writes only pending qualification data and is idempotent', () => 
   }
 });
 
-test('proposal rejects confirmation authority and stale digest without changing task.md', () => {
+void test('proposal rejects confirmation authority and stale digest without changing task.md', () => {
   const { repoRoot, taskMd } = fixture();
   try {
     const before = fs.readFileSync(taskMd, 'utf8');
@@ -140,7 +140,7 @@ test('proposal rejects confirmation authority and stale digest without changing 
   }
 });
 
-test('proposal cannot overwrite a confirmed constraint', () => {
+void test('proposal cannot overwrite a confirmed constraint', () => {
   const { repoRoot, taskMd } = fixture();
   try {
     const initial = parseTaskQualification(fs.readFileSync(taskMd, 'utf8'));
@@ -172,7 +172,7 @@ test('proposal cannot overwrite a confirmed constraint', () => {
   }
 });
 
-test('internal qualification confirms the current digest and creates a core-owned QCR', () => {
+void test('internal qualification confirms the current digest and creates a core-owned QCR', () => {
   const { repoRoot, taskMd } = fixture();
   try {
     const initial = parseTaskQualification(fs.readFileSync(taskMd, 'utf8'));
@@ -213,7 +213,7 @@ test('internal qualification confirms the current digest and creates a core-owne
   }
 });
 
-test('confirmation rejects stale digests and conflicting repeat evidence without writing', () => {
+void test('confirmation rejects stale digests and conflicting repeat evidence without writing', () => {
   const { repoRoot, taskMd } = fixture();
   try {
     const initial = parseTaskQualification(fs.readFileSync(taskMd, 'utf8'));
@@ -248,7 +248,7 @@ test('confirmation rejects stale digests and conflicting repeat evidence without
   }
 });
 
-test('qualification confirmation parser preserves row validation and duplicate QCR rejection', () => {
+void test('qualification confirmation parser preserves row validation and duplicate QCR rejection', () => {
   const columns = '| qcr_id | constraint_id | actor | entrypoint | request_id | approved_digest | confirmed_at | rationale |';
   const separator = '| --- | --- | --- | --- | --- | --- | --- | --- |';
   const row = (overrides: Partial<Record<string, string>> = {}) => {
@@ -276,7 +276,7 @@ test('qualification confirmation parser preserves row validation and duplicate Q
   if (!duplicate.ok) assert.equal(duplicate.code, 'QUALIFICATION_CONFIRMATION_INVALID');
 });
 
-test('internal qualification supersedes and revokes confirmed constraints', () => {
+void test('internal qualification supersedes and revokes confirmed constraints', () => {
   for (const operation of ['supersede', 'revoke'] as const) {
     const { repoRoot, taskMd } = fixture();
     try {
@@ -307,7 +307,7 @@ test('internal qualification supersedes and revokes confirmed constraints', () =
   }
 });
 
-test('qualification confirmation persists with ambiguous activity log and returns a warning', () => {
+void test('qualification confirmation persists with ambiguous activity log and returns a warning', () => {
   const { repoRoot, taskMd } = fixture();
   try {
     fs.appendFileSync(taskMd, '\n## Activity Log\n');

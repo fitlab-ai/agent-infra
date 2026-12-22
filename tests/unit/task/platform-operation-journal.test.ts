@@ -21,7 +21,7 @@ function fixture() {
   return { repoRoot, taskId, taskDir };
 }
 
-test('task-local platform operation journal deduplicates stable operations and stores only digests', () => {
+void test('task-local platform operation journal deduplicates stable operations and stores only digests', () => {
   const f = fixture();
   try {
     const expectedDigest = createHash('sha256').update('projected artifact bytes').digest('hex');
@@ -51,7 +51,7 @@ test('task-local platform operation journal deduplicates stable operations and s
   }
 });
 
-test('task-local platform operation journal records reconstructable Issue and PR intent fields', () => {
+void test('task-local platform operation journal records reconstructable Issue and PR intent fields', () => {
   const f = fixture();
   try {
     const digest = createHash('sha256').update('intent fingerprint').digest('hex');
@@ -76,7 +76,7 @@ test('task-local platform operation journal records reconstructable Issue and PR
   }
 });
 
-test('replacement keeps the old queue position and removes an already queued duplicate', () => {
+void test('replacement keeps the old queue position and removes an already queued duplicate', () => {
   const f = fixture();
   try {
     const oldDigest = createHash('sha256').update('old projection').digest('hex');
@@ -107,7 +107,7 @@ test('replacement keeps the old queue position and removes an already queued dup
   }
 });
 
-test('journal rejects a mismatched task identity and preserves the file', () => {
+void test('journal rejects a mismatched task identity and preserves the file', () => {
   const f = fixture();
   try {
     const file = path.join(f.taskDir, PLATFORM_OPERATION_JOURNAL_FILE);

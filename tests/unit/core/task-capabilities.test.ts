@@ -88,7 +88,7 @@ function pathState(path: '精简路径' | '标准路径' | '完整路径') {
   return parseLifecyclePathDecision(`# Analysis\n\n## 流程裁定\n\n- **本任务路径**：${path}。\n- **判定依据**：事实充分。\n- **未满足的更高路径条件**：没有更高路径事实。\n- **升级触发条件**：出现真实外部边界。\n`);
 }
 
-test('selected lifecycle path controls authorization without removing code review', () => {
+void test('selected lifecycle path controls authorization without removing code review', () => {
   const streamlined = { ...facts('code'), pathState: pathState('精简路径'), artifacts: { ...facts('code').artifacts, analysis: ['analysis.md'] } };
   assert.equal(canStart('code', streamlined, { ...trigger, requestedAction: 'code' }).allowed, true);
   assert.equal(canStart('plan', streamlined, { ...trigger, requestedAction: 'plan' }).reasonCode, 'ARTIFACT_STAGE_NOT_SELECTED');
@@ -103,7 +103,7 @@ test('selected lifecycle path controls authorization without removing code revie
   assert.equal(canStart('code', invalid, { ...trigger, requestedAction: 'code' }).reasonCode, 'LIFECYCLE_PATH_INVALID');
 });
 
-test('review-code authorization does not require a code lifecycle artifact', () => {
+void test('review-code authorization does not require a code lifecycle artifact', () => {
   const state = {
     ...facts('code-review'), pathState: pathState('标准路径'),
     artifacts: { ...facts('code-review').artifacts, analysis: ['analysis.md'], plan: ['plan.md'] }
@@ -112,7 +112,7 @@ test('review-code authorization does not require a code lifecycle artifact', () 
   assert.equal(result.allowed, true);
 });
 
-test('manual review supplement requires a human-initiated review-code event', () => {
+void test('manual review supplement requires a human-initiated review-code event', () => {
   const state = {
     ...facts('code-review'), pathState: pathState('标准路径'),
     artifacts: { ...facts('code-review').artifacts, analysis: ['analysis.md'], plan: ['plan.md'] }
@@ -127,7 +127,7 @@ test('manual review supplement requires a human-initiated review-code event', ()
     'MANUAL_REVIEW_SUPPLEMENT_REQUIRES_HUMAN_REVIEW_CODE');
 });
 
-test('pending rework pauses authorization except for an explicit new requirement', () => {
+void test('pending rework pauses authorization except for an explicit new requirement', () => {
   const paused = {
     ...facts('code'),
     reworkIntents: [{
@@ -142,7 +142,7 @@ test('pending rework pauses authorization except for an explicit new requirement
   assert.equal(canStart('analysis', paused, { ...trigger, reasonCode: 'new-requirement' }).allowed, true);
 });
 
-test('streamlined design rework routes through analysis before plan', () => {
+void test('streamlined design rework routes through analysis before plan', () => {
   const routed = {
     ...facts('code'),
     pathState: pathState('精简路径'),
@@ -166,7 +166,7 @@ test('streamlined design rework routes through analysis before plan', () => {
   assert.equal(canStart('plan', standard, { ...trigger, requestedAction: 'plan', reasonCode: 'review-finding' }).allowed, true);
 });
 
-test('resolved human decisions route every stage back to review and code decisions honor implementation intent', () => {
+void test('resolved human decisions route every stage back to review and code decisions honor implementation intent', () => {
   for (const stage of ['analysis', 'plan', 'code'] as const) {
     const review = `review-${stage}` as 'review-analysis' | 'review-plan' | 'review-code';
     const state = {
@@ -201,7 +201,7 @@ test('resolved human decisions route every stage back to review and code decisio
   }).allowed, true);
 });
 
-test('rework classification uses ordered completed review cycles and ignores an approved boundary', () => {
+void test('rework classification uses ordered completed review cycles and ignores an approved boundary', () => {
   const { repoRoot: root } = createTaskWorkspaceFixture('capability-rework-cycles-');
   try {
     const taskDir = path.join(root, 'task');
@@ -247,14 +247,14 @@ function qualificationTask() {
   return `---\nid: TASK-20260101-000001\nstatus: active\ncurrent_step: requirement-analysis\n---\n\n# Task\n\n## \u7ea6\u675f\n\n| constraint_id | statement | status | authority | source | evidence | derived_from | approval_evidence |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| C-1 | Keep recovery bounded | derived | task-input | task.md | task.md#\u7ea6\u675f |  |  |\n\n## \u5019\u9009\u4e0e\u5426\u51b3\u65b9\u6848\n\n| candidate_id | statement | status | constraint_ids | impact | evidence |\n| --- | --- | --- | --- | --- | --- |\n| A | Rebuild the earliest stale stage | qualified | C-1 | bounded recovery | task.md#\u5019\u9009\u4e0e\u5426\u51b3\u65b9\u6848 |\n`;
 }
 
-test('explicit trigger authorization does not depend on current_step', () => {
+void test('explicit trigger authorization does not depend on current_step', () => {
   const first = canStart('analysis', facts('requirement-analysis'), trigger);
   const second = canStart('analysis', facts('completed'), trigger);
   assert.equal(first.allowed, true);
   assert.equal(second.allowed, true);
 });
 
-test('recommendation facts cannot bypass a missing prerequisite', () => {
+void test('recommendation facts cannot bypass a missing prerequisite', () => {
   const result = canStart('review-analysis', facts('requirement-analysis'), {
     ...trigger, requestedAction: 'review-analysis', reasonCode: 'user-request'
   });
@@ -262,7 +262,7 @@ test('recommendation facts cannot bypass a missing prerequisite', () => {
   assert.equal(result.reasonCode, 'ANALYSIS_ARTIFACT_REQUIRED');
 });
 
-test('lifecycle facts derive execution busy from an open lifecycle activity', () => {
+void test('lifecycle facts derive execution busy from an open lifecycle activity', () => {
   const { repoRoot: root } = createTaskWorkspaceFixture('capability-execution-');
   try {
     const taskDir = path.join(root, 'task');
@@ -307,13 +307,13 @@ test('lifecycle facts derive execution busy from an open lifecycle activity', ()
   }
 });
 
-test('execution busy fact blocks capability authorization', () => {
+void test('execution busy fact blocks capability authorization', () => {
   const result = canStart('analysis', { ...facts('code'), executionBusy: true }, trigger);
   assert.equal(result.allowed, false);
   assert.equal(result.reasonCode, 'EXECUTION_BUSY');
 });
 
-test('recommendation is derived from lifecycle facts rather than current_step', () => {
+void test('recommendation is derived from lifecycle facts rather than current_step', () => {
   const first = recommendNext(facts('completed'));
   assert.equal(first.action, 'analysis');
   const withAnalysis = {
@@ -323,7 +323,7 @@ test('recommendation is derived from lifecycle facts rather than current_step', 
   assert.equal(recommendNext(withAnalysis).action, 'review-analysis');
 });
 
-test('upstream completion requires new direct execution and review receipts before lifecycle completion', () => {
+void test('upstream completion requires new direct execution and review receipts before lifecycle completion', () => {
   const state = {
     ...facts('review-code'), pathState: pathState('完整路径'),
     artifacts: {
@@ -364,7 +364,7 @@ test('upstream completion requires new direct execution and review receipts befo
   }).reasonCode, 'LIFECYCLE_REVIEWED');
 });
 
-test('streamlined routing compares code against analysis when plan is not selected', () => {
+void test('streamlined routing compares code against analysis when plan is not selected', () => {
   const state = {
     ...facts('review-code'), pathState: pathState('精简路径'),
     artifacts: {
@@ -384,7 +384,7 @@ test('streamlined routing compares code against analysis when plan is not select
   assert.equal(recommendNext(currentCode).action, 'review-code');
 });
 
-test('lifecycle facts route to re-execution after newly completed upstream reports', () => {
+void test('lifecycle facts route to re-execution after newly completed upstream reports', () => {
   const { repoRoot: root } = createTaskWorkspaceFixture('capability-upstream-rework-');
   try {
     const taskDir = path.join(root, 'task');
@@ -451,7 +451,7 @@ test('lifecycle facts route to re-execution after newly completed upstream repor
   }
 });
 
-test('qualification diagnostics do not change lifecycle routing', () => {
+void test('qualification diagnostics do not change lifecycle routing', () => {
   const stale = {
     ...facts('code'),
     artifacts: {
@@ -476,7 +476,7 @@ test('qualification diagnostics do not change lifecycle routing', () => {
   assert.equal(busy.reasonCode, 'EXECUTION_BUSY');
 });
 
-test('qualification recovery only evaluates the latest active artifact in each family', () => {
+void test('qualification recovery only evaluates the latest active artifact in each family', () => {
   const { repoRoot: root } = createTaskWorkspaceFixture('capability-qualification-latest-');
   try {
     const taskDir = path.join(root, 'task');
@@ -502,7 +502,7 @@ test('qualification recovery only evaluates the latest active artifact in each f
   }
 });
 
-test('an absent qualification audit does not mark the latest artifact stale', () => {
+void test('an absent qualification audit does not mark the latest artifact stale', () => {
   const { repoRoot: root } = createTaskWorkspaceFixture('capability-qualification-optional-');
   try {
     const taskDir = path.join(root, 'task');
@@ -522,7 +522,7 @@ test('an absent qualification audit does not mark the latest artifact stale', ()
   }
 });
 
-test('explicit source provenance requires a matching artifact hash', () => {
+void test('explicit source provenance requires a matching artifact hash', () => {
   const result = canStart('analysis', {
     ...facts('completed'), artifactHashes: { 'review-code.md': 'a'.repeat(64) }
   }, {
@@ -532,7 +532,7 @@ test('explicit source provenance requires a matching artifact hash', () => {
   assert.equal(result.reasonCode, 'SOURCE_ARTIFACT_HASH_MISMATCH');
 });
 
-test('approved reviews without latest input bindings cannot authorize downstream actions', () => {
+void test('approved reviews without latest input bindings cannot authorize downstream actions', () => {
   const stale = {
     ...facts('code-review'),
     artifacts: {
@@ -581,7 +581,7 @@ test('approved reviews without latest input bindings cannot authorize downstream
   }
 });
 
-test('lifecycle facts use completed review receipts rather than review body formatting', () => {
+void test('lifecycle facts use completed review receipts rather than review body formatting', () => {
   const { repoRoot: root } = createTaskWorkspaceFixture('capability-review-receipt-');
   try {
     const taskDir = path.join(root, 'task');

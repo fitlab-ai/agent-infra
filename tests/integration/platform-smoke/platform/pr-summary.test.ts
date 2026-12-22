@@ -280,7 +280,7 @@ function resolvedContextClient(
   } as unknown as GitHubClient;
 }
 
-test('PR summary envelope owns marker and current HEAD', () => {
+void test('PR summary envelope owns marker and current HEAD', () => {
   assert.equal(buildPullRequestSummary('TASK-1', 'Summary\n', 'abc123'), [
     '<!-- sync-pr:TASK-1:summary -->',
     '<!-- last-commit: abc123 -->',
@@ -290,7 +290,7 @@ test('PR summary envelope owns marker and current HEAD', () => {
   ].join('\n'));
 });
 
-test('queued PR summary recovery replays the desired summary through the configured client', async () => {
+void test('queued PR summary recovery replays the desired summary through the configured client', async () => {
   const fixture = summaryFixture();
   const commentWrites = { value: 0 };
   let operationId: string | null = null;
@@ -333,7 +333,7 @@ test('queued PR summary recovery replays the desired summary through the configu
   }
 });
 
-test('queued PR summary recovery rejects a target that differs from the current bound pull request', async () => {
+void test('queued PR summary recovery rejects a target that differs from the current bound pull request', async () => {
   const fixture = summaryFixture();
   const commentWrites = { value: 0 };
   const baseClient = resolvedContextClient(fixture.root, 'success', fixture.baseSha, fixture.headSha, { commentWrites });
@@ -363,7 +363,7 @@ test('queued PR summary recovery rejects a target that differs from the current 
   }
 });
 
-test('PR summary dry-run does not enqueue an operation that recovery can publish', async () => {
+void test('PR summary dry-run does not enqueue an operation that recovery can publish', async () => {
   const fixture = summaryFixture();
   const commentWrites = { value: 0 };
   const client = resolvedContextClient(fixture.root, 'success', fixture.baseSha, fixture.headSha, { commentWrites });
@@ -384,7 +384,7 @@ test('PR summary dry-run does not enqueue an operation that recovery can publish
   }
 });
 
-test('queued ordinary manual-validation pending summary replays without a coordinator transaction', async () => {
+void test('queued ordinary manual-validation pending summary replays without a coordinator transaction', async () => {
   const fixture = summaryFixture();
   const commentWrites = { value: 0 };
   try {
@@ -418,13 +418,13 @@ test('queued ordinary manual-validation pending summary replays without a coordi
   }
 });
 
-test('PR summary warning result preserves the primary lifecycle outcome', () => {
+void test('PR summary warning result preserves the primary lifecycle outcome', () => {
   assert.equal(warningResultForPrimary('pr_created'), 'pr_created_with_warnings');
   assert.equal(warningResultForPrimary('pr_reused'), 'pr_reused_with_warnings');
   assert.equal(warningResultForPrimary('no_op'), 'no_op_with_warnings');
 });
 
-test('PR summary fills missing decision counts from the current task ledger', () => {
+void test('PR summary fills missing decision counts from the current task ledger', () => {
   const { humanDecisions: _omitted, ...withoutDecisions } = JSON.parse(summaryPayload('Summary.')) as Record<string, unknown>;
   const taskContent = [
     '## 审查分歧账本', '',
@@ -437,7 +437,7 @@ test('PR summary fills missing decision counts from the current task ledger', ()
   assert.deepEqual(prepared.content.humanDecisions, { open: 1, resolved: 1, detail: 'Task decision ledger: 1 open, 1 resolved.' });
 });
 
-test('invalid typed summary preserves primary-result warning routing unless strict', async () => {
+void test('invalid typed summary preserves primary-result warning routing unless strict', async () => {
   const fixture = summaryFixture();
   try {
     const body = JSON.stringify({ overview: 'Missing required summary fields.' });
@@ -462,7 +462,7 @@ test('invalid typed summary preserves primary-result warning routing unless stri
   }
 });
 
-test('PR summary preserves the structured v1 unsupported error from a persisted fact', async () => {
+void test('PR summary preserves the structured v1 unsupported error from a persisted fact', async () => {
   const fixture = summaryFixture();
   try {
     const legacy = JSON.stringify({ version: 1, state: 'unbound', reason: 'initial' });
@@ -482,7 +482,7 @@ test('PR summary preserves the structured v1 unsupported error from a persisted 
   }
 });
 
-test('PR summary passes an opaque bound identity through context and summary validation', async () => {
+void test('PR summary passes an opaque bound identity through context and summary validation', async () => {
   const fixture = summaryFixture();
   try {
     const taskPath = path.join(taskWorkspaceRoot(fixture.root),  'active', fixture.taskId, 'task.md');
@@ -519,7 +519,7 @@ test('PR summary passes an opaque bound identity through context and summary val
   }
 });
 
-test('summary context does not adopt a display number from a mismatched provider identity', async () => {
+void test('summary context does not adopt a display number from a mismatched provider identity', async () => {
   const fixture = summaryFixture();
   try {
     configureOpaquePullRequest(fixture, 99, { identityValue: 'pr-other' });
@@ -535,7 +535,7 @@ test('summary context does not adopt a display number from a mismatched provider
   }
 });
 
-test('summary context marks tampered changed-line inventory stale after mechanical recomputation', async () => {
+void test('summary context marks tampered changed-line inventory stale after mechanical recomputation', async () => {
   const fixture = summaryFixture();
   try {
     const report = JSON.parse(fs.readFileSync(fixture.reportPath, 'utf8')) as any;
@@ -561,7 +561,7 @@ test('summary context marks tampered changed-line inventory stale after mechanic
   }
 });
 
-test('manual-validation pending summary uses the opaque PR snapshot number and checks its transaction', async () => {
+void test('manual-validation pending summary uses the opaque PR snapshot number and checks its transaction', async () => {
   const fixture = summaryFixture();
   try {
     const taskDir = configureOpaquePullRequest(fixture, 42);
@@ -593,7 +593,7 @@ test('manual-validation pending summary uses the opaque PR snapshot number and c
   }
 });
 
-test('manual-validation pending summary fails closed when the provider omits PR identity', async () => {
+void test('manual-validation pending summary fails closed when the provider omits PR identity', async () => {
   const fixture = summaryFixture();
   const callsPath = path.join(fixture.root, 'provider-calls.log');
   try {
@@ -620,7 +620,7 @@ test('manual-validation pending summary fails closed when the provider omits PR 
   }
 });
 
-test('manual-validation pending summary fails closed when its transaction number differs from the PR snapshot', async () => {
+void test('manual-validation pending summary fails closed when its transaction number differs from the PR snapshot', async () => {
   const fixture = summaryFixture();
   const callsPath = path.join(fixture.root, 'provider-calls.log');
   try {
@@ -653,7 +653,7 @@ test('manual-validation pending summary fails closed when its transaction number
   }
 });
 
-test('manual-validation pending summary rejects a transaction bound to a different PR head', async () => {
+void test('manual-validation pending summary rejects a transaction bound to a different PR head', async () => {
   const fixture = summaryFixture();
   const callsPath = path.join(fixture.root, 'provider-calls.log');
   try {
@@ -681,7 +681,7 @@ test('manual-validation pending summary rejects a transaction bound to a differe
   }
 });
 
-test('manual-validation pending summary requires a positive number from an opaque PR snapshot', async () => {
+void test('manual-validation pending summary requires a positive number from an opaque PR snapshot', async () => {
   const fixture = summaryFixture();
   try {
     const taskDir = configureOpaquePullRequest(fixture);
@@ -711,7 +711,7 @@ test('manual-validation pending summary requires a positive number from an opaqu
   }
 });
 
-test('manual-validation pending summary rejects an invalid opaque PR snapshot number', async () => {
+void test('manual-validation pending summary rejects an invalid opaque PR snapshot number', async () => {
   const fixture = summaryFixture();
   const callsPath = path.join(fixture.root, 'provider-calls.log');
   try {
@@ -739,7 +739,7 @@ test('manual-validation pending summary rejects an invalid opaque PR snapshot nu
   }
 });
 
-test('manual-validation pending summary requires its transaction ID before any comment write', async () => {
+void test('manual-validation pending summary requires its transaction ID before any comment write', async () => {
   const fixture = summaryFixture();
   const callsPath = path.join(fixture.root, 'provider-calls.log');
   try {
@@ -758,7 +758,7 @@ test('manual-validation pending summary requires its transaction ID before any c
   }
 });
 
-test('queued manual-validation summary recovery rechecks the persisted transaction identity', async () => {
+void test('queued manual-validation summary recovery rechecks the persisted transaction identity', async () => {
   const fixture = summaryFixture();
   const callsPath = path.join(fixture.root, 'provider-calls.log');
   try {
@@ -797,7 +797,7 @@ test('queued manual-validation summary recovery rechecks the persisted transacti
   }
 });
 
-test('queued ordinary manual-validation pending summary without transaction context replays', async () => {
+void test('queued ordinary manual-validation pending summary without transaction context replays', async () => {
   const fixture = summaryFixture();
   const callsPath = path.join(fixture.root, 'provider-calls.log');
   try {
@@ -815,7 +815,7 @@ test('queued ordinary manual-validation pending summary without transaction cont
   }
 });
 
-test('change-report writes a task-bound sidecar and converges on replay', async () => {
+void test('change-report writes a task-bound sidecar and converges on replay', async () => {
   const fixture = summaryFixture();
   try {
     fs.rmSync(fixture.reportPath);
@@ -847,7 +847,7 @@ test('change-report writes a task-bound sidecar and converges on replay', async 
   }
 });
 
-test('change-report recomputes the complete PR after the base advances and rejects tampering', async () => {
+void test('change-report recomputes the complete PR after the base advances and rejects tampering', async () => {
   const fixture = summaryFixture();
   try {
     const taskPath = path.join(taskWorkspaceRoot(fixture.root), 'active', fixture.taskId, 'task.md');
@@ -899,7 +899,7 @@ test('change-report recomputes the complete PR after the base advances and rejec
   }
 });
 
-test('change-report reads task semantics after provider context resolution', async () => {
+void test('change-report reads task semantics after provider context resolution', async () => {
   const fixture = summaryFixture();
   try {
     const taskPath = path.join(taskWorkspaceRoot(fixture.root),  'active', fixture.taskId, 'task.md');
@@ -926,7 +926,7 @@ test('change-report reads task semantics after provider context resolution', asy
   }
 });
 
-test('summary-sync renders the task-bound report and publishes one canonical comment', async () => {
+void test('summary-sync renders the task-bound report and publishes one canonical comment', async () => {
   const fixture = summaryFixture();
   try {
     const result = await syncPullRequestSummary(fixture.taskId, {
@@ -947,7 +947,7 @@ test('summary-sync renders the task-bound report and publishes one canonical com
   }
 });
 
-test('summary-sync rejects a direct final manual-validation writer without coordinator authority', async () => {
+void test('summary-sync rejects a direct final manual-validation writer without coordinator authority', async () => {
   const fixture = summaryFixture();
   try {
     const artifact = path.join(taskWorkspaceRoot(fixture.root),  'active', fixture.taskId, 'manual-validation.md');
@@ -990,7 +990,7 @@ test('summary-sync rejects a direct final manual-validation writer without coord
   }
 });
 
-test('summary-sync sanitizes the template around the canonical placeholder and protects fenced markers', async () => {
+void test('summary-sync sanitizes the template around the canonical placeholder and protects fenced markers', async () => {
   const fixture = summaryFixture();
   const writtenBodies: string[] = [];
   try {
@@ -1021,7 +1021,7 @@ test('summary-sync sanitizes the template around the canonical placeholder and p
   }
 });
 
-test('summary-sync compensates a published comment when the PR head races', async () => {
+void test('summary-sync compensates a published comment when the PR head races', async () => {
   const fixture = summaryFixture();
   const deleteCalls = { value: 0 };
   try {
@@ -1046,7 +1046,7 @@ test('summary-sync compensates a published comment when the PR head races', asyn
   }
 });
 
-test('summary-sync compensates a published comment when post-write inspection fails', async () => {
+void test('summary-sync compensates a published comment when post-write inspection fails', async () => {
   const fixture = summaryFixture();
   const deleteCalls = { value: 0 };
   const commentWrites = { value: 0 };
@@ -1074,7 +1074,7 @@ test('summary-sync compensates a published comment when post-write inspection fa
   }
 });
 
-test('PR comment core restores an updated summary when the post-write snapshot check fails', async () => {
+void test('PR comment core restores an updated summary when the post-write snapshot check fails', async () => {
   const fixture = summaryFixture();
   const commentWrites = { value: 0 };
   const client = resolvedContextClient(fixture.root, 'success', fixture.baseSha, fixture.headSha, {
@@ -1101,7 +1101,7 @@ test('PR comment core restores an updated summary when the post-write snapshot c
   }
 });
 
-test('summary-sync does not soften an unverifiable compensation into primary-result success', async () => {
+void test('summary-sync does not soften an unverifiable compensation into primary-result success', async () => {
   const fixture = summaryFixture();
   const deleteCalls = { value: 0 };
   try {
@@ -1127,7 +1127,7 @@ test('summary-sync does not soften an unverifiable compensation into primary-res
   }
 });
 
-test('summary-sync rechecks the PR head before returning no-op', async () => {
+void test('summary-sync rechecks the PR head before returning no-op', async () => {
   const fixture = summaryFixture();
   const commentWrites = { value: 0 };
   try {
@@ -1160,7 +1160,7 @@ test('summary-sync rechecks the PR head before returning no-op', async () => {
   }
 });
 
-test('summary-sync re-reads task semantics after provider context resolution', async () => {
+void test('summary-sync re-reads task semantics after provider context resolution', async () => {
   const fixture = summaryFixture();
   try {
     const taskPath = path.join(taskWorkspaceRoot(fixture.root),  'active', fixture.taskId, 'task.md');
@@ -1184,7 +1184,7 @@ test('summary-sync re-reads task semantics after provider context resolution', a
   }
 });
 
-test('summary-sync strict mode preserves report failures for watch-pr callers', async () => {
+void test('summary-sync strict mode preserves report failures for watch-pr callers', async () => {
   const fixture = summaryFixture();
   try {
     fs.writeFileSync(fixture.reportPath, '{}');
@@ -1206,7 +1206,7 @@ test('summary-sync strict mode preserves report failures for watch-pr callers', 
   }
 });
 
-test('summary-sync strict mode preserves a stale report failure for watch-pr callers', async () => {
+void test('summary-sync strict mode preserves a stale report failure for watch-pr callers', async () => {
   const fixture = summaryFixture();
   try {
     const taskPath = path.join(taskWorkspaceRoot(fixture.root),  'active', fixture.taskId, 'task.md');
@@ -1251,7 +1251,7 @@ for (const scenario of [
     client: (root: string, baseSha: string, headSha: string): GitHubClient => resolvedContextClient(root, 'duplicate', baseSha, headSha)
   }
 ] as const) {
-  test(`summary-sync strict mode preserves ${scenario.name}`, async () => {
+  void test(`summary-sync strict mode preserves ${scenario.name}`, async () => {
     const fixture = summaryFixture();
     try {
       const result = await syncPullRequestSummary(fixture.taskId, {
@@ -1303,7 +1303,7 @@ for (const scenario of [
     client: (root: string, baseSha: string, headSha: string): GitHubClient => resolvedContextClient(root, 'duplicate', baseSha, headSha)
   }
 ] as const) {
-  test(`PR summary ${scenario.name} preserves a known primary PR result as a warning`, async () => {
+  void test(`PR summary ${scenario.name} preserves a known primary PR result as a warning`, async () => {
     const fixture = summaryFixture();
     try {
       const result = await syncPullRequestSummary(fixture.taskId, {

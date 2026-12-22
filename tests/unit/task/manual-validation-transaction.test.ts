@@ -31,7 +31,7 @@ const input = {
   updatedAt: '2026-09-10T00:00:00.000Z'
 };
 
-test('manual-validation transaction enforces pending-first phase order', () => {
+void test('manual-validation transaction enforces pending-first phase order', () => {
   const prepared = createManualValidationTransaction(input);
   const staged = transitionManualValidationTransaction(prepared, 'summary-staged');
   assert.equal(staged.ok, true);
@@ -46,14 +46,14 @@ test('manual-validation transaction enforces pending-first phase order', () => {
   assert.deepEqual(validateManualValidationTransaction(prepared).ok, true);
 });
 
-test('manual-validation transaction accepts only verified committed final state', () => {
+void test('manual-validation transaction accepts only verified committed final state', () => {
   const prepared = createManualValidationTransaction(input);
   const committed = transitionManualValidationTransaction(prepared, 'committed', { eventAppended: true, committedReceipt: 'f'.repeat(64), postWriteVerified: true });
   assert.equal(committed.ok, false);
   if (!committed.ok) assert.equal(committed.error.code, 'MANUAL_VALIDATION_TRANSACTION_PHASE_INVALID');
 });
 
-test('manual-validation transaction validates shape before expected identity', () => {
+void test('manual-validation transaction validates shape before expected identity', () => {
   const prepared = createManualValidationTransaction(input);
   const invalidPhase = validateManualValidationTransaction(
     { ...prepared, phase: 'unknown' },
@@ -71,7 +71,7 @@ test('manual-validation transaction validates shape before expected identity', (
   if (!wrongIdentity.ok) assert.equal(wrongIdentity.error.code, 'MANUAL_VALIDATION_TRANSACTION_IDENTITY_MISMATCH');
 });
 
-test('manual-validation retry starts a clean next attempt', () => {
+void test('manual-validation retry starts a clean next attempt', () => {
   const prepared = createManualValidationTransaction(input);
   const staged = transitionManualValidationTransaction(prepared, 'summary-staged');
   assert.equal(staged.ok, true);
@@ -97,7 +97,7 @@ test('manual-validation retry starts a clean next attempt', () => {
   assert.equal(retried.value.error, null);
 });
 
-test('manual-validation generation archive is retryable after an interrupted receipt move', () => {
+void test('manual-validation generation archive is retryable after an interrupted receipt move', () => {
   const taskDir = createTempDir('manual-validation-generation-');
   const stateDir = path.join(taskDir, '.manual-validation');
   const historyDir = path.join(stateDir, 'history');
@@ -134,7 +134,7 @@ test('manual-validation generation archive is retryable after an interrupted rec
   assert.equal(fs.existsSync(path.join(historyDir, `transaction-${transaction.transactionId}-attempt-${transaction.attempt}.json`)), true);
 });
 
-test('manual-validation generation archive rejects an invalid history receipt', () => {
+void test('manual-validation generation archive rejects an invalid history receipt', () => {
   const taskDir = createTempDir('manual-validation-generation-invalid-');
   const stateDir = path.join(taskDir, '.manual-validation');
   const historyDir = path.join(stateDir, 'history');

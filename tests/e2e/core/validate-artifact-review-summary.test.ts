@@ -42,7 +42,7 @@ async function check(scenario: (typeof scenarios)[number], taskDir: string) {
 }
 
 for (const [index, scenario] of scenarios.entries()) {
-  test(`${scenario.skill} review-summary gate rejects placeholders`, async () => {
+  void test(`${scenario.skill} review-summary gate rejects placeholders`, async () => {
     const taskDir = fixture(scenario, `## Review Summary
 
 - **Overall Verdict**: Approved
@@ -51,7 +51,7 @@ for (const [index, scenario] of scenarios.entries()) {
     assert.equal((await check(scenario, taskDir)).status, 'fail');
   });
 
-  test(`${scenario.skill} review-summary gate compares numeric counts with its ledger stage`, async () => {
+  void test(`${scenario.skill} review-summary gate compares numeric counts with its ledger stage`, async () => {
     const summary = index % 2 === 0
       ? `## 审查摘要
 

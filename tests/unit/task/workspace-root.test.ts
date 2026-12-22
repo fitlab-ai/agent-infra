@@ -9,7 +9,7 @@ import { resolveShortIdReadOnly } from '../../../lib/task/short-id.ts';
 import { taskViewForManifest } from '../../../lib/sandbox/control/task-view.ts';
 import { createTaskWorkspaceFixture, taskWorkspaceRoot } from '../../helpers.ts';
 
-test('host task workspace root is deterministic for a project and isolated between projects', () => {
+void test('host task workspace root is deterministic for a project and isolated between projects', () => {
   const first = resolveTaskWorkspaceLayout({ project: 'agent-infra', boundary: 'host', home: '/home/dev' });
   const other = resolveTaskWorkspaceLayout({ project: 'other', boundary: 'host', home: '/home/dev' });
   assert.equal(first.root, path.join('/home/dev', '.agent-infra/task-workspaces/agent-infra'));
@@ -17,13 +17,13 @@ test('host task workspace root is deterministic for a project and isolated betwe
   assert.equal(first.shortIds, path.join(first.active, '.short-ids.json'));
 });
 
-test('container task root is separate from the project checkout', () => {
+void test('container task root is separate from the project checkout', () => {
   const layout = resolveTaskWorkspaceLayout({ project: 'agent-infra', boundary: 'container' });
   assert.equal(layout.root, '/task-workspace');
   assert.equal(path.posix.relative('/workspace', layout.root).startsWith('..'), true);
 });
 
-test('verified sandbox markers select the container boundary for both permission modes', (t) => {
+void test('verified sandbox markers select the container boundary for both permission modes', (t) => {
   const fixture = createTaskWorkspaceFixture('workspace-root-boundary-');
   const prior = new Map<string, string | undefined>();
   prior.set('AGENT_INFRA_CONTROL_STATUS_DIR', process.env.AGENT_INFRA_CONTROL_STATUS_DIR);
@@ -104,14 +104,14 @@ test('verified sandbox markers select the container boundary for both permission
   }
 });
 
-test('project keys cannot escape the per-project root', () => {
+void test('project keys cannot escape the per-project root', () => {
   for (const project of ['', '.', '..', '../outside', 'a/b', 'a\\b', 'bad\nkey']) {
     assert.throws(() => resolveTaskWorkspaceLayout({ project, boundary: 'host', home: '/home/dev' }), TypeError);
   }
   assert.throws(() => resolveTaskWorkspaceLayout({ project: 'project', boundary: 'host', home: 'relative-home' }), /absolute path/u);
 });
 
-test('task workspace fixtures keep multiple repos independently addressable under one isolated HOME', () => {
+void test('task workspace fixtures keep multiple repos independently addressable under one isolated HOME', () => {
   const home = process.env.AGENT_INFRA_TEST_HOME;
   const first = createTaskWorkspaceFixture('workspace-root-first-');
   const second = createTaskWorkspaceFixture('workspace-root-second-');

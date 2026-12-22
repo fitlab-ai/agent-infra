@@ -46,7 +46,7 @@ function reportSampleHeadings(content: string): string[] {
   return [...reportSample(content).matchAll(/^## (.+)$/gm)].map((match) => match[1]!);
 }
 
-test("all SKILL.md files have valid frontmatter", () => {
+void test("all SKILL.md files have valid frontmatter", () => {
   skillDocFiles.forEach((relativePath) => {
     const frontmatter = parseFrontmatter(relativePath);
     const skillName = path.basename(path.dirname(relativePath));
@@ -57,7 +57,7 @@ test("all SKILL.md files have valid frontmatter", () => {
   });
 });
 
-test("Git and release consumers keep write commands behind typed workflow intents", () => {
+void test("Git and release consumers keep write commands behind typed workflow intents", () => {
   const consumers = ["commit", "create-pr", "watch-pr", "release", "post-release", "complete-task", "code-task"];
   const mutatingGit = /^\s*git\s+(?:add|commit|push|tag|checkout|switch|reset)\b/m;
   for (const skill of consumers) {
@@ -74,7 +74,7 @@ test("Git and release consumers keep write commands behind typed workflow intent
   for (const relativePath of skillDocPaths("create-pr")) assert.match(read(relativePath), /task-delivery/);
 });
 
-test("release skills keep staging, publishing, and versioned follow-up commands ordered", () => {
+void test("release skills keep staging, publishing, and versioned follow-up commands ordered", () => {
   for (const relativePath of skillDocPaths("release")) {
     const content = read(relativePath);
     const prepare = content.indexOf("release-workflow prepare {version}");
@@ -103,7 +103,7 @@ test("release skills keep staging, publishing, and versioned follow-up commands 
   }
 });
 
-test("post-release command templates expose and forward one version argument", () => {
+void test("post-release command templates expose and forward one version argument", () => {
   assert.equal(commandSpecs["post-release"]?.usage, "<version>");
   for (const relativePath of [
     "templates/.claude/commands/post-release.en.md",
@@ -117,7 +117,7 @@ test("post-release command templates expose and forward one version argument", (
   ]) assert.match(read(relativePath), /\$ARGUMENTS/, relativePath);
 });
 
-test("complete-manual-validation skill docs retain completion control structures", () => {
+void test("complete-manual-validation skill docs retain completion control structures", () => {
   skillDocPaths("complete-manual-validation").forEach((relativePath) => {
     const content = read(relativePath);
     const gateCommand = "agent-infra-internal task-verify {task-id} manual-validation.completed";
@@ -145,7 +145,7 @@ test("complete-manual-validation skill docs retain completion control structures
   });
 });
 
-test("SKILL.md reference paths point to existing files", () => {
+void test("SKILL.md reference paths point to existing files", () => {
   skillDocFiles.forEach((relativePath) => {
     const content = read(relativePath);
     const references = [...content.matchAll(/reference\/[A-Za-z0-9./-]+\.md/g)]
@@ -163,7 +163,7 @@ test("SKILL.md reference paths point to existing files", () => {
 
 const SKILL_SOFT_LINE_LIMIT = 300;
 
-test("source SKILL.md files stay within the soft size limit", (t) => {
+void test("source SKILL.md files stay within the soft size limit", (t) => {
   listSkillNames().forEach((name) => {
     const relativePath = `.agents/skills/${name}/SKILL.md`;
     const lineCount = read(relativePath).split("\n").length;
@@ -176,7 +176,7 @@ test("source SKILL.md files stay within the soft size limit", (t) => {
   });
 });
 
-test("workflow state-check consumers use the typed task snapshot entrypoint", () => {
+void test("workflow state-check consumers use the typed task snapshot entrypoint", () => {
   [
     "analyze-task",
     "review-analysis",
@@ -197,7 +197,7 @@ test("workflow state-check consumers use the typed task snapshot entrypoint", ()
   });
 });
 
-test("lifecycle report producers reference the shared evidence rule", () => {
+void test("lifecycle report producers reference the shared evidence rule", () => {
   const reportSkills = [
     "analyze-task",
     "plan-task",
@@ -254,7 +254,7 @@ test("lifecycle report producers reference the shared evidence rule", () => {
   });
 });
 
-test("task verification consumers reference the shared output rule", () => {
+void test("task verification consumers reference the shared output rule", () => {
   const consumers = [
     "analyze-task", "block-task", "cancel-task", "code-task", "commit",
     "complete-manual-validation", "complete-task", "create-pr", "create-task",
@@ -272,7 +272,7 @@ test("task verification consumers reference the shared output rule", () => {
   }
 });
 
-test("local artifact recovery rules expose the shared transaction contract structurally", () => {
+void test("local artifact recovery rules expose the shared transaction contract structurally", () => {
   for (const relativePath of [
     ".agents/rules/local-artifact-repair.md",
     "templates/.agents/rules/local-artifact-repair.en.md",
@@ -288,7 +288,7 @@ test("local artifact recovery rules expose the shared transaction contract struc
   }
 });
 
-test("review skills declare one initial finalizer before their completion event", () => {
+void test("review skills declare one initial finalizer before their completion event", () => {
   const stages = [
     { skill: "review-analysis", stage: "analysis" },
     { skill: "review-plan", stage: "plan" },
@@ -327,7 +327,7 @@ test("review skills declare one initial finalizer before their completion event"
   }
 });
 
-test("review skills preflight before writing their ledgers", () => {
+void test("review skills preflight before writing their ledgers", () => {
   const stages = [
     { skill: "review-analysis", stage: "analysis" },
     { skill: "review-plan", stage: "plan" },
@@ -349,7 +349,7 @@ test("review skills preflight before writing their ledgers", () => {
   }
 });
 
-test("review skills publish non-advancing finalizer results before same-stage routing", () => {
+void test("review skills publish non-advancing finalizer results before same-stage routing", () => {
   const stages = [
     { skill: "review-analysis", stage: "analysis" },
     { skill: "review-plan", stage: "plan" },
@@ -371,7 +371,7 @@ test("review skills publish non-advancing finalizer results before same-stage ro
   }
 });
 
-test("review output templates expose result-preserving stop fields", () => {
+void test("review output templates expose result-preserving stop fields", () => {
   const paths = [
     ...["review-analysis", "review-plan", "review-code"].map(
       (name) => `.agents/skills/${name}/reference/output-templates.md`
@@ -392,7 +392,7 @@ test("review output templates expose result-preserving stop fields", () => {
   });
 });
 
-test("review skills reuse one finalized unresolved-count snapshot for completion events", () => {
+void test("review skills reuse one finalized unresolved-count snapshot for completion events", () => {
   const reviewFamilies = [
     { name: "review-analysis", stage: "analysis", event: "review-analysis.completed" },
     { name: "review-plan", stage: "plan", event: "review-plan.completed" },
@@ -434,7 +434,7 @@ test("review skills reuse one finalized unresolved-count snapshot for completion
   });
 });
 
-test("review report templates expose unresolved-count placeholders exactly once", () => {
+void test("review report templates expose unresolved-count placeholders exactly once", () => {
   const reportTemplates = [
     ...["review-analysis", "review-plan", "review-code"].map(
       (name) => `.agents/skills/${name}/reference/report-template.md`
@@ -458,7 +458,7 @@ test("review report templates expose unresolved-count placeholders exactly once"
   });
 });
 
-test("report templates preserve the registry-defined section order", () => {
+void test("report templates preserve the registry-defined section order", () => {
   const templates: Array<{ family: "code" | "review-analysis" | "review-plan" | "review-code"; locale: "zh" | "en"; relativePath: string }> = [
     { family: "code", locale: "zh", relativePath: ".agents/skills/code-task/reference/report-template.md" },
     { family: "code", locale: "zh", relativePath: "templates/.agents/skills/code-task/reference/report-template.zh-CN.md" },
@@ -493,7 +493,7 @@ test("report templates preserve the registry-defined section order", () => {
   });
 });
 
-test("review report samples match registry titles and keep summary fields before qualification audit", () => {
+void test("review report samples match registry titles and keep summary fields before qualification audit", () => {
   const templates: Array<{ family: "review-analysis" | "review-plan" | "review-code"; locale: "zh" | "en"; relativePath: string }> = [
     { family: "review-analysis", locale: "zh", relativePath: ".agents/skills/review-analysis/reference/report-template.md" },
     { family: "review-analysis", locale: "zh", relativePath: "templates/.agents/skills/review-analysis/reference/report-template.zh-CN.md" },
@@ -538,7 +538,7 @@ test("review report samples match registry titles and keep summary fields before
   });
 });
 
-test("workflow verification consumers declare their business verification events", () => {
+void test("workflow verification consumers declare their business verification events", () => {
   const expectations: Record<string, string[]> = {
     "analyze-task": ["analyze.awaiting-input", "analyze.completed"],
     "review-analysis": ["review-analysis.completed"],
@@ -574,7 +574,7 @@ test("workflow verification consumers declare their business verification events
   });
 });
 
-test("workflow artifact gates require state check evidence", () => {
+void test("workflow artifact gates require state check evidence", () => {
   const sectionExpectations: Record<string, { en: string[]; zh: string[] }> = {
     "analyze-task": { en: ["State Check"], zh: ["状态核对"] },
     "review-analysis": { en: ["State Check", "Evidence", "Self-Doubt"], zh: ["状态核对", "证据原文", "自我质疑"] },
@@ -625,7 +625,7 @@ test("workflow artifact gates require state check evidence", () => {
   });
 });
 
-test("complete-task state-check evidence accepts portable transcript markers", () => {
+void test("complete-task state-check evidence accepts portable transcript markers", () => {
   [
     ".agents/skills/complete-task/config/verify.json",
     "templates/.agents/skills/complete-task/config/verify.en.json",
@@ -644,7 +644,7 @@ test("complete-task state-check evidence accepts portable transcript markers", (
   });
 });
 
-test("workflow verify configs reject invalid multiline flag patterns", () => {
+void test("workflow verify configs reject invalid multiline flag patterns", () => {
   listFilesRecursive(".agents/skills")
     .concat(listFilesRecursive("templates/.agents/skills"))
     .filter((relativePath) => /\/config\/verify(\.[\w-]+)?\.json$/.test(relativePath))
@@ -663,7 +663,7 @@ test("workflow verify configs reject invalid multiline flag patterns", () => {
     });
 });
 
-test("workflow verify config language variants keep only artifact language fields different", () => {
+void test("workflow verify config language variants keep only artifact language fields different", () => {
   const skills = [
     "analyze-task",
     "review-analysis",
@@ -701,7 +701,7 @@ test("workflow verify config language variants keep only artifact language field
 
 });
 
-test("workflow report templates include evidence sections", () => {
+void test("workflow report templates include evidence sections", () => {
   const reportTemplateCases: Array<[string, string, string]> = [
     [".agents/skills/code-task/reference/report-template.md", "## 状态核对", "## 证据原文"],
     [".agents/skills/review-analysis/reference/report-template.md", "## 状态核对", "## 证据原文"],
@@ -725,7 +725,7 @@ test("workflow report templates include evidence sections", () => {
   });
 });
 
-test("code-task report and task templates expose implementation input identity", () => {
+void test("code-task report and task templates expose implementation input identity", () => {
   for (const [relativePath, heading] of [
     [".agents/skills/code-task/reference/report-template.md", "## 实现输入"],
     ["templates/.agents/skills/code-task/reference/report-template.zh-CN.md", "## 实现输入"],
@@ -745,7 +745,7 @@ test("code-task report and task templates expose implementation input identity",
   }
 });
 
-test("review report templates include the self-doubt section", () => {
+void test("review report templates include the self-doubt section", () => {
   const selfDoubtCases: Array<[string, string]> = [
     [".agents/skills/review-analysis/reference/report-template.md", "## 自我质疑"],
     [".agents/skills/review-plan/reference/report-template.md", "## 自我质疑"],
@@ -763,7 +763,7 @@ test("review report templates include the self-doubt section", () => {
   });
 });
 
-test("review report templates record the reviewed artifact", () => {
+void test("review report templates record the reviewed artifact", () => {
   // Each review stage's report template must demonstrate the actually reviewed
   // upstream artifact as a backtick-wrapped filename in the Review Input field,
   // not only the `{...-artifact}` placeholder, so the recorded-artifact contract
@@ -813,7 +813,7 @@ test("review report templates record the reviewed artifact", () => {
   });
 });
 
-test("review skills and criteria reference the shared review method", () => {
+void test("review skills and criteria reference the shared review method", () => {
   const reviewSkills = ["review-analysis", "review-plan", "review-code"];
   const relativePaths = reviewSkills.flatMap((skill) => [
     `.agents/skills/${skill}/SKILL.md`,
@@ -835,7 +835,7 @@ test("review skills and criteria reference the shared review method", () => {
   });
 });
 
-test("lifecycle producer skills reference the shared synchronized-content rule", () => {
+void test("lifecycle producer skills reference the shared synchronized-content rule", () => {
   const producerSkills = [
     "create-task",
     "analyze-task",
@@ -861,7 +861,7 @@ test("lifecycle producer skills reference the shared synchronized-content rule",
   });
 });
 
-test("review method risk-lens references resolve in every language variant", () => {
+void test("review method risk-lens references resolve in every language variant", () => {
   const methodFiles = [
     ".agents/rules/review-method.md",
     "templates/.agents/rules/review-method.en.md",
@@ -882,7 +882,7 @@ test("review method risk-lens references resolve in every language variant", () 
   });
 });
 
-test("review report templates expose shared coverage, traceability, and finding structures", () => {
+void test("review report templates expose shared coverage, traceability, and finding structures", () => {
   const reportCases = ["review-analysis", "review-plan", "review-code"].flatMap((skill) => [
     { relativePath: `.agents/skills/${skill}/reference/report-template.md`, coverage: "检视覆盖声明", trace: "追踪矩阵" },
     { relativePath: `templates/.agents/skills/${skill}/reference/report-template.zh-CN.md`, coverage: "检视覆盖声明", trace: "追踪矩阵" },
@@ -920,7 +920,7 @@ test("review report templates expose shared coverage, traceability, and finding 
   });
 });
 
-test("review-analysis report templates expose stage-specific coverage structures", () => {
+void test("review-analysis report templates expose stage-specific coverage structures", () => {
   const reportCases: Array<[string, string]> = [
     [".agents/skills/review-analysis/reference/report-template.md", "需求分析专项覆盖"],
     ["templates/.agents/skills/review-analysis/reference/report-template.zh-CN.md", "需求分析专项覆盖"],
@@ -954,7 +954,7 @@ test("review-analysis report templates expose stage-specific coverage structures
   });
 });
 
-test("review-plan report templates expose architecture coverage structures", () => {
+void test("review-plan report templates expose architecture coverage structures", () => {
   const reportCases: Array<[string, string]> = [
     [".agents/skills/review-plan/reference/report-template.md", "技术方案架构覆盖"],
     ["templates/.agents/skills/review-plan/reference/report-template.zh-CN.md", "技术方案架构覆盖"],
@@ -996,7 +996,7 @@ test("review-plan report templates expose architecture coverage structures", () 
   });
 });
 
-test("review-code report templates expose implementation coverage structures", () => {
+void test("review-code report templates expose implementation coverage structures", () => {
   const reportCases: Array<[string, string]> = [
     [".agents/skills/review-code/reference/report-template.md", "代码实现专项覆盖"],
     ["templates/.agents/skills/review-code/reference/report-template.zh-CN.md", "代码实现专项覆盖"],
@@ -1044,7 +1044,7 @@ test("review-code report templates expose implementation coverage structures", (
   });
 });
 
-test("review-code templates separate reviewed commit from committed-range diff base", () => {
+void test("review-code templates separate reviewed commit from committed-range diff base", () => {
   for (const relativePath of [
     ".agents/skills/review-code/SKILL.md",
     "templates/.agents/skills/review-code/SKILL.zh-CN.md",
@@ -1065,7 +1065,7 @@ test("review-code templates separate reviewed commit from committed-range diff b
   }
 });
 
-test("review-code risk lenses and cross-platform reference chain stay complete", () => {
+void test("review-code risk lenses and cross-platform reference chain stay complete", () => {
   const methodFiles = [
     ".agents/rules/review-method.md",
     "templates/.agents/rules/review-method.en.md",
@@ -1119,7 +1119,7 @@ test("review-code risk lenses and cross-platform reference chain stay complete",
   );
 });
 
-test("review verify configs select their review schema", () => {
+void test("review verify configs select their review schema", () => {
   for (const skill of ["review-analysis", "review-plan", "review-code"]) {
     for (const relativePath of [
                                              `.agents/skills/${skill}/config/verify.json`,
@@ -1131,7 +1131,7 @@ test("review verify configs select their review schema", () => {
   }
 });
 
-test("review-analysis verify configs select the analysis schema", () => {
+void test("review-analysis verify configs select the analysis schema", () => {
   for (const relativePath of [
                                           ".agents/skills/review-analysis/config/verify.json",
                                           "templates/.agents/skills/review-analysis/config/verify.zh-CN.json",
@@ -1141,7 +1141,7 @@ test("review-analysis verify configs select the analysis schema", () => {
   }
 });
 
-test("review-plan verify configs select the plan schema", () => {
+void test("review-plan verify configs select the plan schema", () => {
   for (const relativePath of [
                                           ".agents/skills/review-plan/config/verify.json",
                                           "templates/.agents/skills/review-plan/config/verify.zh-CN.json",
@@ -1151,7 +1151,7 @@ test("review-plan verify configs select the plan schema", () => {
   }
 });
 
-test("review-code verify configs select the code schema", () => {
+void test("review-code verify configs select the code schema", () => {
   for (const relativePath of [
                                           ".agents/skills/review-code/config/verify.json",
                                           "templates/.agents/skills/review-code/config/verify.zh-CN.json",
@@ -1161,7 +1161,7 @@ test("review-code verify configs select the code schema", () => {
   }
 });
 
-test("review criteria require checking missed human-decision markings", () => {
+void test("review criteria require checking missed human-decision markings", () => {
   const criteriaFiles = [
     ".agents/skills/review-analysis/reference/review-criteria.md",
     ".agents/skills/review-plan/reference/review-criteria.md",
@@ -1185,7 +1185,7 @@ test("review criteria require checking missed human-decision markings", () => {
   });
 });
 
-test("review output guidance defines a pending human-decision pre-block", () => {
+void test("review output guidance defines a pending human-decision pre-block", () => {
   // The shared block is defined once in next-step-output.md (source + both mirrors).
   const ruleSources: Array<[string, string]> = [
     [".agents/rules/next-step-output.md", "## 人工裁决待办前置块"],
@@ -1216,7 +1216,7 @@ test("review output guidance defines a pending human-decision pre-block", () => 
   });
 });
 
-test("workflow skill output instructions align with state check artifact gates", () => {
+void test("workflow skill output instructions align with state check artifact gates", () => {
   const analyzeTaskCases: Array<[string, string]> = [
     [".agents/skills/analyze-task/SKILL.md", "## 状态核对"],
     ["templates/.agents/skills/analyze-task/SKILL.zh-CN.md", "## 状态核对"],
@@ -1248,14 +1248,14 @@ test("workflow skill output instructions align with state check artifact gates",
   });
 });
 
-test("local test skill documents smoke / core / full layered commands", () => {
+void test("local test skill documents smoke / core / full layered commands", () => {
   const content = read(".agents/skills/test/SKILL.md");
   assert.match(content, /npm run test:smoke/, "SKILL should document the smoke layer");
   assert.match(content, /npm run test:core/, "SKILL should document the core layer");
   assert.match(content, /npm test/, "SKILL should still document the full layer");
 });
 
-test("skill command templates declare adapter metadata and references", () => {
+void test("skill command templates declare adapter metadata and references", () => {
   const skills = listSkillNames().filter((skill) =>
     exists(`templates/.agents/skills/${skill}/SKILL.en.md`) ||
     exists(`templates/.agents/skills/${skill}/SKILL.zh-CN.md`) ||
@@ -1314,7 +1314,7 @@ test("skill command templates declare adapter metadata and references", () => {
   });
 });
 
-test("skills that write timestamps require date command guidance", () => {
+void test("skills that write timestamps require date command guidance", () => {
   const portableTimestampCommand =
     `date "+%Y-%m-%d %H:%M:%S%z" | sed 's/\\([+-][0-9][0-9]\\)\\([0-9][0-9]\\)$/\\1:\\2/'`;
   const timestampSkills = [
@@ -1338,7 +1338,7 @@ test("skills that write timestamps require date command guidance", () => {
   });
 });
 
-test("artifact lifecycle skills use core context and events in every language variant", () => {
+void test("artifact lifecycle skills use core context and events in every language variant", () => {
   for (const skill of ["analyze-task", "review-analysis", "plan-task", "review-plan", "code-task", "review-code", "complete-manual-validation", "run-manual-validation"]) {
     for (const relativePath of skillDocPaths(skill)) {
       const content = read(relativePath);
@@ -1348,7 +1348,7 @@ test("artifact lifecycle skills use core context and events in every language va
   }
 });
 
-test("artifact lifecycle skill reuse branches use a supported disposition", () => {
+void test("artifact lifecycle skill reuse branches use a supported disposition", () => {
   const reuseDispositions = ["reuse"] as const satisfies readonly ArtifactDisposition[];
 
   for (const skill of ["analyze-task", "review-analysis", "plan-task", "review-plan", "code-task", "review-code"]) {
@@ -1361,7 +1361,7 @@ test("artifact lifecycle skill reuse branches use a supported disposition", () =
   }
 });
 
-test("executor skills hand finalizer digests to their completed events", () => {
+void test("executor skills hand finalizer digests to their completed events", () => {
   const stages = [
     { skill: "analyze-task", family: "analysis", artifact: "analysis-artifact", event: "analyze.completed" },
     { skill: "plan-task", family: "plan", artifact: "plan-artifact", event: "plan.completed" },
@@ -1385,7 +1385,7 @@ test("executor skills hand finalizer digests to their completed events", () => {
   }
 });
 
-test("review handshake skills submit ledger changes through structured intents", () => {
+void test("review handshake skills submit ledger changes through structured intents", () => {
   for (const skill of ["review-analysis", "review-plan", "review-code"]) {
     for (const relativePath of skillDocPaths(skill)) {
       const content = read(relativePath);
@@ -1408,7 +1408,7 @@ test("review handshake skills submit ledger changes through structured intents",
   }
 });
 
-test("review skill reports keep advisories outside the finding ledger", () => {
+void test("review skill reports keep advisories outside the finding ledger", () => {
   for (const skill of ["review-analysis", "review-plan", "review-code"]) {
     const localConfig = JSON.parse(read(`.agents/skills/${skill}/config/verify.json`));
     assert.equal(localConfig.checks.artifact.schema, skill);
@@ -1426,7 +1426,7 @@ test("review skill reports keep advisories outside the finding ledger", () => {
   }
 });
 
-test("review output templates reserve cross-stage commands for an advanceable ledger", () => {
+void test("review output templates reserve cross-stage commands for an advanceable ledger", () => {
   const nextSkillByReview: Record<string, string> = {
     "review-analysis": "plan-task",
     "review-plan": "code-task"
@@ -1480,7 +1480,7 @@ test("review output templates reserve cross-stage commands for an advanceable le
   }
 });
 
-test("workflow warning producers submit warnings through the internal CLI", () => {
+void test("workflow warning producers submit warnings through the internal CLI", () => {
   const producerDocs = [
     ".agents/rules/issue-sync.md",
     ".agents/rules/pr-sync.md",
@@ -1505,7 +1505,7 @@ test("workflow warning producers submit warnings through the internal CLI", () =
   });
 });
 
-test("workflow skill docs update task comments before publishing artifact comments", () => {
+void test("workflow skill docs update task comments before publishing artifact comments", () => {
   const orderedCommentSkills: Array<[string, string]> = [
     ["analyze-task", "{analysis-artifact}"],
     ["plan-task", "{plan-artifact}"],
@@ -1529,7 +1529,7 @@ test("workflow skill docs update task comments before publishing artifact commen
   });
 });
 
-test("run-manual-validation publishes the task projection before verification", () => {
+void test("run-manual-validation publishes the task projection before verification", () => {
   const taskSync = "platform-comment sync {task-id} --kind task --agent {standard-agent-token}";
   const completed = "task-event {task-id} validation-run.completed";
   const verify = "task-verify {task-id} validation-run.completed --artifact {artifact}";
@@ -1548,7 +1548,7 @@ test("run-manual-validation publishes the task projection before verification", 
   });
 });
 
-test("run-manual-validation keeps discovery, reporting, and verification structures aligned", () => {
+void test("run-manual-validation keeps discovery, reporting, and verification structures aligned", () => {
   const skillVariants = skillDocPaths("run-manual-validation");
   const referenceVariants = [
     ".agents/skills/run-manual-validation/reference/discovery-and-execution.md",
@@ -1601,7 +1601,7 @@ test("run-manual-validation keeps discovery, reporting, and verification structu
   });
 });
 
-test("review-pr keeps the sync -> write-back -> re-sync -> verify closed-loop order (PL-8)", () => {
+void test("review-pr keeps the sync -> write-back -> re-sync -> verify closed-loop order (PL-8)", () => {
   const variants = [
     ".agents/skills/review-pr/SKILL.md",
     "templates/.agents/skills/review-pr/SKILL.zh-CN.md",
@@ -1640,7 +1640,7 @@ test("review-pr keeps the sync -> write-back -> re-sync -> verify closed-loop or
   });
 });
 
-test("review-pr publisher commands bind task-scoped bodies to their canonical artifact", () => {
+void test("review-pr publisher commands bind task-scoped bodies to their canonical artifact", () => {
   const variants = [
     ".agents/skills/review-pr/SKILL.md",
     "templates/.agents/skills/review-pr/SKILL.zh-CN.md",
@@ -1656,7 +1656,7 @@ test("review-pr publisher commands bind task-scoped bodies to their canonical ar
   });
 });
 
-test("platform workflow docs delegate comment mechanics to internal intents", () => {
+void test("platform workflow docs delegate comment mechanics to internal intents", () => {
   const requiredIntentBySkill: Record<string, string> = {
     "analyze-task": "platform-comment sync {task-id}",
     "block-task": "platform-comment sync {task-id}",
@@ -1681,7 +1681,7 @@ test("platform workflow docs delegate comment mechanics to internal intents", ()
   }
 });
 
-test("import-issue platform configs keep only the invocation condition", () => {
+void test("import-issue platform configs keep only the invocation condition", () => {
   [
     ".agents/skills/import-issue/config/verify.json",
     "templates/.agents/skills/import-issue/config/verify.json"
@@ -1691,7 +1691,7 @@ test("import-issue platform configs keep only the invocation condition", () => {
   });
 });
 
-test("create-pr change reports keep one structured publication contract", () => {
+void test("create-pr change reports keep one structured publication contract", () => {
   for (const relativePath of skillDocPaths("create-pr")) {
     assert.ok(read(relativePath).includes("reference/change-report.md"), `${relativePath} should reference the change-report contract`);
   }
@@ -1712,7 +1712,7 @@ test("create-pr change reports keep one structured publication contract", () => 
   }
 });
 
-test("complete-task splits active preflight checks from completed-state checks", () => {
+void test("complete-task splits active preflight checks from completed-state checks", () => {
   [
     ".agents/skills/complete-task/config/verify.json",
     "templates/.agents/skills/complete-task/config/verify.en.json",
@@ -1726,7 +1726,7 @@ test("complete-task splits active preflight checks from completed-state checks",
   });
 });
 
-test("complete-task docs keep remote preflight before host finalization", () => {
+void test("complete-task docs keep remote preflight before host finalization", () => {
   skillDocPaths("complete-task").forEach((relativePath) => {
     const content = read(relativePath);
     const externalResolve = content.indexOf("platform-pr resolve-external {task-id}");
@@ -1741,7 +1741,7 @@ test("complete-task docs keep remote preflight before host finalization", () => 
   });
 });
 
-test("complete-task external delivery references are present in runtime and bilingual templates", () => {
+void test("complete-task external delivery references are present in runtime and bilingual templates", () => {
   for (const relativePath of [
     ".agents/skills/complete-task/reference/external-delivery.md",
     "templates/.agents/skills/complete-task/reference/external-delivery.zh-CN.md",
@@ -1749,7 +1749,7 @@ test("complete-task external delivery references are present in runtime and bili
   ]) assert.ok(read(relativePath).length > 0, `${relativePath} should exist`);
 });
 
-test("import-issue checklists include the task comment sync step", () => {
+void test("import-issue checklists include the task comment sync step", () => {
   skillDocPaths("import-issue").forEach((relativePath) => {
     const content = read(relativePath);
     const expectedChecklistItem = relativePath.includes(".en.")
@@ -1764,7 +1764,7 @@ test("import-issue checklists include the task comment sync step", () => {
   });
 });
 
-test("analyze-task and plan-task docs require field re-estimation in update step", () => {
+void test("analyze-task and plan-task docs require field re-estimation in update step", () => {
   const targets: Array<[string, string]> = [
     [".agents/skills/analyze-task/SKILL.md", "优先级重估"],
     [".agents/skills/plan-task/SKILL.md", "工作量重估"],
@@ -1785,7 +1785,7 @@ test("analyze-task and plan-task docs require field re-estimation in update step
   });
 });
 
-test("review-code schema locks down Overall Verdict value range", () => {
+void test("review-code schema locks down Overall Verdict value range", () => {
   const verdictPattern = getArtifactSchema("review-code")!.requiredPatterns
     .find((p) => p.includes("Overall Verdict"));
   assert.ok(verdictPattern, "EN verify config should include an Overall Verdict pattern");
@@ -1809,7 +1809,7 @@ test("review-code schema locks down Overall Verdict value range", () => {
   }
 });
 
-test("analyze-task is whitelisted for entry-point clarification in the no-mid-flow rule", () => {
+void test("analyze-task is whitelisted for entry-point clarification in the no-mid-flow rule", () => {
   const ruleVariants = [
     ".agents/rules/no-mid-flow-questions.md",
     "templates/.agents/rules/no-mid-flow-questions.zh-CN.md",
@@ -1844,7 +1844,7 @@ test("analyze-task is whitelisted for entry-point clarification in the no-mid-fl
   );
 });
 
-test("task templates expose the same structured task-input contract", () => {
+void test("task templates expose the same structured task-input contract", () => {
   const variants = [
     [".agents/templates/task.md", "任务输入", ["来源", "已确认事实与证据", "约束", "已确认决策", "候选与否决方案", "验收标准", "未决事项"]],
     ["templates/.agents/templates/task.zh-CN.md", "任务输入", ["来源", "已确认事实与证据", "约束", "已确认决策", "候选与否决方案", "验收标准", "未决事项"]],
@@ -1872,7 +1872,7 @@ test("task templates expose the same structured task-input contract", () => {
   );
 });
 
-test("create-task context capture exposes a structured observable-acceptance contract", () => {
+void test("create-task context capture exposes a structured observable-acceptance contract", () => {
   const variants = [
     ".agents/skills/create-task/reference/context-capture.md",
     "templates/.agents/skills/create-task/reference/context-capture.zh-CN.md",
@@ -1921,7 +1921,7 @@ test("create-task context capture exposes a structured observable-acceptance con
   );
 });
 
-test("import-issue declares a structured title-derivation contract", () => {
+void test("import-issue declares a structured title-derivation contract", () => {
   // Structural guard for the CC-prefix stripping rule (Issue #494). The assertable
   // object is a fenced, language-neutral contract block parsed by key (not prose
   // tokens), so it verifies the strip *direction* and the boundary semantics rather
@@ -1976,7 +1976,7 @@ test("import-issue declares a structured title-derivation contract", () => {
   });
 });
 
-test("commit skill variants preserve the single commit-core structure", () => {
+void test("commit skill variants preserve the single commit-core structure", () => {
   const variants = [
     [".agents/skills/commit/SKILL.md", ".agents/skills/commit/reference/commit-orchestration.md"],
     ["templates/.agents/skills/commit/SKILL.zh-CN.md", "templates/.agents/skills/commit/reference/commit-orchestration.zh-CN.md"],
@@ -2011,7 +2011,7 @@ test("commit skill variants preserve the single commit-core structure", () => {
   });
 });
 
-test("deployed create-issue rule stays byte-identical to its generic zh-CN template", () => {
+void test("deployed create-issue rule stays byte-identical to its generic zh-CN template", () => {
   // create-issue body construction delegates to `ai task issue-body`; the
   // deployed copy is the rendered generic zh-CN baseline. Guard against drift the
   // same way analyze-task / no-mid-flow-questions are guarded above.

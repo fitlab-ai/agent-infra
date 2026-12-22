@@ -76,7 +76,7 @@ function releaseFixture() {
   return root;
 }
 
-test('changed paths parse porcelain v1 status combinations', () => {
+void test('changed paths parse porcelain v1 status combinations', () => {
   const run: CommandRunner = () => result(0, ' M .agents/.airc.json\r\nM  package.json\r\nMM package-lock.json\r\n?? new-file.txt\r\n');
 
   assert.deepEqual(changedPaths('/repo', run), [
@@ -87,13 +87,13 @@ test('changed paths parse porcelain v1 status combinations', () => {
   ]);
 });
 
-test('changed paths reject malformed porcelain v1 records', () => {
+void test('changed paths reject malformed porcelain v1 records', () => {
   const run: CommandRunner = () => result(0, ' M package.json\ninvalid-record\n');
 
   assert.throws(() => changedPaths('/repo', run), /Invalid git status --porcelain=v1 record/);
 });
 
-test('local release facts distinguish exact, ancestor, and divergent tags with bounded post history', () => {
+void test('local release facts distinguish exact, ancestor, and divergent tags with bounded post history', () => {
   const root = releaseFixture();
   try {
     assert.deepEqual(inspectLocalReleaseFacts(root, '1.2.3'), {
@@ -120,7 +120,7 @@ test('local release facts distinguish exact, ancestor, and divergent tags with b
   }
 });
 
-test('post release facts are rebuilt from the commit tree and current Git state', () => {
+void test('post release facts are rebuilt from the commit tree and current Git state', () => {
   const root = releaseFixture();
   try {
     fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ version: '1.2.4-alpha.0' }));
@@ -149,7 +149,7 @@ test('post release facts are rebuilt from the commit tree and current Git state'
   }
 });
 
-test('smoke status binds automatic runs by tag commit and manual runs by exact version title', () => {
+void test('smoke status binds automatic runs by tag commit and manual runs by exact version title', () => {
   const runs = [
     {
       workflowName: 'Post-Release Smoke', displayTitle: 'Post-Release Smoke v1.2.3',
@@ -180,7 +180,7 @@ test('smoke status binds automatic runs by tag commit and manual runs by exact v
   }], '1.2.3', 'tag-sha'), null);
 });
 
-test('post worktree preflight rejects staged, unstaged, and untracked changes', () => {
+void test('post worktree preflight rejects staged, unstaged, and untracked changes', () => {
   for (const kind of ['staged', 'unstaged', 'untracked'] as const) {
     const root = releaseFixture();
     try {
@@ -196,7 +196,7 @@ test('post worktree preflight rejects staged, unstaged, and untracked changes', 
   }
 });
 
-test('unchanged visible transcript skips recorder and tool probes', async () => {
+void test('unchanged visible transcript skips recorder and tool probes', async () => {
   const root = fixture();
   const calls: string[] = [];
   try {
@@ -211,7 +211,7 @@ test('unchanged visible transcript skips recorder and tool probes', async () => 
   }
 });
 
-test('changed visible transcript records into one validated asset generation', async () => {
+void test('changed visible transcript records into one validated asset generation', async () => {
   const root = fixture();
   const calls: string[] = [];
   try {
@@ -247,7 +247,7 @@ function missingRecordingTool(calls: string[], missing: 'vhs' | 'ffmpeg'): Comma
 }
 
 for (const missing of ['vhs', 'ffmpeg'] as const) {
-  test(`changed visible transcript fails closed when ${missing} is unavailable`, async () => {
+  void test(`changed visible transcript fails closed when ${missing} is unavailable`, async () => {
     const root = fixture();
     const calls: string[] = [];
     try {
@@ -265,7 +265,7 @@ for (const missing of ['vhs', 'ffmpeg'] as const) {
   });
 }
 
-test('failed recording does not advance the transcript baseline', async () => {
+void test('failed recording does not advance the transcript baseline', async () => {
   const root = fixture();
   const run: CommandRunner = (_cwd, executable) =>
     executable === 'npm' ? result(1, '', 'recording failed')
@@ -278,7 +278,7 @@ test('failed recording does not advance the transcript baseline', async () => {
   }
 });
 
-test('missing Git LFS fails after transcript collection and before recording tools are probed', async () => {
+void test('missing Git LFS fails after transcript collection and before recording tools are probed', async () => {
   const root = fixture();
   const calls: string[] = [];
   const run: CommandRunner = (_cwd, executable, args) => {
@@ -293,7 +293,7 @@ test('missing Git LFS fails after transcript collection and before recording too
   }
 });
 
-test('invalid demo output fails without advancing the transcript baseline', async () => {
+void test('invalid demo output fails without advancing the transcript baseline', async () => {
   const root = fixture();
   const run: CommandRunner = (cwd, executable, _args, options) => {
     if (executable === 'npm') fs.writeFileSync(path.join(cwd, options?.env?.DEMO_OUTPUT_PATH ?? ''), 'not gif');

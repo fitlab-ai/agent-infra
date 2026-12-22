@@ -2,11 +2,11 @@ import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { execNoInput } from '../../../../lib/exec-no-input.ts';
 
-test('rejects input before starting a process', () => {
+void test('rejects input before starting a process', () => {
   assert.throws(() => execNoInput(process.execPath + '.missing', [], { input: 'payload' } as never), TypeError);
 });
 
-test('returns stdout and forwards stderr, preserving failures', () => {
+void test('returns stdout and forwards stderr, preserving failures', () => {
   let stderr = '';
   mock.method(process.stderr, 'write', ((chunk: string | Uint8Array) => {
     stderr += String(chunk);

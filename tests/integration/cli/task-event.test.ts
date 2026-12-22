@@ -1232,7 +1232,7 @@ for (const scenario of [
     title: 'Plan Review', first: 'review-plan.md', second: 'review-plan-r2.md'
   }
 ] as const) {
-  test(`${scenario.family} event completes a supplemental round from its review stage`, () => {
+  void test(`${scenario.family} event completes a supplemental round from its review stage`, () => {
     const f = fixture(scenario.step);
     fs.writeFileSync(path.join(f.dir, scenario.input), lifecycleInput(scenario.input));
     recordFixtureCompletion(f.dir, scenario.input);
@@ -1273,7 +1273,7 @@ for (const scenario of [
   { family: 'review-analysis', step: 'technical-design', input: 'analysis.md' },
   { family: 'review-plan', step: 'requirement-analysis-review', input: 'plan.md' }
 ] as const) {
-  test(`${scenario.family} event is authorized by explicit intent without current-step adjacency`, () => {
+  void test(`${scenario.family} event is authorized by explicit intent without current-step adjacency`, () => {
     const f = fixture(scenario.step);
     fs.writeFileSync(path.join(f.dir, scenario.input), lifecycleInput(scenario.input));
     recordFixtureCompletion(f.dir, scenario.input);
@@ -1340,7 +1340,7 @@ void test('review completion rejects the same missing schema pattern used by fin
 });
 
 for (const scenario of reviewScenarios) {
-  test(`${scenario.family} completion records the reviewed input digest receipt`, () => {
+  void test(`${scenario.family} completion records the reviewed input digest receipt`, () => {
     const f = prepareReview(scenario, []);
     const startedContent = fs.readFileSync(f.file, 'utf8');
     assert.match(startedContent, /^review_input_artifact: /m);
@@ -1356,7 +1356,7 @@ for (const scenario of reviewScenarios) {
 }
 
 for (const scenario of reviewScenarios) {
-  test(`${scenario.family} completes a finalized non-advancing review`, () => {
+  void test(`${scenario.family} completes a finalized non-advancing review`, () => {
     const f = prepareReview(scenario, [
       `| ${scenario.findingId} | ${scenario.stage} | 1 | minor | open | ${scenario.artifact}#finding |`
     ], '需要修改', { blockers: 0, major: 0, minor: 1 });
@@ -1374,7 +1374,7 @@ for (const scenario of reviewScenarios) {
 }
 
 for (const scenario of reviewScenarios) {
-  test(`${scenario.family} preserves a known pending decision during unrelated artifact repair`, () => {
+  void test(`${scenario.family} preserves a known pending decision during unrelated artifact repair`, () => {
     const f = prepareReview(scenario, [
       `| HD-1 | ${scenario.stage} | - | decision | needs-human-decision | ${scenario.artifact}#HD-1 |`
     ], '需要修改');
@@ -1401,7 +1401,7 @@ for (const scenario of reviewScenarios) {
 }
 
 for (const scenario of reviewScenarios) {
-  test(`${scenario.family} rejects input changes after the review artifact is written`, () => {
+  void test(`${scenario.family} rejects input changes after the review artifact is written`, () => {
     const f = prepareReview(scenario, []);
     fs.writeFileSync(path.join(f.dir, scenario.input), lifecycleInput(scenario.input, 'changed\n'));
     const before = fs.readFileSync(f.file);
@@ -1416,7 +1416,7 @@ for (const scenario of reviewScenarios) {
 }
 
 for (const scenario of reviewScenarios) {
-  test(`${scenario.family} rejects approved finding counts that differ from the ${scenario.stage} ledger`, () => {
+  void test(`${scenario.family} rejects approved finding counts that differ from the ${scenario.stage} ledger`, () => {
     const f = prepareReview(scenario, [
       `| ${scenario.findingId} | ${scenario.stage} | 1 | minor | open | ${scenario.artifact}#finding |`
     ]);
@@ -1451,7 +1451,7 @@ void test('approved review completion rejects non-zero finding counts even when 
 });
 
 for (const verdict of ['changes-requested', 'rejected'] as const) {
-  test(`${verdict} review completion rejects finding counts that differ from the ledger`, () => {
+  void test(`${verdict} review completion rejects finding counts that differ from the ledger`, () => {
     const scenario = reviewScenarios[2];
     const f = prepareReview(
       scenario,
@@ -1869,7 +1869,7 @@ void test('code completion uses the plan identity bound by code.started', () => 
 });
 
 for (const scenario of reviewScenarios) {
-  test(`${scenario.family} completion uses the input identity bound by review.started`, () => {
+  void test(`${scenario.family} completion uses the input identity bound by review.started`, () => {
     const f = prepareReview(scenario, []);
     const artifactPath = path.join(f.dir, scenario.artifact);
     fs.writeFileSync(artifactPath, fs.readFileSync(artifactPath, 'utf8').replace(

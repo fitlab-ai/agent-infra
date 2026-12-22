@@ -8,7 +8,7 @@ function row(id: string, stage: ReviewStage, severity: string, status: string): 
   return { id, stage, round: '1', severity, status, evidence: `${id}.md#evidence`, sourceLine: 0 };
 }
 
-test('stage status blocks every unresolved finding severity in every review stage', () => {
+void test('stage status blocks every unresolved finding severity in every review stage', () => {
   const stages: ReviewStage[] = ['analysis', 'plan', 'code'];
   const severities = ['blocker', 'major', 'minor'];
   for (const stage of stages) {
@@ -22,7 +22,7 @@ test('stage status blocks every unresolved finding severity in every review stag
   }
 });
 
-test('stage status allows only existing terminal finding states', () => {
+void test('stage status allows only existing terminal finding states', () => {
   const rows = ['confirmed', 'closed', 'human-decided'].map((status, index) =>
     row(`CD-${index + 1}`, 'code', ['blocker', 'major', 'minor'][index]!, status)
   );
@@ -33,7 +33,7 @@ test('stage status allows only existing terminal finding states', () => {
   assert.equal(result.terminal.length, 3);
 });
 
-test('stage status treats pending decisions as unresolved and ignores other stages', () => {
+void test('stage status treats pending decisions as unresolved and ignores other stages', () => {
   const decision: LedgerRow = {
     id: 'HD-1', stage: 'plan', round: '-', severity: 'decision',
     status: 'needs-human-decision', evidence: 'plan.md#HD-1', sourceLine: 0

@@ -49,7 +49,7 @@ function projectConfig(): Record<string, unknown> {
   };
 }
 
-test('canonical state is normalized before enabled mutation without rewriting sandbox tools', () => {
+void test('canonical state is normalized before enabled mutation without rewriting sandbox tools', () => {
   const root = createTempDir('agent-client-reconcile-plan-');
   try {
     writeTemplates(root);
@@ -86,7 +86,7 @@ test('canonical state is normalized before enabled mutation without rewriting sa
   }
 });
 
-test('canonical state without sandbox stays byte-stable for an unchanged mutation', () => {
+void test('canonical state without sandbox stays byte-stable for an unchanged mutation', () => {
   const root = createTempDir('agent-client-reconcile-no-sandbox-');
   try {
     writeTemplates(root);
@@ -127,7 +127,7 @@ test('canonical state without sandbox stays byte-stable for an unchanged mutatio
   }
 });
 
-test('executor writes planned seeds, commits config atomically, and converges on rerun', () => {
+void test('executor writes planned seeds, commits config atomically, and converges on rerun', () => {
   const root = createTempDir('agent-client-reconcile-apply-');
   try {
     writeTemplates(root);
@@ -168,7 +168,7 @@ test('executor writes planned seeds, commits config atomically, and converges on
   }
 });
 
-test('disabled user-modified seed is protected and config rename failure preserves original config', () => {
+void test('disabled user-modified seed is protected and config rename failure preserves original config', () => {
   const root = createTempDir('agent-client-reconcile-protect-');
   try {
     writeTemplates(root);

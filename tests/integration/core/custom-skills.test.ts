@@ -44,7 +44,7 @@ function parseMarkdownFrontmatter(content: string) {
   return parseYaml(frontmatter);
 }
 
-test("syncTemplates preserves project skills and links registered external skills for command generation", async () => {
+void test("syncTemplates preserves project skills and links registered external skills for command generation", async () => {
   const tmpDir = createTempDir("agent-infra-custom-skills-");
   const sourceRoot = createTempDir("agent-infra-custom-source-");
 
@@ -168,7 +168,7 @@ test("syncTemplates preserves project skills and links registered external skill
   }
 });
 
-test("syncTemplates does not materialize a skill through a symlinked skill target", async () => {
+void test("syncTemplates does not materialize a skill through a symlinked skill target", async () => {
   const tmpDir = createTempDir("agent-infra-custom-symlink-target-");
   try {
     const projectRoot = path.join(tmpDir, "project");

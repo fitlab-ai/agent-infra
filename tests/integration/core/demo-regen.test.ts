@@ -203,7 +203,7 @@ esac
   };
 }
 
-test("normalize-gif-duration distributes delays to hit the target duration", () => {
+void test("normalize-gif-duration distributes delays to hit the target duration", () => {
   const tempDir = createTempDir("normalize-gif-");
   const gifPath = path.join(tempDir, "demo.gif");
 
@@ -231,7 +231,7 @@ test("normalize-gif-duration distributes delays to hit the target duration", () 
   }
 });
 
-test("normalize-gif-duration leaves files without GCE blocks unchanged", () => {
+void test("normalize-gif-duration leaves files without GCE blocks unchanged", () => {
   const tempDir = createTempDir("normalize-gif-");
   const gifPath = path.join(tempDir, "empty.gif");
   const original = Buffer.from("GIF89a\x3B", "binary");
@@ -256,7 +256,7 @@ test("normalize-gif-duration leaves files without GCE blocks unchanged", () => {
   }
 });
 
-test("normalize-gif-duration ignores GCE-like bytes inside image data", () => {
+void test("normalize-gif-duration ignores GCE-like bytes inside image data", () => {
   const tempDir = createTempDir("normalize-gif-");
   const gifPath = path.join(tempDir, "demo.gif");
 
@@ -283,7 +283,7 @@ test("normalize-gif-duration ignores GCE-like bytes inside image data", () => {
   }
 });
 
-test("demo-regen ignores local settings and uses canonical recording parameters", () => {
+void test("demo-regen ignores local settings and uses canonical recording parameters", () => {
   const fixture = setupDemoRegenFixture({ withLocalSettings: true });
   const {
     repoDir,
@@ -309,7 +309,7 @@ test("demo-regen ignores local settings and uses canonical recording parameters"
   }
 });
 
-test("demo-regen works without a local settings tape", () => {
+void test("demo-regen works without a local settings tape", () => {
   const fixture = setupDemoRegenFixture({ withLocalSettings: false });
   const {
     repoDir,
@@ -334,7 +334,7 @@ test("demo-regen works without a local settings tape", () => {
   }
 });
 
-test("demo-regen does not evaluate shell syntax in the local CLI path", () => {
+void test("demo-regen does not evaluate shell syntax in the local CLI path", () => {
   const fixture = setupDemoRegenFixture({ withLocalSettings: false });
   const markerName = `demo-regen-shell-${process.pid}-${Date.now()}`;
   const unsafeRepoDir = path.join(os.tmpdir(), `demo-regen$(touch ${markerName})`);
@@ -371,7 +371,7 @@ cp "$TEST_SOURCE_GIF" assets/demo-init.webm
   }
 });
 
-test("demo-regen replaces the destination only after producing a valid GIF", () => {
+void test("demo-regen replaces the destination only after producing a valid GIF", () => {
   const fixture = setupDemoRegenFixture({ withLocalSettings: false });
   const {
     repoDir,

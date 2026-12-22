@@ -74,14 +74,14 @@ for (const workflowPath of workflowPaths) {
   const yamlText = read(workflowPath);
   const delivery = parseDeliveryStep(yamlText);
 
-  test(`${workflowPath} delivery step declares a pr_tasks list`, () => {
+  void test(`${workflowPath} delivery step declares a pr_tasks list`, () => {
     assert.ok(
       delivery.prTasks.length > 0,
       "expected pr_tasks list to be present and non-empty"
     );
   });
 
-  test(`${workflowPath} delivery step retains local and PR task lists`, () => {
+  void test(`${workflowPath} delivery step retains local and PR task lists`, () => {
     assert.ok(delivery.tasks.length > 0, "expected delivery tasks to be present");
     assert.ok(delivery.prTasks.length > 0, "expected delivery PR tasks to be present");
   });

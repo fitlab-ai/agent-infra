@@ -7,14 +7,14 @@ import { resolvePlatformContext } from '../../../lib/platform/context.ts';
 import { parseGitHubRemote } from '../../../lib/platform/providers/github-provider.ts';
 import { createTempDir } from '../../helpers.ts';
 
-test('GitHub remote parser accepts HTTPS and SCP-like remotes', () => {
+void test('GitHub remote parser accepts HTTPS and SCP-like remotes', () => {
   assert.equal(parseGitHubRemote('https://github.com/acme/widgets.git'), 'acme/widgets');
   assert.equal(parseGitHubRemote('git@github.com:acme/widgets.git'), 'acme/widgets');
   assert.equal(parseGitHubRemote('ssh://git@github.com/acme/widgets'), 'acme/widgets');
   assert.equal(parseGitHubRemote('https://gitlab.com/acme/widgets.git'), null);
 });
 
-test('platform context resolves fork parent and separated capabilities', async () => {
+void test('platform context resolves fork parent and separated capabilities', async () => {
   const root = createTempDir('platform-context-');
   fs.mkdirSync(path.join(root, '.agents'), { recursive: true });
   fs.writeFileSync(path.join(root, '.agents', '.airc.json'), '{"platform":{"type":"github"}}');
@@ -47,7 +47,7 @@ test('platform context resolves fork parent and separated capabilities', async (
   assert.ok(requested.some((entry) => entry.startsWith('api graphql ')));
 });
 
-test('platform context reports a fully resolved read-only probe as no-op', async () => {
+void test('platform context reports a fully resolved read-only probe as no-op', async () => {
   const result = await resolvePlatformContext({
     cwd: process.cwd(),
     platformType: 'github',
@@ -72,7 +72,7 @@ test('platform context reports a fully resolved read-only probe as no-op', async
   assert.equal(result.error, null);
 });
 
-test('GitHub platform rejects unsupported gh versions before API access', async () => {
+void test('GitHub platform rejects unsupported gh versions before API access', async () => {
   let apiCalls = 0;
   const result = await resolvePlatformContext({
     cwd: process.cwd(),
@@ -91,7 +91,7 @@ test('GitHub platform rejects unsupported gh versions before API access', async 
   assert.equal(apiCalls, 0);
 });
 
-test('non-GitHub platform does not probe gh', async () => {
+void test('non-GitHub platform does not probe gh', async () => {
   let versionCalls = 0;
   const result = await resolvePlatformContext({
     cwd: process.cwd(),
@@ -108,7 +108,7 @@ test('non-GitHub platform does not probe gh', async () => {
   assert.equal(versionCalls, 0);
 });
 
-test('platform context returns observable no-op for unsupported platform and missing remote', async () => {
+void test('platform context returns observable no-op for unsupported platform and missing remote', async () => {
   const root = createTempDir('platform-context-');
   fs.mkdirSync(path.join(root, '.agents'), { recursive: true });
   fs.writeFileSync(path.join(root, '.agents', '.airc.json'), '{"platform":{"type":"custom"}}');
@@ -120,13 +120,13 @@ test('platform context returns observable no-op for unsupported platform and mis
   assert.equal(missing.error?.code, 'REMOTE_MISSING');
 });
 
-test('platform context reports an unconfigured external provider as selected-source failure', async () => {
+void test('platform context reports an unconfigured external provider as selected-source failure', async () => {
   const result = await resolvePlatformContext({ cwd: '/tmp/widgets', platformType: 'gitlab-test' });
   assert.equal(result.platform.type, 'gitlab-test');
   assert.equal(result.error?.code, 'PLATFORM_PROVIDER_SOURCE_MISSING');
 });
 
-test('none platform resolves through the built-in no-op strategy without probing GitHub', async () => {
+void test('none platform resolves through the built-in no-op strategy without probing GitHub', async () => {
   const result = await resolvePlatformContext({
     cwd: '/tmp/widgets',
     platformType: 'none',

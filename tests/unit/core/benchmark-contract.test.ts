@@ -46,7 +46,7 @@ function resolvePointer(document: unknown, fragment: string): unknown {
     }, document);
 }
 
-test('benchmark schemas form a closed, versioned Draft-07 contract', () => {
+void test('benchmark schemas form a closed, versioned Draft-07 contract', () => {
   const documents = new Map<string, JsonObject>(
     SCHEMA_FILES.map((file) => [file, readJson(path.join(SCHEMA_DIR, file))])
   );
@@ -93,7 +93,7 @@ test('benchmark schemas form a closed, versioned Draft-07 contract', () => {
   }
 });
 
-test('benchmark schemas encode result, repetition, and comparison invariants', () => {
+void test('benchmark schemas encode result, repetition, and comparison invariants', () => {
   const subject = readJson(path.join(SCHEMA_DIR, 'subject.schema.json'));
   assert.deepEqual(subject.properties.executionMode.enum, [
     'direct-repair',
@@ -118,7 +118,7 @@ test('benchmark schemas encode result, repetition, and comparison invariants', (
   assert.equal(run.oneOf.length, 2);
 });
 
-test('benchmark contract is published and linked from both documentation indexes', () => {
+void test('benchmark contract is published and linked from both documentation indexes', () => {
   const packageJson = readJson(path.join(REPO_ROOT, 'package.json'));
   assert.ok(packageJson.files.includes('lib/'));
 

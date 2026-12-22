@@ -34,7 +34,7 @@ function decision(skillPath: string, path: string) {
   return `# Analysis\n\n${template[1]!.replace('{lifecycle-path}', path)}`;
 }
 
-test('flow decision maps each canonical path to its fixed stage sequence', () => {
+void test('flow decision maps each canonical path to its fixed stage sequence', () => {
   for (const template of SKILL_TEMPLATES) {
     for (const [path, stages] of template.paths) {
       const parsed = parseLifecyclePathDecision(decision(template.path, path), 'analysis.md', 'a'.repeat(64));
@@ -44,7 +44,7 @@ test('flow decision maps each canonical path to its fixed stage sequence', () =>
   }
 });
 
-test('flow decision semantic digest excludes artifact identity and formatting', () => {
+void test('flow decision semantic digest excludes artifact identity and formatting', () => {
   const first = parseLifecyclePathDecision(decision(SKILL_TEMPLATES[0]!.path, '标准路径'), 'analysis.md', 'a'.repeat(64));
   const second = parseLifecyclePathDecision(decision(SKILL_TEMPLATES[0]!.path, 'standard').replaceAll('。', ''), 'analysis-r2.md', 'b'.repeat(64));
   assert.equal(first.status, 'valid');
@@ -52,7 +52,7 @@ test('flow decision semantic digest excludes artifact identity and formatting', 
   if (first.status === 'valid' && second.status === 'valid') assert.equal(first.decision.semanticDigest, second.decision.semanticDigest);
 });
 
-test('missing, duplicate, and unknown flow decisions fail closed', () => {
+void test('missing, duplicate, and unknown flow decisions fail closed', () => {
   assert.equal(parseLifecyclePathDecision('# Analysis\n').status, 'missing');
   assert.equal(parseLifecyclePathDecision(`${decision(SKILL_TEMPLATES[0]!.path, '标准路径')}\n- **本任务路径**：完整路径。\n`).status, 'invalid');
   assert.equal(parseLifecyclePathDecision(decision(SKILL_TEMPLATES[0]!.path, 'experimental')).status, 'invalid');

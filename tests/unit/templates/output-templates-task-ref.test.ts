@@ -34,7 +34,7 @@ for (const file of files) {
   const tokens = [...content.matchAll(TUI_TOKEN)];
   if (tokens.length === 0) continue; // file has no next-step TUI commands
 
-  test(`${rel}: next-step commands use {task-ref}, not {task-id}`, () => {
+  void test(`${rel}: next-step commands use {task-ref}, not {task-id}`, () => {
     const offenders = tokens
       .filter((m) => m[2] === 'task-id')
       .map((m) => `${m[1]} {${m[2]}}`);
@@ -50,7 +50,7 @@ for (const file of files) {
 
 // Report titles ("任务 {task-id} ..." / "Task {task-id} ...") and artifact paths
 // ("<task-workspace>/active/{task-id}/...") must keep the full {task-id} form.
-test('report titles and artifact paths keep the full {task-id}', () => {
+void test('report titles and artifact paths keep the full {task-id}', () => {
   const runtime = fs.readFileSync(path.resolve('.agents/skills/analyze-task/SKILL.md'), 'utf8');
   assert.match(
     runtime,
@@ -64,7 +64,7 @@ test('report titles and artifact paths keep the full {task-id}', () => {
   );
 });
 
-test('runtime and bilingual next-step templates use the shared helper structure', () => {
+void test('runtime and bilingual next-step templates use the shared helper structure', () => {
   const runtime = listMarkdown(path.resolve('.agents/skills'))
     .filter((file) => fs.readFileSync(file, 'utf8').includes('{next-step-commands}'));
   const templates = listMarkdown(path.resolve('templates/.agents/skills'))
@@ -88,7 +88,7 @@ test('runtime and bilingual next-step templates use the shared helper structure'
   }
 });
 
-test('English and Chinese next-step templates have matching helper scenarios', () => {
+void test('English and Chinese next-step templates have matching helper scenarios', () => {
   const templates = listMarkdown(path.resolve('templates/.agents/skills'))
     .filter((file) => fs.readFileSync(file, 'utf8').includes('{next-step-commands}'));
   const bases = new Set(

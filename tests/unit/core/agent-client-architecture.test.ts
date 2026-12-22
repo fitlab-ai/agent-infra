@@ -145,7 +145,7 @@ function listTypeScriptFiles(root: string): string[] {
   });
 }
 
-test('generic Agent Client core contains no client-specific ID literals', () => {
+void test('generic Agent Client core contains no client-specific ID literals', () => {
   const agentClientsRoot = filePath('lib/agent-clients');
   const candidates = [
     ...listTypeScriptFiles(agentClientsRoot).filter((candidate) => {
@@ -186,7 +186,7 @@ test('generic Agent Client core contains no client-specific ID literals', () => 
   }
 });
 
-test('generic sandbox lifecycle contains no migrated client-specific ID literals', () => {
+void test('generic sandbox lifecycle contains no migrated client-specific ID literals', () => {
   const candidates = [
     filePath('lib/sandbox/commands/create.ts'),
     filePath('lib/sandbox/recovery.ts')
@@ -219,7 +219,7 @@ test('generic sandbox lifecycle contains no migrated client-specific ID literals
   }
 });
 
-test('generic sandbox modules do not import or export adapter implementation modules', () => {
+void test('generic sandbox modules do not import or export adapter implementation modules', () => {
   const candidates = [
     'lib/sandbox/agent-client-reconciler.ts',
     'lib/sandbox/commands/create.ts',
@@ -245,7 +245,7 @@ test('generic sandbox modules do not import or export adapter implementation mod
   }
 });
 
-test('template sync command cleanup uses manifest targets instead of client paths', () => {
+void test('template sync command cleanup uses manifest targets instead of client paths', () => {
   const commandPrefixes = createAgentClientManifest().flatMap((entry) => {
     const target = entry.customCommand?.target;
     if (!target) return [];
@@ -269,7 +269,7 @@ test('template sync command cleanup uses manifest targets instead of client path
   }
 });
 
-test('generic runtime Dockerfiles contain no adapter-owned state paths', () => {
+void test('generic runtime Dockerfiles contain no adapter-owned state paths', () => {
   const adapterPaths = listAgentClientAdapters().flatMap((adapter) => {
     const tool = adapter.sandbox.createTool({ home: '/fixture-home', project: 'demo' });
     return [
@@ -292,7 +292,7 @@ test('generic runtime Dockerfiles contain no adapter-owned state paths', () => {
   assert.deepEqual(findings, []);
 });
 
-test('architecture scanner reports an exact source location', () => {
+void test('architecture scanner reports an exact source location', () => {
   const fixtureDir = createTempDir('agent-client-architecture-');
   const fixturePath = path.join(fixtureDir, 'fixture.ts');
   fs.writeFileSync(fixturePath, "const client =\n  'codex';\n", 'utf8');
@@ -318,7 +318,7 @@ test('architecture scanner reports an exact source location', () => {
   }
 });
 
-test('architecture boundary scanners report exact source locations', () => {
+void test('architecture boundary scanners report exact source locations', () => {
   const fixtureDir = createTempDir('agent-client-boundaries-');
   const fixturePath = path.join(fixtureDir, 'fixture.ts');
   fs.writeFileSync(fixturePath, "export * from '../agent-clients/adapters/codex-sandbox.ts';\n", 'utf8');

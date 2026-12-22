@@ -41,7 +41,7 @@ function engine(status: 'pass' | 'fail' | 'blocked') {
   });
 }
 
-test('completed tasks permit only manual validation completion verification', async () => {
+void test('completed tasks permit only manual validation completion verification', async () => {
   const f = fixture('completed');
   try {
     const manual = await verifyTaskEvent({ taskRef: f.taskId, event: 'manual-validation.completed', artifact: 'manual-validation.md' }, { repoRoot: f.root, engine: engine('pass') });
@@ -54,7 +54,7 @@ test('completed tasks permit only manual validation completion verification', as
   }
 });
 
-test('review ledger success count includes only scoped, non-exempt rows', async () => {
+void test('review ledger success count includes only scoped, non-exempt rows', async () => {
   const f = fixture();
   const taskPath = path.join(f.taskDir, 'task.md');
   const writeVerifyConfig = (skillName: string, reviewLedger: Record<string, unknown>) => {
@@ -88,7 +88,7 @@ test('review ledger success count includes only scoped, non-exempt rows', async 
   }
 });
 
-test('verification catalog is a closed mapping of all business events', () => {
+void test('verification catalog is a closed mapping of all business events', () => {
   assert.deepEqual(Object.keys(VERIFICATION_CATALOG).sort(), [...EXPECTED_EVENTS].sort());
   const expected = {
     'analyze.awaiting-input': ['analyze-task', 'active', 'checks', undefined, ['task-meta']],
@@ -120,7 +120,7 @@ test('verification catalog is a closed mapping of all business events', () => {
   }
 });
 
-test('artifact lifecycle activity checks accept a current stage record after a downstream action', async () => {
+void test('artifact lifecycle activity checks accept a current stage record after a downstream action', async () => {
   const stages = [
     { skill: 'analyze-task', family: 'analysis', event: 'analyze.completed', action: 'Analyze Task', output: 'analysis.md', inputFamily: null, later: 'Plan Task (Round 1)' },
     { skill: 'plan-task', family: 'plan', event: 'plan.completed', action: 'Plan Task', output: 'plan.md', inputFamily: 'analysis', later: 'Code Task (Round 1)' },
@@ -196,7 +196,7 @@ test('artifact lifecycle activity checks accept a current stage record after a d
   }
 });
 
-test('artifact lifecycle activity checks reject stale inputs, missing facts, older rounds, and started-only rows', async () => {
+void test('artifact lifecycle activity checks reject stale inputs, missing facts, older rounds, and started-only rows', async () => {
   const f = fixture();
   const inputPath = path.join(f.taskDir, 'analysis.md');
   const outputPath = path.join(f.taskDir, 'plan.md');
@@ -285,7 +285,7 @@ test('artifact lifecycle activity checks reject stale inputs, missing facts, old
   }
 });
 
-test('plan activity checks preserve completion facts after a human decision', async () => {
+void test('plan activity checks preserve completion facts after a human decision', async () => {
   const f = fixture();
   const analysisPath = path.join(f.taskDir, 'analysis.md');
   const planPath = path.join(f.taskDir, 'plan.md');
@@ -327,7 +327,7 @@ test('plan activity checks preserve completion facts after a human decision', as
   }
 });
 
-test('artifact verification ignores Activity Log deletion, damage, and reordering but rejects changed input facts', async () => {
+void test('artifact verification ignores Activity Log deletion, damage, and reordering but rejects changed input facts', async () => {
   const f = fixture();
   const analysisPath = path.join(f.taskDir, 'analysis.md');
   const planPath = path.join(f.taskDir, 'plan.md');
@@ -385,7 +385,7 @@ test('artifact verification ignores Activity Log deletion, damage, and reorderin
   }
 });
 
-test('artifact completion gate accepts an omitted lifecycleInputs field and current direct receipt', async () => {
+void test('artifact completion gate accepts an omitted lifecycleInputs field and current direct receipt', async () => {
   const f = fixture();
   const taskPath = path.join(f.taskDir, 'task.md');
   const task = [
@@ -415,7 +415,7 @@ test('artifact completion gate accepts an omitted lifecycleInputs field and curr
   }
 });
 
-test('verification rejects workspace and artifact identity mismatches before invoking checks', async () => {
+void test('verification rejects workspace and artifact identity mismatches before invoking checks', async () => {
   const f = fixture();
   let calls = 0;
   const checkEngine = (input: Parameters<ReturnType<typeof engine>>[0]) => { calls += 1; return engine('pass')(input); };
@@ -428,7 +428,7 @@ test('verification rejects workspace and artifact identity mismatches before inv
   assert.equal(calls, 0);
 });
 
-test('preflight stops on the first non-pass and preserves blocked exit semantics', async () => {
+void test('preflight stops on the first non-pass and preserves blocked exit semantics', async () => {
   const f = fixture();
   let calls = 0;
   const result = await verifyTaskEvent({ taskRef: f.taskId, event: 'complete-task.preflight' }, {
@@ -440,7 +440,7 @@ test('preflight stops on the first non-pass and preserves blocked exit semantics
   assert.equal(calls, 1);
 });
 
-test('text output summarizes passing checks and keeps soft warnings', () => {
+void test('text output summarizes passing checks and keeps soft warnings', () => {
   const text = renderTaskVerification({
     status: 'pass', changed: false, event: 'code.completed', requestRef: 'TASK-20260101-000001',
     taskId: 'TASK-20260101-000001', taskDir: '/tmp/task', taskState: 'active', skill: 'code-task', mode: 'checks', artifact: 'code.md', error: null,
@@ -461,7 +461,7 @@ test('text output summarizes passing checks and keeps soft warnings', () => {
   assert.doesNotMatch(text, /\[pass\] platform\.comment-content/);
 });
 
-test('text output warns when a blocked platform check is normalized to pass', () => {
+void test('text output warns when a blocked platform check is normalized to pass', () => {
   const text = renderTaskVerification({
     status: 'pass', changed: false, event: 'code.completed', requestRef: 'TASK-20260101-000001',
     taskId: 'TASK-20260101-000001', taskDir: '/tmp/task', taskState: 'active', skill: 'code-task', mode: 'checks', artifact: 'code.md', error: null,
@@ -479,7 +479,7 @@ test('text output warns when a blocked platform check is normalized to pass', ()
   assert.match(text, /Warning: platform\.in-labels-computed \(raw BLOCKED; network_error\) - GitHub is unavailable; Retry after restoring access/);
 });
 
-test('text output preserves human-decided post-review exemption notices on passing checks', () => {
+void test('text output preserves human-decided post-review exemption notices on passing checks', () => {
   const message = 'Human-decided post-review exemption overrode PR_MERGE_IDENTITY_INVALID: PR merge identity does not match the reviewed head; PRC-1: maintainer allowed reviewed and merged identities';
   const text = renderTaskVerification({
     status: 'pass', changed: false, event: 'complete-task.completed', requestRef: 'TASK-20260101-000001',
@@ -499,7 +499,7 @@ test('text output preserves human-decided post-review exemption notices on passi
   assert.match(text, /PRC-1: maintainer allowed reviewed and merged identities/);
 });
 
-test('text output lists only failed and blocked check diagnostics', () => {
+void test('text output lists only failed and blocked check diagnostics', () => {
   const text = renderTaskVerification({
     status: 'blocked', changed: false, event: 'complete-task.preflight', requestRef: 'TASK-20260101-000001',
     taskId: 'TASK-20260101-000001', taskDir: '/tmp/task', taskState: 'active', skill: 'complete-task', mode: 'checks', artifact: null, error: null,
@@ -516,7 +516,7 @@ test('text output lists only failed and blocked check diagnostics', () => {
   assert.match(text, /\[BLOCKED\] required-pr-delivery \(CHECK_FAILED\) - GitHub is unavailable; Retry after restoring access/);
 });
 
-test('text output does not list names of passing checks', () => {
+void test('text output does not list names of passing checks', () => {
   const text = renderTaskVerification({
     status: 'pass', changed: false, event: 'code.completed', requestRef: 'TASK-20260101-000001',
     taskId: 'TASK-20260101-000001', taskDir: '/tmp/task', taskState: 'active', skill: 'code-task', mode: 'gate', artifact: 'code.md', error: null,
@@ -534,7 +534,7 @@ test('text output does not list names of passing checks', () => {
   assert.doesNotMatch(text, /artifact\.schema|snapshot\.fresh/);
 });
 
-test('text output preserves failed and default diagnostic bytes', () => {
+void test('text output preserves failed and default diagnostic bytes', () => {
   const shared = {
     changed: false as const, event: 'code.completed', requestRef: 'TASK-20260101-000001',
     taskId: 'TASK-20260101-000001', taskDir: '/tmp/task', taskState: 'active' as const,
@@ -549,7 +549,7 @@ test('text output preserves failed and default diagnostic bytes', () => {
   }), 'Verification: pass | Target: code.completed | Skill: code-task\n\nResult: 0 passed, 1 failed\n  [FAIL] undefined (CHECK_FAILED) - CHECK_FAILED; Review validation output\n');
 });
 
-test('unknown events fail with a stable verification error', async () => {
+void test('unknown events fail with a stable verification error', async () => {
   const f = fixture();
   const unknown = await verifyTaskEvent({ taskRef: f.taskId, event: 'unknown.completed' }, { repoRoot: f.root });
   assert.equal(unknown.error?.code, 'VERIFY_EVENT_UNKNOWN');

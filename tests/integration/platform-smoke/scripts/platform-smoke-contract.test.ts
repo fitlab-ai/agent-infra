@@ -7,7 +7,7 @@ function filePath(...segments: string[]): string {
   return path.resolve(process.cwd(), ...segments);
 }
 
-test('platform smoke scripts target the migrated integration boundary', () => {
+void test('platform smoke scripts target the migrated integration boundary', () => {
   const pkg = JSON.parse(fs.readFileSync(filePath('package.json'), 'utf8')) as {
     scripts: Record<string, string>;
   };

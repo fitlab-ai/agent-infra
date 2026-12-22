@@ -11,7 +11,7 @@ import {
   syncRequirementCheckboxes
 } from '../../../lib/platform/issue-metadata.ts';
 
-test('metadata planner converges status labels and skips unavailable repository labels', () => {
+void test('metadata planner converges status labels and skips unavailable repository labels', () => {
   const plan = planIssueMetadata({
     snapshot: {
       labels: ['status: blocked', 'status: waiting-for-triage', 'in: cli'],
@@ -27,7 +27,7 @@ test('metadata planner converges status labels and skips unavailable repository 
   }]);
 });
 
-test('metadata planner degrades only permission-bound operations', () => {
+void test('metadata planner degrades only permission-bound operations', () => {
   const plan = planIssueMetadata({
     snapshot: { labels: ['status: blocked'], assignees: ['old'], milestone: null, state: 'open', body: '' },
     desired: { status: 'in-progress', assignees: 'current' },
@@ -41,7 +41,7 @@ test('metadata planner degrades only permission-bound operations', () => {
   ]);
 });
 
-test('requirement checkbox sync updates and appends only inside one anchored section', () => {
+void test('requirement checkbox sync updates and appends only inside one anchored section', () => {
   const body = 'Intro\n\n## Requirements\n\nN/A\n- [ ] first\n- [x] unknown\n\n## Footer\n\n- [ ] first\n';
   assert.deepEqual(syncRequirementCheckboxes(body, [
     { text: 'first', checked: true }, { text: 'second', checked: false }
@@ -52,7 +52,7 @@ test('requirement checkbox sync updates and appends only inside one anchored sec
   });
 });
 
-test('requirement section resolution supports mapped H3 anchors and ignores fenced headings', () => {
+void test('requirement section resolution supports mapped H3 anchors and ignores fenced headings', () => {
   const body = '```md\n## Requirements\n```\n\n### Expected behavior\n\nN/A\n\n### Next\n';
   assert.deepEqual(resolveRequirementSection(body, [
     ...DEFAULT_REQUIREMENT_SECTION_ANCHORS,
@@ -64,7 +64,7 @@ test('requirement section resolution supports mapped H3 anchors and ignores fenc
   });
 });
 
-test('requirement checkbox sync reports skipped and fails closed without candidate bodies', () => {
+void test('requirement checkbox sync reports skipped and fails closed without candidate bodies', () => {
   assert.deepEqual(syncRequirementCheckboxes('Intro only\n', [{ text: 'first', checked: true }]), {
     status: 'skipped', changed: false, body: 'Intro only\n', code: 'NO_REQUIREMENTS_ANCHOR'
   });
@@ -88,7 +88,7 @@ test('requirement checkbox sync reports skipped and fails closed without candida
   assert.deepEqual(duplicateLocalIdentity, { status: 'failed', code: 'REQUIREMENT_IDENTITY_AMBIGUOUS' });
 });
 
-test('requirement checkbox sync is idempotent and preserves CRLF', () => {
+void test('requirement checkbox sync is idempotent and preserves CRLF', () => {
   const body = '## Requirements\r\n\r\nN/A\r\n';
   const first = syncRequirementCheckboxes(body, [{ text: 'first', checked: true }]);
   assert.equal(first.status, 'synced');
@@ -99,7 +99,7 @@ test('requirement checkbox sync is idempotent and preserves CRLF', () => {
   });
 });
 
-test('milestone selection and task type mapping are deterministic', () => {
+void test('milestone selection and task type mapping are deterministic', () => {
   assert.equal(chooseMilestone('initial', ['0.9.x', 'General Backlog', '0.8.x']), '0.8.x');
   assert.equal(chooseMilestone('specific', ['0.8.x', '0.8.5', '0.8.7'], '0.8.x'), '0.8.7');
   assert.equal(chooseMilestone('specific', ['0.8.6', '0.9.0'], '0.8.6'), '0.8.6');
@@ -108,7 +108,7 @@ test('milestone selection and task type mapping are deterministic', () => {
   assert.equal(desiredIssueType('refactor'), 'Task');
 });
 
-test('closing an Issue clears status labels and unavailable labels preserve remote state', () => {
+void test('closing an Issue clears status labels and unavailable labels preserve remote state', () => {
   const snapshot = { labels: ['status: blocked', 'in: cli'], assignees: [], milestone: null, state: 'open' as const, body: '' };
   const capabilities = { authenticated: true, comment: true, triage: true, push: true, admin: false };
   assert.deepEqual(planIssueMetadata({
@@ -127,7 +127,7 @@ test('closing an Issue clears status labels and unavailable labels preserve remo
   }).operations, [{ name: 'labels:status', status: 'skipped', reasonCode: 'LABEL_UNAVAILABLE' }]);
 });
 
-test('in labels come from configured path prefixes and existing repository labels', () => {
+void test('in labels come from configured path prefixes and existing repository labels', () => {
   assert.deepEqual(computeInLabels(
     ['lib/platform/issues.ts', 'templates/.agents/rules/issue-sync.en.md'],
     { cli: ['bin/', 'lib/'], templates: ['templates/'], missing: ['lib/'] },

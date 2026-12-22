@@ -13,7 +13,7 @@ function run(args: string[]) {
   });
 }
 
-test('platform-pr-review keeps its structured missing-PR error contract', () => {
+void test('platform-pr-review keeps its structured missing-PR error contract', () => {
   const result = run(['platform-pr-review', 'inspect']);
 
   assert.equal(result.status, 1, result.stderr);
@@ -24,7 +24,7 @@ test('platform-pr-review keeps its structured missing-PR error contract', () => 
   });
 });
 
-test('pr-review-grade keeps its structured missing-input error contract', () => {
+void test('pr-review-grade keeps its structured missing-input error contract', () => {
   const result = run(['pr-review-grade', 'decide']);
 
   assert.equal(result.status, 1, result.stderr);

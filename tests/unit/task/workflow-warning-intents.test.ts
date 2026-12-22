@@ -17,7 +17,7 @@ function fixture() {
   return { repoRoot, taskId, taskMd: path.join(taskDir, 'task.md') };
 }
 
-test('warning add creates a missing section, updates an open identity and replays', () => {
+void test('warning add creates a missing section, updates an open identity and replays', () => {
   const f = fixture();
   try {
     const options = { repoRoot: f.repoRoot, metadataProvider: () => ({ timestamp: '2026-07-19 12:00:00+00:00', agentInfraVersion: 'v0.8.6-alpha.0' }) };
@@ -33,7 +33,7 @@ test('warning add creates a missing section, updates an open identity and replay
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('resolved warnings are idempotent and a later event receives a fresh id', () => {
+void test('resolved warnings are idempotent and a later event receives a fresh id', () => {
   const f = fixture();
   try {
     const options = { repoRoot: f.repoRoot, metadataProvider: () => ({ timestamp: '2026-07-19 12:00:00+00:00', agentInfraVersion: 'v0.8.6-alpha.0' }) };
@@ -47,7 +47,7 @@ test('resolved warnings are idempotent and a later event receives a fresh id', (
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('finalization warning projection requires a prepared task and replays without changing its resolution', () => {
+void test('finalization warning projection requires a prepared task and replays without changing its resolution', () => {
   const f = fixture();
   try {
     const options = {

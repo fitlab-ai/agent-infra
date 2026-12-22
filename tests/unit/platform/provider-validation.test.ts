@@ -5,7 +5,7 @@ import { validatePlatformProvider } from '../../../lib/platform/provider-contrac
 import { invokeProviderOperation, providerErrorRetryable, wrapProviderOperations } from '../../../lib/platform/provider-validation.ts';
 import { serializeResourceIdentity } from '../../../lib/platform/resource-identity.ts';
 
-test('provider invocation maps throws and malformed envelopes to stable failures', async () => {
+void test('provider invocation maps throws and malformed envelopes to stable failures', async () => {
   const thrown = await invokeProviderOperation('trae', 'issues.inspect', () => { return Promise.reject(new Error('secret token')); }, (value) => value as never);
   assert.equal(thrown.ok, false);
   if (!thrown.ok) {
@@ -20,7 +20,7 @@ test('provider invocation maps throws and malformed envelopes to stable failures
   if (!envelope.ok) assert.equal(envelope.error.code, 'PLATFORM_PROVIDER_RESULT_INVALID');
 });
 
-test('provider invocation rejects extra fields in result and error envelopes', async () => {
+void test('provider invocation rejects extra fields in result and error envelopes', async () => {
   const success = await invokeProviderOperation('trae', 'issues.inspect', () => (Promise.resolve({
     ok: true, value: { id: 'issue-1' }, extra: true
   })), (value) => value as never);
@@ -34,14 +34,14 @@ test('provider invocation rejects extra fields in result and error envelopes', a
   if (!failure.ok) assert.equal(failure.error.code, 'PLATFORM_PROVIDER_RESULT_INVALID');
 });
 
-test('provider errors expose code and message while request retry policy stays internal', async () => {
+void test('provider errors expose code and message while request retry policy stays internal', async () => {
   const result = await invokeProviderOperation('trae', 'issues.inspect', () => (Promise.resolve({ ok: false, error: { code: 'REMOTE_BUSY', message: 'try later' } })), (value) => value as never);
   assert.deepEqual(result, { ok: false, error: { code: 'REMOTE_BUSY', message: 'Platform provider is temporarily busy', retryable: true, providerType: 'trae', phase: 'issues.inspect' } });
   assert.equal(providerErrorRetryable('REMOTE_BUSY'), true);
   assert.equal(providerErrorRetryable('PERMISSION_DENIED'), false);
 });
 
-test('provider metadata is sorted by identity and rejects duplicate identities', async () => {
+void test('provider metadata is sorted by identity and rejects duplicate identities', async () => {
   const metadata = {
     repository: { identity: { kind: 'id', value: 'repo' }, name: 'project', url: null },
     labels: [
@@ -70,7 +70,7 @@ test('provider metadata is sorted by identity and rejects duplicate identities',
   if (!duplicate.ok) assert.equal(duplicate.error.code, 'PLATFORM_PROVIDER_RESULT_INVALID');
 });
 
-test('provider groups require a primary identity declaration for their resources', () => {
+void test('provider groups require a primary identity declaration for their resources', () => {
   const noop = () => ({ ok: true, value: {} });
   const result = validatePlatformProvider({
     type: 'trae',
@@ -82,7 +82,7 @@ test('provider groups require a primary identity declaration for their resources
   if (!result.ok) assert.equal(result.error.code, 'PLATFORM_PROVIDER_CONTRACT_INVALID');
 });
 
-test('provider identity serialization is canonical and declarations cover operation resource closure', () => {
+void test('provider identity serialization is canonical and declarations cover operation resource closure', () => {
   const left = { value: 'issue-42', kind: 'id' } as const;
   const right = { kind: 'id', value: 'issue-42' } as const;
   assert.equal(serializeResourceIdentity(left), '{"kind":"id","value":"issue-42"}');
@@ -100,7 +100,7 @@ test('provider identity serialization is canonical and declarations cover operat
   if (!result.ok) assert.equal(result.error.code, 'PLATFORM_PROVIDER_CONTRACT_INVALID');
 });
 
-test('verification providers only declare identities consumed by verification', () => {
+void test('verification providers only declare identities consumed by verification', () => {
   const noop = () => ({ ok: true, value: {} });
   const result = validatePlatformProvider({
     type: 'trae',
@@ -112,7 +112,7 @@ test('verification providers only declare identities consumed by verification', 
   assert.equal(result.ok, true);
 });
 
-test('provider result validation rejects duplicate nested options, mismatched identities, and missing release identities', async () => {
+void test('provider result validation rejects duplicate nested options, mismatched identities, and missing release identities', async () => {
   const metadata = {
     repository: { identity: { kind: 'id', value: 'repo' }, name: 'project', url: null },
     labels: [], milestones: [], issueTypes: [],
@@ -170,7 +170,7 @@ test('provider result validation rejects duplicate nested options, mismatched id
   if (!missingReleaseIdentity.ok) assert.equal(missingReleaseIdentity.error.code, 'PLATFORM_PROVIDER_RESULT_INVALID');
 });
 
-test('release-note facts validate v2 authors and nested PR issue relations', async () => {
+void test('release-note facts validate v2 authors and nested PR issue relations', async () => {
   let resolution = 'platform-user';
   const provider = wrapProviderOperations({
     type: 'trae', contractVersion: 2,
@@ -214,7 +214,7 @@ test('release-note facts validate v2 authors and nested PR issue relations', asy
   if (!invalid.ok) assert.equal(invalid.error.code, 'PLATFORM_PROVIDER_RESULT_INVALID');
 });
 
-test('provider operation validation rejects coercion, context mismatch, and raw error details', async () => {
+void test('provider operation validation rejects coercion, context mismatch, and raw error details', async () => {
   const provider = wrapProviderOperations({
     type: 'trae',
     contractVersion: 2,
@@ -275,7 +275,7 @@ test('provider operation validation rejects coercion, context mismatch, and raw 
   }
 });
 
-test('optional security and repository metadata groups are validated without becoming required', async () => {
+void test('optional security and repository metadata groups are validated without becoming required', async () => {
   const provider = wrapProviderOperations({
     type: 'trae',
     contractVersion: 2,

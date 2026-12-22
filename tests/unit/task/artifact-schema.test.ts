@@ -8,7 +8,7 @@ import {
 } from '../../../lib/task/artifact-schema.ts';
 import { inspectArtifactStructure } from '../../../lib/task/artifact-operations.ts';
 
-test('artifact schema registry defines the six workflow families with unique ordered sections', () => {
+void test('artifact schema registry defines the six workflow families with unique ordered sections', () => {
   assert.equal(ARTIFACT_SCHEMAS.length, 6);
   const ids = new Set<string>();
   for (const schema of ARTIFACT_SCHEMAS) {
@@ -29,7 +29,7 @@ test('artifact schema registry defines the six workflow families with unique ord
   assert.equal(getArtifactSchema('unknown'), null);
 });
 
-test('artifact skeleton contains identity metadata and non-semantic section markers', () => {
+void test('artifact skeleton contains identity metadata and non-semantic section markers', () => {
   const content = renderArtifactSkeleton({
     taskId: 'TASK-20260101-000001',
     family: 'plan',
@@ -49,13 +49,13 @@ test('artifact skeleton contains identity metadata and non-semantic section mark
   assert.ok(structure.diagnostics.some((item) => item.code === 'ARTIFACT_EMPTY_SECTION'));
 });
 
-test('artifact skeleton rejects noncanonical or mismatched identities', () => {
+void test('artifact skeleton rejects noncanonical or mismatched identities', () => {
   for (const artifact of ['plan-r01.md', 'plan-r9007199254740992.md', 'code.md']) {
     assert.throws(() => renderArtifactSkeleton({ taskId: 'TASK-20260101-000001', family: 'plan', artifact }));
   }
 });
 
-test('all six schema families validate filled skeletons in both locales', () => {
+void test('all six schema families validate filled skeletons in both locales', () => {
   for (const schema of ARTIFACT_SCHEMAS) {
     for (const locale of ['zh-CN', 'en'] as const) {
       const content = renderArtifactSkeleton({
@@ -70,7 +70,7 @@ test('all six schema families validate filled skeletons in both locales', () => 
   }
 });
 
-test('structure scanner ignores fenced headings and reports visible punctuation', () => {
+void test('structure scanner ignores fenced headings and reports visible punctuation', () => {
   const content = [
     '```markdown',
     '## 需求来源',

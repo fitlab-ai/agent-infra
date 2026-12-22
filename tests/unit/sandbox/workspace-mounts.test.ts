@@ -10,7 +10,7 @@ const config = {
   shellConfigBase: '/shell'
 };
 
-test('task-bound mount topology leaves completed target visible for its writable task mount', () => {
+void test('task-bound mount topology leaves completed target visible for its writable task mount', () => {
   const mounts = sandboxCoreBindMounts(config, 'feature', {
     gitCommonDir: '/repo/.git',
     worktreeGitFile: '/control/current/workspace.git',
@@ -105,7 +105,7 @@ test('task-bound mount topology leaves completed target visible for its writable
   });
 });
 
-test('branch-only topology mounts each isolated workspace state read-only', () => {
+void test('branch-only topology mounts each isolated workspace state read-only', () => {
   const mounts = sandboxCoreBindMounts(config, 'feature', {
     gitCommonDir: '/repo/.git',
     worktreeGitFile: '/control/empty/workspace.git',

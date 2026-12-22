@@ -38,7 +38,7 @@ function intent(): CheckpointIntent {
   };
 }
 
-test('checkpoint intent is atomically persisted and removed after synchronization', () => {
+void test('checkpoint intent is atomically persisted and removed after synchronization', () => {
   const root = createTempDir('commit-intent-');
   const taskDir = path.join(root, 'TASK-20260101-000001');
   try {
@@ -55,7 +55,7 @@ test('checkpoint intent is atomically persisted and removed after synchronizatio
   }
 });
 
-test('checkpoint intent rejects a task directory mismatch and inconsistent state', () => {
+void test('checkpoint intent rejects a task directory mismatch and inconsistent state', () => {
   const root = createTempDir('commit-intent-');
   const taskDir = path.join(root, 'TASK-20260101-000001');
   const otherDir = path.join(root, 'TASK-20260101-000002');
@@ -71,7 +71,7 @@ test('checkpoint intent rejects a task directory mismatch and inconsistent state
   }
 });
 
-test('checkpoint intent rejects a symlink at its task-local path', onPlatforms('linux', 'darwin'), () => {
+void test('checkpoint intent rejects a symlink at its task-local path', onPlatforms('linux', 'darwin'), () => {
   const root = createTempDir('commit-intent-');
   const taskDir = path.join(root, 'TASK-20260101-000001');
   try {
@@ -85,7 +85,7 @@ test('checkpoint intent rejects a symlink at its task-local path', onPlatforms('
   }
 });
 
-test('checkpoint commit identity requires parent, tree, subject, and changed paths to match', () => {
+void test('checkpoint commit identity requires parent, tree, subject, and changed paths to match', () => {
   const root = createTempDir('commit-identity-');
   const git = (...args: string[]) => execFileSync('git', args, {
     cwd: root,

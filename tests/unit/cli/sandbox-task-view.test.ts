@@ -29,7 +29,7 @@ const receipt = {
   controlBinding: { generation, requestId }
 };
 
-test('task-view projection distinguishes active current from completed current', () => {
+void test('task-view projection distinguishes active current from completed current', () => {
   assert.deepEqual(projectSandboxTaskView({
     mode: 'task-bound', taskId, generation, source: 'active', sourceMatches: true
   }), {
@@ -44,7 +44,7 @@ test('task-view projection distinguishes active current from completed current',
   assert.equal(completed.receipt?.requestId, requestId);
 });
 
-test('active source with a valid completion receipt remains finalized-stale after broker restart', () => {
+void test('active source with a valid completion receipt remains finalized-stale after broker restart', () => {
   const view = projectSandboxTaskView({
     mode: 'task-bound', taskId, generation, source: 'active', sourceMatches: false,
     receipt, requestId
@@ -53,7 +53,7 @@ test('active source with a valid completion receipt remains finalized-stale afte
   assert.equal(accessSandboxTaskView(view, 'progress').allowed, false);
 });
 
-test('broker restart preserves stale or unknown evidence until a new re-entry projection', () => {
+void test('broker restart preserves stale or unknown evidence until a new re-entry projection', () => {
   const stale = projectSandboxTaskView({
     mode: 'task-bound', taskId, generation, source: 'active', sourceMatches: false,
     receipt, requestId
@@ -73,7 +73,7 @@ test('broker restart preserves stale or unknown evidence until a new re-entry pr
   assert.equal(mergeSandboxTaskView(completed, stale).state, 'finalized-stale');
 });
 
-test('receipt and source conflicts fail closed as unknown', () => {
+void test('receipt and source conflicts fail closed as unknown', () => {
   const view = projectSandboxTaskView({
     mode: 'task-bound', taskId, generation, source: 'unknown', sourceMatches: false,
     receipt: { ...receipt, controlBinding: { generation: 'other', requestId } }, requestId
@@ -82,7 +82,7 @@ test('receipt and source conflicts fail closed as unknown', () => {
   assert.equal(accessSandboxTaskView(view, 'terminal-verdict').allowed, false);
 });
 
-test('receipt identity rejects invalid receipt fields and request bindings', () => {
+void test('receipt identity rejects invalid receipt fields and request bindings', () => {
   const invalidReceipts = [
     { ...receipt, version: 3 },
     { ...receipt, revision: -1 },
@@ -103,7 +103,7 @@ test('receipt identity rejects invalid receipt fields and request bindings', () 
   }
 });
 
-test('status schema is v3-only and keeps health separate from task view', () => {
+void test('status schema is v3-only and keeps health separate from task view', () => {
   const view = parseSandboxTaskView({
     state: 'finalized-stale', taskId, observedSource: 'active', receipt: {
       receiptId: 'receipt-1', revision: 4, generation, requestId
@@ -119,7 +119,7 @@ test('status schema is v3-only and keeps health separate from task view', () => 
   }), /SANDBOX_TASK_VIEW_INVALID/);
 });
 
-test('task-view parsing preserves unknown fields and prioritizes schema errors', () => {
+void test('task-view parsing preserves unknown fields and prioritizes schema errors', () => {
   const view = {
     state: 'current', taskId, observedSource: 'active', receipt: null,
     reasonCode: null, extension: { preserved: true }

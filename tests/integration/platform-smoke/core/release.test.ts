@@ -76,7 +76,7 @@ function requireWorkflowNodeVersion(workflowPath: string, jobName: string, label
   return requireActionStep(steps, "actions/setup-node", label).with?.["node-version"];
 }
 
-test("package metadata supports scoped npm publishing", () => {
+void test("package metadata supports scoped npm publishing", () => {
   const pkg = JSON.parse(read("package.json"));
 
   assert.equal(pkg.name, "@fitlab-ai/agent-infra");
@@ -117,7 +117,7 @@ test("package metadata supports scoped npm publishing", () => {
   assert.match(read("lib/platform/verification-sync.ts"), /resolvePlatformProviderContext/);
 });
 
-test("Node runtime baseline stays aligned across metadata and automation", () => {
+void test("Node runtime baseline stays aligned across metadata and automation", () => {
   const pkg = JSON.parse(read("package.json"));
   const lock = JSON.parse(read("package-lock.json")) as PackageLock;
 
@@ -174,7 +174,7 @@ test("Node runtime baseline stays aligned across metadata and automation", () =>
   assert.deepEqual(runtimeEngineConflicts, []);
 });
 
-test("reused GitHub Actions keep consistent refs across workflows", () => {
+void test("reused GitHub Actions keep consistent refs across workflows", () => {
   const refsByAction = new Map<string, Map<string, string[]>>();
 
   listFilesRecursive(".github/workflows")
@@ -210,7 +210,7 @@ test("reused GitHub Actions keep consistent refs across workflows", () => {
   });
 });
 
-test("test sources do not pin GitHub Action refs", () => {
+void test("test sources do not pin GitHub Action refs", () => {
   const pinnedRefs = listFilesRecursive("tests")
     .filter((relativePath) => relativePath.endsWith(".ts"))
     .flatMap((relativePath) =>
@@ -221,7 +221,7 @@ test("test sources do not pin GitHub Action refs", () => {
   assert.deepEqual(pinnedRefs, []);
 });
 
-test("CLI help advertises scoped npm install commands and Homebrew", () => {
+void test("CLI help advertises scoped npm install commands and Homebrew", () => {
   const output = execFileSync(process.execPath, cliArgs("help"), {
     encoding: "utf8"
   });
@@ -231,7 +231,7 @@ test("CLI help advertises scoped npm install commands and Homebrew", () => {
   assert.match(output, /brew install fitlab-ai\/tap\/agent-infra/);
 });
 
-test("release documentation reflects CI-driven npm publishing", () => {
+void test("release documentation reflects CI-driven npm publishing", () => {
   const releasing = read("RELEASING.md");
   const releaseSkill = read(".agents/skills/release/SKILL.md");
   const releaseTemplate = read("templates/.agents/skills/release/SKILL.en.md");
@@ -247,7 +247,7 @@ test("release documentation reflects CI-driven npm publishing", () => {
   });
 });
 
-test("project release skill runs local entropy-check without distributing it", () => {
+void test("project release skill runs local entropy-check without distributing it", () => {
   const releaseSkill = read(".agents/skills/release/SKILL.md");
 
   assert.match(releaseSkill, /entropy/);
@@ -269,7 +269,7 @@ const homebrewPlatforms = [
   { os: "macos-15", platform: "arm64_sequoia" }
 ];
 
-test("post-release-smoke workflow verifies npm and brew install channels", () => {
+void test("post-release-smoke workflow verifies npm and brew install channels", () => {
   const workflow = parse(read(".github/workflows/post-release-smoke.yml")) as ReleaseWorkflow & {
     name?: string;
     permissions?: Record<string, unknown>;
@@ -343,7 +343,7 @@ function requireNamedStep(steps: WorkflowStep[], name: string) {
   return step;
 }
 
-test("Homebrew workflow builds the supported bottles and appends the formula commit", () => {
+void test("Homebrew workflow builds the supported bottles and appends the formula commit", () => {
   const workflow = parse(read(".github/workflows/update-homebrew.yml")) as ReleaseWorkflow;
   const bake = requireWorkflowJob(workflow, "bake-bottle");
   assert.equal(bake["runs-on"], "${{ matrix.os }}");
@@ -359,7 +359,7 @@ test("Homebrew workflow builds the supported bottles and appends the formula com
   assert.match(commit.run ?? "", /^git push$/m);
 });
 
-test("Homebrew smoke requires the matching bottle on every supported runner", () => {
+void test("Homebrew smoke requires the matching bottle on every supported runner", () => {
   const workflow = parse(read(".github/workflows/post-release-smoke.yml")) as ReleaseWorkflow;
   const brew = requireWorkflowJob(workflow, "brew-smoke");
   assert.equal(brew["runs-on"], "${{ matrix.os }}");

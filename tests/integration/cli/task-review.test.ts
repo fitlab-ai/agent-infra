@@ -73,7 +73,7 @@ function run(root: string, args: string[]) {
 }
 
 for (const scenario of scenarios) {
-  test(`task-review finalizes the ${scenario.stage} summary from one ledger snapshot`, () => {
+  void test(`task-review finalizes the ${scenario.stage} summary from one ledger snapshot`, () => {
     const f = fixture(
       scenario,
       '- **Findings (AI-actionable)**: {unresolved-blockers} blockers, {unresolved-major} majors, {unresolved-minor} minors / **Manual validation**: 0'

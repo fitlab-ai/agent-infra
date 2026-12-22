@@ -56,7 +56,7 @@ function assertCoreSections(stdout: string, taskId: string): void {
 
 // Acceptance: `ai task status <ref>` must work across active / blocked / completed.
 for (const state of ['active', 'blocked', 'completed'] as const) {
-  test(`ai task status <TASK-id> renders the core sections for a ${state} task`, () => {
+  void test(`ai task status <TASK-id> renders the core sections for a ${state} task`, () => {
     const { repoRoot } = mkFixture();
     const taskId = 'TASK-20260101-000042';
     writeTask(repoRoot, state, taskId);

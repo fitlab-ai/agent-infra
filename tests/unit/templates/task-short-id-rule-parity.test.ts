@@ -16,19 +16,19 @@ function read(p: string): string {
 const SKILL_GUARD_LITERAL = '`^[0-9]+$`';
 const SKILL_BASH_LITERAL = '[[ "{task-id}" =~ ^[0-9]+$ ]]';
 
-test('task-short-id rule doc (runtime) embeds the executable SKILL parser guard', () => {
+void test('task-short-id rule doc (runtime) embeds the executable SKILL parser guard', () => {
   const content = read(RUNTIME);
   assert.ok(content.includes(SKILL_GUARD_LITERAL), 'rule doc should reference the parser regex literal');
   assert.ok(content.includes(SKILL_BASH_LITERAL), 'rule doc should embed the runnable bash guard');
 });
 
-test('task-short-id rule doc (zh-CN template) embeds the executable SKILL parser guard', () => {
+void test('task-short-id rule doc (zh-CN template) embeds the executable SKILL parser guard', () => {
   const content = read(TEMPLATE_ZH);
   assert.ok(content.includes(SKILL_GUARD_LITERAL), 'zh-CN template should reference the parser regex literal');
   assert.ok(content.includes(SKILL_BASH_LITERAL), 'zh-CN template should embed the runnable bash guard');
 });
 
-test('task-short-id rule doc (en template) embeds the executable SKILL parser guard', () => {
+void test('task-short-id rule doc (en template) embeds the executable SKILL parser guard', () => {
   const content = read(TEMPLATE_EN);
   assert.ok(content.includes(SKILL_GUARD_LITERAL), 'en template should reference the parser regex literal');
   assert.ok(content.includes(SKILL_BASH_LITERAL), 'en template should embed the runnable bash guard');
@@ -39,7 +39,7 @@ test('task-short-id rule doc (en template) embeds the executable SKILL parser gu
 const SANDBOX_EXEC = '`ai sandbox exec';
 const SANDBOX_CREATE = '`ai sandbox create';
 
-test('task-short-id rule doc lists both sandbox exec and sandbox create entry points', () => {
+void test('task-short-id rule doc lists both sandbox exec and sandbox create entry points', () => {
   for (const [name, p] of [
     ['runtime', RUNTIME],
     ['zh-CN', TEMPLATE_ZH],

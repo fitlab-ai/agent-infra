@@ -24,7 +24,7 @@ function artifact(name: string, mtimeMs: number): Artifact {
 
 // --- collectMetadata -------------------------------------------------------
 
-test('collectMetadata emits the fixed key order and degrades missing fields to -', () => {
+void test('collectMetadata emits the fixed key order and degrades missing fields to -', () => {
   const rows = collectMetadata({
     type: 'feature',
     status: 'active',
@@ -47,7 +47,7 @@ test('collectMetadata emits the fixed key order and degrades missing fields to -
 
 // --- groupArtifacts --------------------------------------------------------
 
-test('groupArtifacts buckets by stage in timeline order and preserves input order', () => {
+void test('groupArtifacts buckets by stage in timeline order and preserves input order', () => {
   const artifacts = [
     'analysis.md',
     'review-analysis.md',
@@ -73,7 +73,7 @@ test('groupArtifacts buckets by stage in timeline order and preserves input orde
   assert.deepEqual(groups.find((g) => g.stage === 'other')!.files, ['weird.md']);
 });
 
-test('groupArtifacts returns no groups for an empty task dir', () => {
+void test('groupArtifacts returns no groups for an empty task dir', () => {
   assert.deepEqual(groupArtifacts([]), []);
 });
 
@@ -83,7 +83,7 @@ const throwingRun: Runner = () => {
   throw new Error('git unavailable');
 };
 
-test('collectGit degrades every git-derived field on failure but keeps frontmatter branch', () => {
+void test('collectGit degrades every git-derived field on failure but keeps frontmatter branch', () => {
   // Acceptance point: git调用失败降级（mock execFileSync）. frontmatter is read
   // straight from task.md, so it survives even when every subprocess throws.
   const git = collectGit('feat', throwingRun);
@@ -95,7 +95,7 @@ test('collectGit degrades every git-derived field on failure but keeps frontmatt
   assert.equal(git.aheadBehind, '-');
 });
 
-test('collectGit renders frontmatter/match/exists as - when task.md has no branch', () => {
+void test('collectGit renders frontmatter/match/exists as - when task.md has no branch', () => {
   const run: Runner = (_file, args) => {
     if (args.includes('--abbrev-ref')) return 'main\n';
     if (args[0] === 'status') return '';
@@ -107,7 +107,7 @@ test('collectGit renders frontmatter/match/exists as - when task.md has no branc
   assert.equal(git.exists, '-');
 });
 
-test('collectGit parses current/match/uncommitted/aheadBehind from stubbed output', () => {
+void test('collectGit parses current/match/uncommitted/aheadBehind from stubbed output', () => {
   const run: Runner = (_file, args) => {
     if (args.includes('--abbrev-ref')) return 'feat\n';
     if (args.includes('--verify')) return 'deadbeef\n';
@@ -123,7 +123,7 @@ test('collectGit parses current/match/uncommitted/aheadBehind from stubbed outpu
   assert.equal(git.aheadBehind, '2 ahead / 3 behind');
 });
 
-test('collectGit isolates a single failing field (rev-list) without degrading the rest', () => {
+void test('collectGit isolates a single failing field (rev-list) without degrading the rest', () => {
   const run: Runner = (_file, args) => {
     if (args.includes('--abbrev-ref')) return 'feat\n';
     if (args.includes('--verify')) return 'deadbeef\n';
@@ -144,7 +144,7 @@ function taskWithLog(entries: string[]): string {
   return ['# Task', '', '## 活动日志', '', ...entries, '', '## 完成检查清单'].join('\n');
 }
 
-test('collectWorkflow reports the latest started-only row as in-progress', () => {
+void test('collectWorkflow reports the latest started-only row as in-progress', () => {
   const workflow = collectWorkflow(
     taskWithLog([
       '- 2026-07-02 20:00:00+08:00 — **Code Task (Round 2) [started]** by codex — started'
@@ -159,7 +159,7 @@ test('collectWorkflow reports the latest started-only row as in-progress', () =>
   assert.equal(workflow.stale, 'no');
 });
 
-test('collectWorkflow reports paired completion as idle', () => {
+void test('collectWorkflow reports paired completion as idle', () => {
   const workflow = collectWorkflow(
     taskWithLog([
       '- 2026-07-02 20:00:00+08:00 — **Plan Task (Round 3) [started]** by codex — started',
@@ -172,7 +172,7 @@ test('collectWorkflow reports paired completion as idle', () => {
   assert.equal(workflow.stale, '-');
 });
 
-test('collectWorkflow ignores terminal-only and done-only rows after the latest lifecycle row', () => {
+void test('collectWorkflow ignores terminal-only and done-only rows after the latest lifecycle row', () => {
   const workflow = collectWorkflow(
     taskWithLog([
       '- 2026-07-02 20:00:00+08:00 — **Plan Task (Round 1) [started]** by codex — started',
@@ -187,7 +187,7 @@ test('collectWorkflow ignores terminal-only and done-only rows after the latest 
   assert.equal(workflow.doneAt, '2026-07-02 20:05:00+08:00');
 });
 
-test('collectWorkflow marks in-progress rows stale after 60 minutes', () => {
+void test('collectWorkflow marks in-progress rows stale after 60 minutes', () => {
   const workflow = collectWorkflow(
     taskWithLog([
       '- 2026-07-02 19:00:00+08:00 — **Code Task (Round 2) [started]** by codex — started'
@@ -200,7 +200,7 @@ test('collectWorkflow marks in-progress rows stale after 60 minutes', () => {
 
 // --- collectRuntime --------------------------------------------------------
 
-test('collectRuntime reports unmanaged when workflow is in-progress without a run record', () => {
+void test('collectRuntime reports unmanaged when workflow is in-progress without a run record', () => {
   const taskDir = createTempDir('task-status-runtime-');
   const runtime = collectRuntime(
     taskDir,
@@ -218,7 +218,7 @@ test('collectRuntime reports unmanaged when workflow is in-progress without a ru
   assert.equal(runtime.status, 'inferred-from-workflow');
 });
 
-test('collectRuntime reads the latest managed tmux run through docker exec', () => {
+void test('collectRuntime reads the latest managed tmux run through docker exec', () => {
   const taskDir = createTempDir('task-status-runtime-');
   const runsDir = path.join(taskDir, 'runs');
   fs.mkdirSync(runsDir);
@@ -268,7 +268,7 @@ test('collectRuntime reads the latest managed tmux run through docker exec', () 
   assert.equal(runtime.log, '/tmp/agent-infra-runs/run-test/output.log');
 });
 
-test('collectRuntime skips invalid newer runs and uses fallback paths from the latest valid run', () => {
+void test('collectRuntime skips invalid newer runs and uses fallback paths from the latest valid run', () => {
   const taskDir = createTempDir('task-status-runtime-');
   const runsDir = path.join(taskDir, 'runs');
   fs.mkdirSync(runsDir);
@@ -320,7 +320,7 @@ const baseModel: StatusModel = {
   git: { current: 'feat', frontmatter: 'feat', match: 'yes', exists: 'yes', uncommitted: 'clean', aheadBehind: '-' }
 };
 
-test('renderStatus emits workflow and runtime before git', () => {
+void test('renderStatus emits workflow and runtime before git', () => {
   const out = renderStatus(baseModel).join('\n');
   assert.match(out, /^Task TASK-20260101-000001  \(01\)$/m);
   assert.match(out, /^demo title$/m);
@@ -335,7 +335,7 @@ test('renderStatus emits workflow and runtime before git', () => {
   assert.match(out, /^  plan +plan\.md, plan-r2\.md$/m);
 });
 
-test('renderStatus shows open workflow warnings after metadata', () => {
+void test('renderStatus shows open workflow warnings after metadata', () => {
   const out = renderStatus({
     ...baseModel,
     workflowWarnings: [{
@@ -356,12 +356,12 @@ test('renderStatus shows open workflow warnings after metadata', () => {
   assert.match(out, /^  WW-1 \[ACTION_REQUIRED\] ISSUE_CREATE_FAILED issue - Authenticate gh and rerun create-task$/m);
 });
 
-test('renderStatus shows (none) when a task has no artifacts', () => {
+void test('renderStatus shows (none) when a task has no artifacts', () => {
   const out = renderStatus({ ...baseModel, artifacts: { count: 0, groups: [] } }).join('\n');
   assert.match(out, /^Artifacts \(0\)\n {2}\(none\)$/m);
 });
 
-test('statusModelToDisplay maps status model to a structured status card', () => {
+void test('statusModelToDisplay maps status model to a structured status card', () => {
   const display = statusModelToDisplay(baseModel);
   assert.equal(display.kind, 'status-card');
   assert.equal(display.title, 'Task TASK-20260101-000001 (01)');
@@ -375,7 +375,7 @@ test('statusModelToDisplay maps status model to a structured status card', () =>
   assert.match(display.body ?? '', /Artifacts \(2\)/);
 });
 
-test('buildStatusModel constructs the model without parsing rendered stdout', () => {
+void test('buildStatusModel constructs the model without parsing rendered stdout', () => {
   const taskDir = createTempDir('task-status-build-');
   const repoRoot = createTempDir('task-status-repo-');
   const taskId = 'TASK-20260101-000001';

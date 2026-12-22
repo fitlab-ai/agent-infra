@@ -1618,7 +1618,7 @@ void test("sandbox start is a no-op when the container is already running", onPl
 });
 
 for (const containerPresent of [true, false]) {
-  test(`sandbox start --recreate restores ${containerPresent ? "an existing" : "a missing"} container without rerunning project init`, onPlatforms("linux", "darwin", "win32"), async () => {
+  void test(`sandbox start --recreate restores ${containerPresent ? "an existing" : "a missing"} container without rerunning project init`, onPlatforms("linux", "darwin", "win32"), async () => {
     const tmpDir = createTempDir("agent-infra-sandbox-recreate-init-");
 
     const aliasParent = `${tmpDir}-alias`;

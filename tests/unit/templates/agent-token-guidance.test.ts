@@ -41,7 +41,7 @@ const consumerFiles = [
   ])
 ];
 
-test('token guidance sources mirror the current machine token contract', () => {
+void test('token guidance sources mirror the current machine token contract', () => {
   const tokens = [...KNOWN_AI_AGENTS];
   for (const relativePath of guidanceSources) {
     const content = read(relativePath);
@@ -53,7 +53,7 @@ test('token guidance sources mirror the current machine token contract', () => {
   }
 });
 
-test('token consumers retain a stable guidance reference and placeholder shape', () => {
+void test('token consumers retain a stable guidance reference and placeholder shape', () => {
   const tokens = [...KNOWN_AI_AGENTS];
   for (const relativePath of consumerFiles) {
     const content = read(relativePath);

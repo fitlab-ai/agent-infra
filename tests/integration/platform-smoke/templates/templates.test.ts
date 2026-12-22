@@ -70,7 +70,7 @@ function claudeCommandTargets(command: string): string[] {
   ];
 }
 
-test("required template files were migrated into templates/", () => {
+void test("required template files were migrated into templates/", () => {
   const requiredFiles = [
     "templates/.agents/workflows/feature-development.en.yaml",
     "templates/.agents/templates/task.en.md",
@@ -126,14 +126,14 @@ test("required template files were migrated into templates/", () => {
   });
 });
 
-test("runtime workspace contains no tracked repository files", () => {
+void test("runtime workspace contains no tracked repository files", () => {
   assert.deepEqual(
     listTrackedFiles(".agents/workspace").filter((relativePath) => exists(relativePath)),
     []
   );
 });
 
-test("human-decision context rules define complete comparable option blocks", () => {
+void test("human-decision context rules define complete comparable option blocks", () => {
   for (const relativePath of [
     ".agents/rules/human-decision-context.md",
     "templates/.agents/rules/human-decision-context.en.md",
@@ -166,7 +166,7 @@ test("human-decision context rules define complete comparable option blocks", ()
   }
 });
 
-test("decision-producing workflow docs reference the shared context contract", () => {
+void test("decision-producing workflow docs reference the shared context contract", () => {
   const sources = [
     ".agents/skills/analyze-task/SKILL.md",
     ".agents/skills/plan-task/SKILL.md",
@@ -185,7 +185,7 @@ test("decision-producing workflow docs reference the shared context contract", (
   });
 });
 
-test("templates do not contain legacy single-brace project or org placeholders", () => {
+void test("templates do not contain legacy single-brace project or org placeholders", () => {
   const templateFiles = listFilesRecursive("templates");
 
   templateFiles.forEach((relativePath) => {
@@ -204,7 +204,7 @@ test("templates do not contain legacy single-brace project or org placeholders",
   });
 });
 
-test("root and template gitignore cover local dependency and lifecycle runtime paths", () => {
+void test("root and template gitignore cover local dependency and lifecycle runtime paths", () => {
   const rootGitignore = read(".gitignore");
   const templateGitignore = read("templates/.gitignore");
 
@@ -214,7 +214,7 @@ test("root and template gitignore cover local dependency and lifecycle runtime p
   }
 });
 
-test("task templates include agent-infra version metadata", () => {
+void test("task templates include agent-infra version metadata", () => {
   for (const relativePath of [
     ".agents/templates/task.md",
     "templates/.agents/templates/task.en.md",
@@ -225,7 +225,7 @@ test("task templates include agent-infra version metadata", () => {
   }
 });
 
-test("task templates include human ruling sections", () => {
+void test("task templates include human ruling sections", () => {
   for (const [relativePath, heading] of [
     [".agents/templates/task.md", "## 人工裁决"],
     ["templates/.agents/templates/task.en.md", "## Human Rulings"],
@@ -235,7 +235,7 @@ test("task templates include human ruling sections", () => {
   }
 });
 
-test("task templates include workflow warning sections", () => {
+void test("task templates include workflow warning sections", () => {
   for (const [relativePath, heading] of [
     [".agents/templates/task.md", "## 工作流告警"],
     ["templates/.agents/templates/task.en.md", "## Workflow Warnings"],
@@ -248,7 +248,7 @@ test("task templates include workflow warning sections", () => {
   }
 });
 
-test("update-agent-infra template copies stay in sync with working files", () => {
+void test("update-agent-infra template copies stay in sync with working files", () => {
   const collaborator = JSON.parse(read(".agents/.airc.json"));
   const project = collaborator.project;
   const org = collaborator.org;
@@ -312,7 +312,7 @@ test("update-agent-infra template copies stay in sync with working files", () =>
   });
 });
 
-test("Claude command disable-model-invocation settings match command frequency", () => {
+void test("Claude command disable-model-invocation settings match command frequency", () => {
   const expectedCommands = [...highFrequencyCommands, ...lowFrequencyCommands, ...projectLocalCommands].sort();
   const localCommands = listFilesRecursive(".claude/commands")
     .filter((relativePath) => relativePath.endsWith(".md"))
@@ -342,7 +342,7 @@ test("Claude command disable-model-invocation settings match command frequency",
   });
 });
 
-test("project-local commands are not distributed through templates", () => {
+void test("project-local commands are not distributed through templates", () => {
   projectLocalCommands.forEach((command) => {
     [
       `.claude/commands/${command}.md`,
@@ -372,7 +372,7 @@ test("project-local commands are not distributed through templates", () => {
   });
 });
 
-test("split skill reference templates provide zh-CN variants", () => {
+void test("split skill reference templates provide zh-CN variants", () => {
   const referenceTemplates = listFilesRecursive("templates/.agents/skills")
     .filter((relativePath) => /\/reference\/.*\.md$/.test(relativePath) && relativePath.includes(".en."));
 
@@ -382,7 +382,7 @@ test("split skill reference templates provide zh-CN variants", () => {
   });
 });
 
-test("version validation hooks enforce semver and preserve AI command exit codes", () => {
+void test("version validation hooks enforce semver and preserve AI command exit codes", () => {
   const tempRoot = createTempDir("agent-infra-version-hook-");
   const hooksDir = path.join(tempRoot, ".git-hooks");
   const aiHooksDir = path.join(tempRoot, ".agents", "hooks");
@@ -424,7 +424,7 @@ test("version validation hooks enforce semver and preserve AI command exit codes
   }
 });
 
-test("template JavaScript files do not contain shebang lines", () => {
+void test("template JavaScript files do not contain shebang lines", () => {
   const jsFiles = listFilesRecursive("templates").filter((relativePath) => relativePath.endsWith(".js"));
   jsFiles.forEach((relativePath) => {
     const firstLine = read(relativePath).split(/\r?\n/, 1)[0];
@@ -432,7 +432,7 @@ test("template JavaScript files do not contain shebang lines", () => {
   });
 });
 
-test("version format validation hooks are wired into templates and local config", () => {
+void test("version format validation hooks are wired into templates and local config", () => {
   const packageJson = JSON.parse(read("package.json"));
   const collaborator = JSON.parse(read(".agents/.airc.json"));
   const rootClaudeSettings = JSON.parse(read(".claude/settings.json"));
@@ -580,7 +580,7 @@ test("version format validation hooks are wired into templates and local config"
   });
 });
 
-test("rules README index lists every distributed rule file", () => {
+void test("rules README index lists every distributed rule file", () => {
   const dir = ".agents/rules";
   // Project-only (ejected) rules ship no template copy and are not distributed
   // downstream, so they must not be required in the distributed README index.
@@ -601,7 +601,7 @@ test("rules README index lists every distributed rule file", () => {
   });
 });
 
-test("source rules README references only existing rule files", () => {
+void test("source rules README references only existing rule files", () => {
   // Reverse of the index check above: every same-directory `.md` link in the
   // source README must resolve to a real rule file. Catches dangling entries
   // left behind when a rule is renamed or deleted. Links containing a path
@@ -615,7 +615,7 @@ test("source rules README references only existing rule files", () => {
   });
 });
 
-test("rendered rules README references only distributed files", () => {
+void test("rendered rules README references only distributed files", () => {
   const collaborator = JSON.parse(read(".agents/.airc.json"));
   const replacements = { project: collaborator.project, org: collaborator.org };
 

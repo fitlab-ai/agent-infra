@@ -36,7 +36,7 @@ function withRepository(run: (repositoryRoot: string) => void) {
   }
 }
 
-test("large-file gate accepts staged blobs up to 1 MiB", () => {
+void test("large-file gate accepts staged blobs up to 1 MiB", () => {
   withRepository((repositoryRoot) => {
     fs.writeFileSync(path.join(repositoryRoot, "boundary.bin"), Buffer.alloc(oneMiB));
     git(repositoryRoot, "add", "boundary.bin");
@@ -45,7 +45,7 @@ test("large-file gate accepts staged blobs up to 1 MiB", () => {
   });
 });
 
-test("large-file gate rejects staged blobs larger than 1 MiB", () => {
+void test("large-file gate rejects staged blobs larger than 1 MiB", () => {
   withRepository((repositoryRoot) => {
     const relativePath = "large file.bin";
     fs.writeFileSync(path.join(repositoryRoot, relativePath), Buffer.alloc(oneMiB + 1));
@@ -59,7 +59,7 @@ test("large-file gate rejects staged blobs larger than 1 MiB", () => {
   });
 });
 
-test("large-file gate accepts exact allowlist entries", () => {
+void test("large-file gate accepts exact allowlist entries", () => {
   withRepository((repositoryRoot) => {
     fs.writeFileSync(path.join(repositoryRoot, "large.bin"), Buffer.alloc(oneMiB + 1));
     fs.writeFileSync(path.join(repositoryRoot, ".git-large-file-allowlist"), "# Reviewed exception\nlarge.bin\n");
@@ -69,7 +69,7 @@ test("large-file gate accepts exact allowlist entries", () => {
   });
 });
 
-test("large-file gate measures the staged Git LFS pointer instead of the worktree file", () => {
+void test("large-file gate measures the staged Git LFS pointer instead of the worktree file", () => {
   withRepository((repositoryRoot) => {
     const targetPath = path.join(repositoryRoot, "large.bin");
     fs.writeFileSync(
@@ -83,7 +83,7 @@ test("large-file gate measures the staged Git LFS pointer instead of the worktre
   });
 });
 
-test("large-file gate ignores untracked large files", () => {
+void test("large-file gate ignores untracked large files", () => {
   withRepository((repositoryRoot) => {
     fs.writeFileSync(path.join(repositoryRoot, "untracked.bin"), Buffer.alloc(oneMiB + 1));
 
@@ -94,7 +94,7 @@ test("large-file gate ignores untracked large files", () => {
 for (const scriptPath of [".git-hooks/check-large-files.cjs", "templates/.git-hooks/check-large-files.cjs"]) {
   const script = filePath(scriptPath);
 
-  test(`${scriptPath} ignores an unstaged allowlist entry`, () => {
+  void test(`${scriptPath} ignores an unstaged allowlist entry`, () => {
     withRepository((repositoryRoot) => {
       fs.writeFileSync(path.join(repositoryRoot, "large.bin"), Buffer.alloc(oneMiB + 1));
       fs.writeFileSync(path.join(repositoryRoot, ".git-large-file-allowlist"), "large.bin\n");
@@ -105,7 +105,7 @@ for (const scriptPath of [".git-hooks/check-large-files.cjs", "templates/.git-ho
     });
   });
 
-  test(`${scriptPath} uses staged allowlist content after worktree changes`, () => {
+  void test(`${scriptPath} uses staged allowlist content after worktree changes`, () => {
     withRepository((repositoryRoot) => {
       const allowlist = path.join(repositoryRoot, ".git-large-file-allowlist");
       fs.writeFileSync(path.join(repositoryRoot, "large.bin"), Buffer.alloc(oneMiB + 1));
@@ -118,7 +118,7 @@ for (const scriptPath of [".git-hooks/check-large-files.cjs", "templates/.git-ho
     });
   });
 
-  test(`${scriptPath} rejects a staged deletion despite a worktree allowlist`, () => {
+  void test(`${scriptPath} rejects a staged deletion despite a worktree allowlist`, () => {
     withRepository((repositoryRoot) => {
       fs.writeFileSync(path.join(repositoryRoot, ".git-large-file-allowlist"), "large.bin\n");
       git(repositoryRoot, "add", ".git-large-file-allowlist");
@@ -138,7 +138,7 @@ for (const scriptPath of [".git-hooks/check-large-files.cjs", "templates/.git-ho
     });
   });
 
-  test(`${scriptPath} requires an exact staged allowlist path`, () => {
+  void test(`${scriptPath} requires an exact staged allowlist path`, () => {
     withRepository((repositoryRoot) => {
       fs.writeFileSync(path.join(repositoryRoot, "large.bin"), Buffer.alloc(oneMiB + 1));
       fs.writeFileSync(path.join(repositoryRoot, ".git-large-file-allowlist"), "large.bin.extra\n");
@@ -149,7 +149,7 @@ for (const scriptPath of [".git-hooks/check-large-files.cjs", "templates/.git-ho
     });
   });
 
-  test(`${scriptPath} rejects an unmerged allowlist`, () => {
+  void test(`${scriptPath} rejects an unmerged allowlist`, () => {
     withRepository((repositoryRoot) => {
       fs.writeFileSync(path.join(repositoryRoot, ".git-large-file-allowlist"), "large.bin\n");
       const blob = spawnSync("git", ["hash-object", "-w", ".git-large-file-allowlist"], {
@@ -170,7 +170,7 @@ for (const scriptPath of [".git-hooks/check-large-files.cjs", "templates/.git-ho
     });
   });
 
-  test(`${scriptPath} fails when the staged allowlist object is missing`, () => {
+  void test(`${scriptPath} fails when the staged allowlist object is missing`, () => {
     withRepository((repositoryRoot) => {
       git(repositoryRoot, "update-index", "--add", "--info-only", "--cacheinfo",
         `100644,${"1".repeat(40)},.git-large-file-allowlist`);

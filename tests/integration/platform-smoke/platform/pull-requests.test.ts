@@ -28,7 +28,7 @@ const remote = (number: number, head = 'feature', base = 'main') => ({
   milestone: { title: '1.0.0' }
 });
 
-test('PR identity normalization retains canonical remote facts', () => {
+void test('PR identity normalization retains canonical remote facts', () => {
   assert.deepEqual(normalizePullRequest(remote(7), 'o/r'), {
     repository: 'o/r', number: 7, nodeId: 'PR_7', url: 'https://github.com/o/r/pull/7',
     state: 'open', title: 'Title', body: 'Body', draft: false,
@@ -40,13 +40,13 @@ test('PR identity normalization retains canonical remote facts', () => {
   });
 });
 
-test('PR warning result preserves the primary lifecycle outcome', () => {
+void test('PR warning result preserves the primary lifecycle outcome', () => {
   assert.equal(warningResultForPrimary('pr_created'), 'pr_created_with_warnings');
   assert.equal(warningResultForPrimary('pr_reused'), 'pr_reused_with_warnings');
   assert.equal(warningResultForPrimary('no_op'), 'no_op_with_warnings');
 });
 
-test('PR identity normalization retains authoritative merge facts', () => {
+void test('PR identity normalization retains authoritative merge facts', () => {
   const merged = { ...remote(8), state: 'closed', merged_at: '2026-07-25T00:00:00Z', merge_commit_sha: 'merge-8' };
   const normalized = normalizePullRequest(merged, 'o/r');
   assert.equal(normalized?.state, 'closed');
@@ -55,7 +55,7 @@ test('PR identity normalization retains authoritative merge facts', () => {
   assert.equal(normalized?.mergeCommitSha, 'merge-8');
 });
 
-test('PR mergeability normalization fails closed on missing and contradictory facts', () => {
+void test('PR mergeability normalization fails closed on missing and contradictory facts', () => {
   assert.deepEqual(normalizePullRequest({ ...remote(9), mergeable: false, mergeable_state: ' DIRTY ' }, 'o/r')?.mergeability, {
     state: 'conflicting', detail: 'dirty'
   });
@@ -100,7 +100,7 @@ function mockPrByNumberClient(pullRequest: unknown): GitHubClient {
   } as unknown as GitHubClient;
 }
 
-test('inspectPlatformPullRequestByNumber reads a bare PR number without a task binding', async () => {
+void test('inspectPlatformPullRequestByNumber reads a bare PR number without a task binding', async () => {
   const root = prByNumberFixture();
   try {
     const result = await inspectPlatformPullRequestByNumber(42, { cwd: root, client: mockPrByNumberClient(remote(42)) });
@@ -115,7 +115,7 @@ test('inspectPlatformPullRequestByNumber reads a bare PR number without a task b
   }
 });
 
-test('in-label PR sync derives one target from PR files, updates Issue before PR, and re-reads both', async () => {
+void test('in-label PR sync derives one target from PR files, updates Issue before PR, and re-reads both', async () => {
   const root = prByNumberFixture();
   fs.writeFileSync(path.join(root, '.agents', '.airc.json'), JSON.stringify({
     platform: { type: 'github' }, labels: { in: { core: ['lib/'] } }
@@ -385,7 +385,7 @@ function boundPullRequestFixture(options: {
   };
 }
 
-test('task-bound PR sync reads milestone prerequisites before writing Issue labels', async () => {
+void test('task-bound PR sync reads milestone prerequisites before writing Issue labels', async () => {
   const fixture = boundPullRequestFixture({ milestoneFailure: true });
   try {
     const result = await syncPlatformPullRequest(fixture.taskId, {
@@ -399,7 +399,7 @@ test('task-bound PR sync reads milestone prerequisites before writing Issue labe
   }
 });
 
-test('task-bound PR metadata sync rejects a snapshot identity mismatch before writes', async () => {
+void test('task-bound PR metadata sync rejects a snapshot identity mismatch before writes', async () => {
   const fixture = boundPullRequestFixture({ identityMismatch: true });
   try {
     const result = await syncPlatformPullRequest(fixture.taskId, {
@@ -413,7 +413,7 @@ test('task-bound PR metadata sync rejects a snapshot identity mismatch before wr
   }
 });
 
-test('task-bound PR metadata sync reports a post-write identity mismatch as partial', async () => {
+void test('task-bound PR metadata sync reports a post-write identity mismatch as partial', async () => {
   const fixture = boundPullRequestFixture({ identityMismatchOnReread: true, prLabels: ['in: core', 'type: bug'] });
   try {
     const result = await syncPlatformPullRequest(fixture.taskId, {
@@ -428,7 +428,7 @@ test('task-bound PR metadata sync reports a post-write identity mismatch as part
   }
 });
 
-test('task-bound PR sync blocks with partial evidence on a nonretryable PR label failure', async () => {
+void test('task-bound PR sync blocks with partial evidence on a nonretryable PR label failure', async () => {
   const fixture = boundPullRequestFixture({ failPullRequestLabel: true, prLabels: ['type: feature'] });
   try {
     const result = await syncPlatformPullRequest(fixture.taskId, {
@@ -445,7 +445,7 @@ test('task-bound PR sync blocks with partial evidence on a nonretryable PR label
   }
 });
 
-test('task-bound PR metadata and in-label sync replay as no-op after convergence', async () => {
+void test('task-bound PR metadata and in-label sync replay as no-op after convergence', async () => {
   const fixture = boundPullRequestFixture();
   try {
     const first = await syncPlatformPullRequest(fixture.taskId, {
@@ -463,7 +463,7 @@ test('task-bound PR metadata and in-label sync replay as no-op after convergence
   }
 });
 
-test('task-bound PR sync preserves an unrelated label added between incremental and metadata writes', async () => {
+void test('task-bound PR sync preserves an unrelated label added between incremental and metadata writes', async () => {
   const fixture = boundPullRequestFixture({ injectConcurrentUnrelatedLabel: true });
   try {
     const result = await syncPlatformPullRequest(fixture.taskId, {
@@ -478,7 +478,7 @@ test('task-bound PR sync preserves an unrelated label added between incremental 
   }
 });
 
-test('in-label PR sync updates only the PR when no unique closing Issue exists', async () => {
+void test('in-label PR sync updates only the PR when no unique closing Issue exists', async () => {
   for (const closingIssues of [[], [7, 8]]) {
     const fixture = prOnlyInLabelFixture(closingIssues);
     try {
@@ -494,7 +494,7 @@ test('in-label PR sync updates only the PR when no unique closing Issue exists',
   }
 });
 
-test('in-label PR sync rejects a snapshot identity mismatch before writes', async () => {
+void test('in-label PR sync rejects a snapshot identity mismatch before writes', async () => {
   const fixture = prOnlyInLabelFixture([], { identityMismatch: true });
   try {
     const result = await syncPlatformPullRequestInLabels(42, { cwd: fixture.root, client: fixture.client });
@@ -506,7 +506,7 @@ test('in-label PR sync rejects a snapshot identity mismatch before writes', asyn
   }
 });
 
-test('in-label PR sync blocks with partial evidence when the PR write is uncertain after Issue convergence', async () => {
+void test('in-label PR sync blocks with partial evidence when the PR write is uncertain after Issue convergence', async () => {
   const fixture = prOnlyInLabelFixture([7], { failPullRequestWrite: true });
   try {
     const result = await syncPlatformPullRequestInLabels(42, { cwd: fixture.root, client: fixture.client });
@@ -519,7 +519,7 @@ test('in-label PR sync blocks with partial evidence when the PR write is uncerta
   }
 });
 
-test('in-label PR sync upgrades a deterministic PR failure after Issue convergence to partial', async () => {
+void test('in-label PR sync upgrades a deterministic PR failure after Issue convergence to partial', async () => {
   const fixture = prOnlyInLabelFixture([7], {
     failPullRequestWrite: true, failPullRequestDeterministic: true, prLabels: ['type: feature']
   });
@@ -536,7 +536,7 @@ test('in-label PR sync upgrades a deterministic PR failure after Issue convergen
   }
 });
 
-test('in-label PR sync preserves an unrelated label added after the initial read', async () => {
+void test('in-label PR sync preserves an unrelated label added after the initial read', async () => {
   const fixture = prOnlyInLabelFixture([], { injectConcurrentUnrelatedLabel: true });
   try {
     const result = await syncPlatformPullRequestInLabels(42, { cwd: fixture.root, client: fixture.client });
@@ -547,7 +547,7 @@ test('in-label PR sync preserves an unrelated label added after the initial read
   }
 });
 
-test('external PR selection filters before uniqueness and accepts a merged fork PR', () => {
+void test('external PR selection filters before uniqueness and accepts a merged fork PR', () => {
   const merged = normalizePullRequest({
     ...remote(7), state: 'closed', merged_at: '2026-07-25T00:00:00Z', merge_commit_sha: 'merge-7',
     head: { ...remote(7).head, repo: { full_name: 'contributor/r' } }
@@ -562,14 +562,14 @@ test('external PR selection filters before uniqueness and accepts a merged fork 
   assert.deepEqual(result.eligible.map((item) => item.number), [7]);
 });
 
-test('external PR identity accepts a potential merge commit on an open PR', () => {
+void test('external PR identity accepts a potential merge commit on an open PR', () => {
   const open = normalizePullRequest({ ...remote(10), merge_commit_sha: 'potential-10' }, 'o/r')!;
   const result = selectExternalPullRequest([open], 'o/r', null, null);
   assert.equal(result.status, 'normal');
   assert.deepEqual(result.candidates.map((item) => item.number), [10]);
 });
 
-test('external PR selection accepts an explicit identity and deduplicates identical candidates', () => {
+void test('external PR selection accepts an explicit identity and deduplicates identical candidates', () => {
   const merged = normalizePullRequest({
     ...remote(11), state: 'closed', merged_at: '2026-07-25T00:00:00Z', merge_commit_sha: 'merge-11'
   }, 'o/r')!;
@@ -582,7 +582,7 @@ test('external PR selection accepts an explicit identity and deduplicates identi
   assert.deepEqual(result.eligible.map((item) => item.number), [11]);
 });
 
-test('external PR selection fails closed for ambiguity, explicit mismatch, binding conflict, and identity conflict', () => {
+void test('external PR selection fails closed for ambiguity, explicit mismatch, binding conflict, and identity conflict', () => {
   const first = normalizePullRequest({
     ...remote(7), state: 'closed', merged_at: '2026-07-25T00:00:00Z', merge_commit_sha: 'merge-7'
   }, 'o/r')!;
@@ -596,7 +596,7 @@ test('external PR selection fails closed for ambiguity, explicit mismatch, bindi
   assert.deepEqual(codes, ['PR_IDENTITY_AMBIGUOUS', 'PR_NOT_FOUND', 'PR_BIND_CONFLICT', 'PR_IDENTITY_INVALID']);
 });
 
-test('GitHub closing PR inspection exhausts cursor pagination and fails closed on incomplete identities', () => {
+void test('GitHub closing PR inspection exhausts cursor pagination and fails closed on incomplete identities', () => {
   const nodes = [7, 8].map((number) => ({
     number, id: `PR_${number}`, url: `https://github.com/o/r/pull/${number}`, state: 'MERGED',
     title: 'Merged', body: '', isDraft: false,
@@ -634,7 +634,7 @@ test('GitHub closing PR inspection exhausts cursor pagination and fails closed o
   assert.equal(invalid.error.code, 'PR_IDENTITY_INVALID');
 });
 
-test('GitHub evidence prefers an exact upstream remote', () => {
+void test('GitHub evidence prefers an exact upstream remote', () => {
   const root = createTempDir('github-evidence-');
   try {
     assert.equal(spawnSync('git', ['init', '-q'], { cwd: root }).status, 0);
@@ -659,7 +659,7 @@ test('GitHub evidence prefers an exact upstream remote', () => {
   }
 });
 
-test('GitHub evidence preserves origin transport when rewriting a fork remote', () => {
+void test('GitHub evidence preserves origin transport when rewriting a fork remote', () => {
   const root = createTempDir('github-evidence-');
   try {
     assert.equal(spawnSync('git', ['init', '-q'], { cwd: root }).status, 0);
@@ -675,7 +675,7 @@ test('GitHub evidence preserves origin transport when rewriting a fork remote', 
   }
 });
 
-test('GitHub commit association lookup collects every paginated page and keeps repository identity', () => {
+void test('GitHub commit association lookup collects every paginated page and keeps repository identity', () => {
   let argsSeen: string[] = [];
   const client = {
     json(args: string[]) {

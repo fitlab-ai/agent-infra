@@ -19,7 +19,7 @@ function writeJson(root: string, relativePath: string, value: unknown) {
   writeFile(root, relativePath, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-test("syncTemplates generates built-in commands for custom skills", async () => {
+void test("syncTemplates generates built-in commands for custom skills", async () => {
   const tmpDir = createTempDir("agent-infra-custom-skill-commands-");
 
   try {

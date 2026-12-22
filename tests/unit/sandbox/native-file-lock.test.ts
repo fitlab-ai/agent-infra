@@ -10,7 +10,7 @@ import {
 } from '../../../lib/sandbox/control/native-file-lock.ts';
 import { createTempDir } from '../../helpers.ts';
 
-test('native lock namespace is stable and outside the carrier tree', (t) => {
+void test('native lock namespace is stable and outside the carrier tree', (t) => {
   const home = createTempDir('sandbox-lock-home-');
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const domain = 'a'.repeat(64);
@@ -21,7 +21,7 @@ test('native lock namespace is stable and outside the carrier tree', (t) => {
   assert.equal(first.lockPath.startsWith(path.join(home, '.agent-infra', 'sandbox-locks')), true);
 });
 
-test('native lock serializes same-carrier contenders and retains the lock object', (t) => {
+void test('native lock serializes same-carrier contenders and retains the lock object', (t) => {
   const capability = probeNativeLockCapability();
   assert.equal(capability.supported, true, capability.reason);
   const home = createTempDir('sandbox-lock-contend-');
@@ -39,7 +39,7 @@ test('native lock serializes same-carrier contenders and retains the lock object
   second.release();
 });
 
-test('native lock capability reports the platform locking primitive', () => {
+void test('native lock capability reports the platform locking primitive', () => {
   const capability = probeNativeLockCapability();
   assert.equal(capability.supported, true, capability.reason);
   assert.equal(capability.primitive,
@@ -47,7 +47,7 @@ test('native lock capability reports the platform locking primitive', () => {
   assert.deepEqual(capability, { supported: true, primitive: capability.primitive });
 });
 
-test('native lock preserves a replacement file during acquisition', onPlatforms('darwin', 'linux'), (t) => {
+void test('native lock preserves a replacement file during acquisition', onPlatforms('darwin', 'linux'), (t) => {
   const home = createTempDir('sandbox-lock-mode-');
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const lockPath = resolveSandboxLockNamespace('descriptor-mode', { home }).lockPath;

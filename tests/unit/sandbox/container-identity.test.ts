@@ -10,7 +10,7 @@ const identity = {
   }
 } as const;
 
-test('container identity classifies an exact stopped object as found', () => {
+void test('container identity classifies an exact stopped object as found', () => {
   assert.deepEqual(classifySandboxContainerInspection(identity, {
     id: 'container-id',
     running: false,
@@ -23,7 +23,7 @@ test('container identity classifies an exact stopped object as found', () => {
   });
 });
 
-test('container identity treats only structured not-found as absent', () => {
+void test('container identity treats only structured not-found as absent', () => {
   assert.deepEqual(classifySandboxContainerInspection(identity, { notFound: true }), {
     state: 'absent',
     id: 'container-id'
@@ -32,7 +32,7 @@ test('container identity treats only structured not-found as absent', () => {
   assert.equal(classifySandboxContainerInspection(identity, { error: new Error('error: no such object: container-id') }).state, 'unknown');
 });
 
-test('container identity fails closed for same-name replacement and label drift', () => {
+void test('container identity fails closed for same-name replacement and label drift', () => {
   assert.equal(classifySandboxContainerInspection(identity, {
     id: 'replacement-id',
     running: true,
@@ -48,7 +48,7 @@ test('container identity fails closed for same-name replacement and label drift'
   }).state, 'unknown');
 });
 
-test('container inspection maps only a successful exact-empty query to absent', async () => {
+void test('container inspection maps only a successful exact-empty query to absent', async () => {
   const id = 'f'.repeat(64);
   const manifest = {
     engine: 'native',
@@ -65,7 +65,7 @@ test('container inspection maps only a successful exact-empty query to absent', 
   assert.equal(unknown.state, 'unknown');
 });
 
-test('container inspection runs the probe before returning and classifies its errors', async () => {
+void test('container inspection runs the probe before returning and classifies its errors', async () => {
   const id = 'f'.repeat(64);
   let called = false;
   const observation = inspectSandboxControlContainer({ engine: 'native', containerIdentity: { id, labels: {} } } as any, {
@@ -77,7 +77,7 @@ test('container inspection runs the probe before returning and classifies its er
 });
 
 
-test('container inspection resolves the full ID through the configured engine and checks task labels', async () => {
+void test('container inspection resolves the full ID through the configured engine and checks task labels', async () => {
   const id = 'a'.repeat(64);
   const labels = { 'demo.sandbox.task-id': 'TASK-20261023-000934' };
   const calls: string[][] = [];

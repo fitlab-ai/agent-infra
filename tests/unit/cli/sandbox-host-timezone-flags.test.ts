@@ -7,7 +7,7 @@ type EnterModule = {
   hostTimezoneEnvFlags(detect?: () => string | null): string[];
 };
 
-test("hostTimezoneEnvFlags forwards the detected IANA timezone", async () => {
+void test("hostTimezoneEnvFlags forwards the detected IANA timezone", async () => {
   const sandboxEnter = await loadFreshEsm<EnterModule>("lib/sandbox/commands/enter.js");
 
   assert.deepEqual(sandboxEnter.hostTimezoneEnvFlags(() => "Europe/Paris"), [
@@ -16,7 +16,7 @@ test("hostTimezoneEnvFlags forwards the detected IANA timezone", async () => {
   ]);
 });
 
-test("hostTimezoneEnvFlags omits TZ when detection fails", async () => {
+void test("hostTimezoneEnvFlags omits TZ when detection fails", async () => {
   const sandboxEnter = await loadFreshEsm<EnterModule>("lib/sandbox/commands/enter.js");
 
   assert.deepEqual(sandboxEnter.hostTimezoneEnvFlags(() => null), []);

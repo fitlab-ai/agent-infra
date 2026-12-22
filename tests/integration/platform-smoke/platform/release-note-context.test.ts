@@ -8,7 +8,7 @@ import { releaseNoteContext } from '../../../../lib/platform/release-notes.ts';
 import type { GitHubClient } from '../../../../lib/platform/providers/github-client.ts';
 import { createTempDir } from '../../../helpers.ts';
 
-test('release-note context maps rewritten PR commits and keeps unrelated commits direct', async () => {
+void test('release-note context maps rewritten PR commits and keeps unrelated commits direct', async () => {
   const root = createTempDir('release-notes-context-');
   const git = (args: string[], env: NodeJS.ProcessEnv = {}) => execFileSync('git', ['-c', 'tag.gpgSign=false', ...args], {
     cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env }

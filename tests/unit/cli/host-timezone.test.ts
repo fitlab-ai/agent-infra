@@ -11,7 +11,7 @@ type HostTimezoneModule = {
   }): string | null;
 };
 
-test("detectHostTimezone prefers an explicit TZ environment value", async () => {
+void test("detectHostTimezone prefers an explicit TZ environment value", async () => {
   const { detectHostTimezone } = await loadFreshEsm<HostTimezoneModule>("lib/sandbox/host-timezone.js");
 
   assert.equal(
@@ -26,7 +26,7 @@ test("detectHostTimezone prefers an explicit TZ environment value", async () => 
   );
 });
 
-test("detectHostTimezone extracts a macOS zoneinfo symlink target", async () => {
+void test("detectHostTimezone extracts a macOS zoneinfo symlink target", async () => {
   const { detectHostTimezone } = await loadFreshEsm<HostTimezoneModule>("lib/sandbox/host-timezone.js");
 
   assert.equal(
@@ -41,7 +41,7 @@ test("detectHostTimezone extracts a macOS zoneinfo symlink target", async () => 
   );
 });
 
-test("detectHostTimezone extracts a Linux zoneinfo symlink target", async () => {
+void test("detectHostTimezone extracts a Linux zoneinfo symlink target", async () => {
   const { detectHostTimezone } = await loadFreshEsm<HostTimezoneModule>("lib/sandbox/host-timezone.js");
 
   assert.equal(
@@ -56,7 +56,7 @@ test("detectHostTimezone extracts a Linux zoneinfo symlink target", async () => 
   );
 });
 
-test("detectHostTimezone returns null when no safe host timezone is available", async () => {
+void test("detectHostTimezone returns null when no safe host timezone is available", async () => {
   const { detectHostTimezone } = await loadFreshEsm<HostTimezoneModule>("lib/sandbox/host-timezone.js");
 
   assert.equal(detectHostTimezone({ platform: "win32", env: {} }), null);

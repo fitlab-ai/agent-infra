@@ -9,7 +9,7 @@ import {
 } from '../../../lib/task/secure-fs.ts';
 import { createTempDir, onPlatforms } from '../../helpers.ts';
 
-test('readStableFileSync binds digest and validation to one descriptor buffer', () => {
+void test('readStableFileSync binds digest and validation to one descriptor buffer', () => {
   const root = createTempDir('host-control-secure-fs-');
   const candidate = path.join(root, 'code.md');
   fs.writeFileSync(candidate, 'hello\n');
@@ -20,7 +20,7 @@ test('readStableFileSync binds digest and validation to one descriptor buffer', 
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('bounded readers reject oversized files and mismatched digests', () => {
+void test('bounded readers reject oversized files and mismatched digests', () => {
   const root = createTempDir('host-control-secure-fs-bounds-');
   const candidate = path.join(root, 'code.md');
   fs.writeFileSync(candidate, 'hello\n');
@@ -32,7 +32,7 @@ test('bounded readers reject oversized files and mismatched digests', () => {
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test('readStableFileSync rejects a symlink terminal', onPlatforms('linux', 'darwin'), () => {
+void test('readStableFileSync rejects a symlink terminal', onPlatforms('linux', 'darwin'), () => {
   const root = createTempDir('host-control-secure-fs-link-');
   const target = path.join(root, 'target.md');
   const candidate = path.join(root, 'code.md');

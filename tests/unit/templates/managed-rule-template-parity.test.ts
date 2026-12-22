@@ -27,14 +27,14 @@ const PAIRS: ReadonlyArray<readonly [string, string]> = [
 ];
 
 for (const [runtimePath, templatePath] of PAIRS) {
-  test(`${runtimePath} is byte-identical to its managed template`, () => {
+  void test(`${runtimePath} is byte-identical to its managed template`, () => {
     const runtime = fs.readFileSync(path.resolve(process.cwd(), runtimePath), 'utf8');
     const template = fs.readFileSync(path.resolve(process.cwd(), templatePath), 'utf8');
     assert.equal(runtime, template, `${runtimePath} drifted from ${templatePath}`);
   });
 }
 
-test('English and Chinese validation output templates share the same section and list structure', () => {
+void test('English and Chinese validation output templates share the same section and list structure', () => {
   const paths = [
     '.agents/rules/validation-output.md',
     'templates/.agents/rules/validation-output.en.md',

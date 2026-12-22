@@ -22,7 +22,7 @@ const input = {
   committedAt: '2026-09-10T00:00:00.000Z'
 };
 
-test('manual-validation receipt has a canonical digest and validates its identity', () => {
+void test('manual-validation receipt has a canonical digest and validates its identity', () => {
   const receipt = createManualValidationReceipt(input);
   assert.match(receipt.receiptDigest, /^[a-f0-9]{64}$/);
   assert.equal(manualValidationReceiptDigest(receipt), receipt.receiptDigest);
@@ -32,7 +32,7 @@ test('manual-validation receipt has a canonical digest and validates its identit
   if (!mismatch.ok) assert.equal(mismatch.error.code, 'MANUAL_VALIDATION_RECEIPT_IDENTITY_MISMATCH');
 });
 
-test('manual-validation receipt rejects tampered digest', () => {
+void test('manual-validation receipt rejects tampered digest', () => {
   const receipt = createManualValidationReceipt(input);
   const tampered = { ...receipt, finalSummaryDigest: 'f'.repeat(64) };
   const result = validateManualValidationReceipt(tampered);
@@ -40,7 +40,7 @@ test('manual-validation receipt rejects tampered digest', () => {
   if (!result.ok) assert.equal(result.error.code, 'MANUAL_VALIDATION_RECEIPT_INVALID');
 });
 
-test('manual-validation final summary digest binds the canonical identity projection', () => {
+void test('manual-validation final summary digest binds the canonical identity projection', () => {
   const placeholder = `### ✅ Manual Validation Passed\n\n<!-- manual-validation-receipt: transaction=${input.transactionId}; receipt=<receipt>; evidence=${input.evidenceDigest}; head=${input.prHeadSha} -->\n\nManual validation passed.\n`;
   const receipt = createManualValidationReceipt({
     ...input,
@@ -51,7 +51,7 @@ test('manual-validation final summary digest binds the canonical identity projec
   assert.equal(manualValidationFinalSummaryProjectionMatches(body.replace(input.prHeadSha, 'f'.repeat(40)), receipt), false);
 });
 
-test('receipt validation preserves field ordering and exact first errors', () => {
+void test('receipt validation preserves field ordering and exact first errors', () => {
   const receipt = createManualValidationReceipt(input);
   const cases: Array<[Record<string, unknown>, string]> = [
     [{ schema: 'other', version: 2, transactionId: null }, 'receipt schema or version is unsupported'],

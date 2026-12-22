@@ -34,13 +34,13 @@ function fixture(state: 'active' | 'blocked' = 'active') {
   return { repoRoot, taskDir };
 }
 
-test('lifecycle catalog exposes the approved closed intent set', () => {
+void test('lifecycle catalog exposes the approved closed intent set', () => {
   assert.deepEqual(lifecycleIntentCatalog, [
     'block', 'activate', 'cancel', 'complete', 'close-codescan', 'close-dependabot', 'restore'
   ]);
 });
 
-test('lifecycle journal evidence rejects unknown and duplicate completed steps', () => {
+void test('lifecycle journal evidence rejects unknown and duplicate completed steps', () => {
   const f = fixture();
   const journalPath = path.join(f.taskDir, '.task-lifecycle.json');
   const journal = {
@@ -64,7 +64,7 @@ test('lifecycle journal evidence rejects unknown and duplicate completed steps',
   }
 });
 
-test('block moves the task, updates one metadata pair, logs a pair, and releases its short id', () => {
+void test('block moves the task, updates one metadata pair, logs a pair, and releases its short id', () => {
   const f = fixture();
   const result = applyTaskLifecycle(
     { taskRef: TASK_ID, intent: 'block', agent: 'codex', reason: 'Waiting', unblockCondition: 'Dependency lands' },
@@ -82,7 +82,7 @@ test('block moves the task, updates one metadata pair, logs a pair, and releases
   assert.equal(fs.existsSync(path.join(taskWorkspaceRoot(f.repoRoot),  'active', TASK_ID)), false);
 });
 
-test('task move refuses a task-bound sandbox control consumer without changing task or runtime bytes', () => {
+void test('task move refuses a task-bound sandbox control consumer without changing task or runtime bytes', () => {
   const f = fixture();
   const taskFile = path.join(f.taskDir, 'task.md');
   const registryFile = path.join(taskWorkspaceRoot(f.repoRoot),  'active', '.short-ids.json');
@@ -104,7 +104,7 @@ test('task move refuses a task-bound sandbox control consumer without changing t
   assert.equal(fs.existsSync(path.join(taskWorkspaceRoot(f.repoRoot),  'blocked', TASK_ID)), false);
 });
 
-test('safe task move carries task-owned runtime bytes to the new state intact', () => {
+void test('safe task move carries task-owned runtime bytes to the new state intact', () => {
   const f = fixture();
   const runtimeFile = path.join(f.taskDir, '.runtime', 'state.json');
   fs.mkdirSync(path.dirname(runtimeFile), { recursive: true });
@@ -119,7 +119,7 @@ test('safe task move carries task-owned runtime bytes to the new state intact', 
   assert.equal(fs.existsSync(f.taskDir), false);
 });
 
-test('complete fills the empty completed mount, preserves task data, and retains its short id', () => {
+void test('complete fills the empty completed mount, preserves task data, and retains its short id', () => {
   const f = fixture();
   const targetDir = path.join(taskWorkspaceRoot(f.repoRoot),  'completed', TASK_ID);
   fs.mkdirSync(targetDir, { recursive: true });
@@ -152,7 +152,7 @@ test('complete fills the empty completed mount, preserves task data, and retains
   assert.equal(fs.existsSync(f.taskDir), false);
 });
 
-test('complete preserves an empty virtiofs source mount and resolves the task from completed state', () => {
+void test('complete preserves an empty virtiofs source mount and resolves the task from completed state', () => {
   const f = fixture();
   let rmdirCalls = 0;
   const mountPoint = fs.realpathSync.native(f.taskDir).replaceAll('\\', '\\\\').replaceAll(' ', '\\040');
@@ -181,7 +181,7 @@ test('complete preserves an empty virtiofs source mount and resolves the task fr
   assert.equal(fs.existsSync(path.join(taskWorkspaceRoot(f.repoRoot),  'completed', TASK_ID, 'task.md')), true);
 });
 
-test('complete does not suppress EBUSY when the source path is not a virtiofs mountpoint', () => {
+void test('complete does not suppress EBUSY when the source path is not a virtiofs mountpoint', () => {
   const f = fixture();
   const result = applyTaskLifecycle(
     { taskRef: TASK_ID, intent: 'complete', agent: 'codex' },
@@ -200,7 +200,7 @@ test('complete does not suppress EBUSY when the source path is not a virtiofs mo
   assert.deepEqual(result.completedSteps, ['task-written', 'directory-moved']);
 });
 
-test('dry-run plans the same transition without changing bytes, mtime, directories, or registry', () => {
+void test('dry-run plans the same transition without changing bytes, mtime, directories, or registry', () => {
   const f = fixture();
   const taskFile = path.join(f.taskDir, 'task.md');
   const registry = path.join(taskWorkspaceRoot(f.repoRoot),  'active', '.short-ids.json');
@@ -218,7 +218,7 @@ test('dry-run plans the same transition without changing bytes, mtime, directori
   assert.equal(fs.existsSync(path.join(taskWorkspaceRoot(f.repoRoot),  'completed', TASK_ID)), false);
 });
 
-test('invalid transition fails before any side effect', () => {
+void test('invalid transition fails before any side effect', () => {
   const f = fixture('blocked');
   const file = path.join(f.taskDir, 'task.md');
   const before = fs.readFileSync(file);
@@ -232,7 +232,7 @@ test('invalid transition fails before any side effect', () => {
   assert.equal(fs.existsSync(path.join(f.taskDir, '.task-lifecycle.json')), false);
 });
 
-test('same completed intent replays as no-op without duplicate log entries', () => {
+void test('same completed intent replays as no-op without duplicate log entries', () => {
   const f = fixture();
   const request = { taskRef: TASK_ID, intent: 'complete' as const, agent: 'codex' };
   assert.equal(applyTaskLifecycle(request, { repoRoot: f.repoRoot, metadataProvider: () => METADATA }).status, 'applied');
@@ -244,7 +244,7 @@ test('same completed intent replays as no-op without duplicate log entries', () 
   assert.equal((fs.readFileSync(target, 'utf8').match(/\*\*Complete Task(?: \[started\])?\*\*/g) ?? []).length, 2);
 });
 
-test('activate clears terminal fields, moves to active, and allocates a short id', () => {
+void test('activate clears terminal fields, moves to active, and allocates a short id', () => {
   const f = fixture('blocked');
   fs.appendFileSync(path.join(f.taskDir, 'task.md'), '');
   const result = applyTaskLifecycle(
@@ -262,7 +262,7 @@ test('activate clears terminal fields, moves to active, and allocates a short id
   assert.equal(result.shortId.shortId, '01');
 });
 
-test('activate rejects a blocked task with a missing ledger before journal, directory, or registry mutation', () => {
+void test('activate rejects a blocked task with a missing ledger before journal, directory, or registry mutation', () => {
   const f = fixture('blocked');
   const taskPath = path.join(f.taskDir, 'task.md');
   const original = fs.readFileSync(taskPath, 'utf8');
@@ -286,7 +286,7 @@ test('activate rejects a blocked task with a missing ledger before journal, dire
   assert.equal(fs.existsSync(path.join(taskWorkspaceRoot(f.repoRoot),  'active', '.short-ids.json')), false);
 });
 
-test('activate rejects an invalid target metadata version before lifecycle mutation', () => {
+void test('activate rejects an invalid target metadata version before lifecycle mutation', () => {
   const f = fixture('blocked');
   const taskPath = path.join(f.taskDir, 'task.md');
   const before = fs.readFileSync(taskPath);
@@ -305,7 +305,7 @@ test('activate rejects an invalid target metadata version before lifecycle mutat
   assert.equal(fs.existsSync(path.join(taskWorkspaceRoot(f.repoRoot),  'active', '.short-ids.json')), false);
 });
 
-test('security completion records the alert payload in its canonical done note', () => {
+void test('security completion records the alert payload in its canonical done note', () => {
   const f = fixture();
   const result = applyTaskLifecycle(
     { taskRef: TASK_ID, intent: 'close-codescan', agent: 'codex', alertNumber: 17, reason: 'false positive' },
@@ -316,7 +316,7 @@ test('security completion records the alert payload in its canonical done note',
   assert.match(content, /Code Scanning alert #17 dismissed: false positive/);
 });
 
-test('restore validates staging before exposing active and allocates a short id', () => {
+void test('restore validates staging before exposing active and allocates a short id', () => {
   const { repoRoot, project } = createTaskWorkspaceFixture('task-restore-');
   const staging = path.join(taskWorkspaceRoot(repoRoot),  '.restore-staging-1');
   fs.mkdirSync(staging, { recursive: true });
@@ -334,7 +334,7 @@ test('restore validates staging before exposing active and allocates a short id'
   assert.equal(result.shortId.shortId, '01');
 });
 
-test('restore transports task receipts with artifacts without using mtime', () => {
+void test('restore transports task receipts with artifacts without using mtime', () => {
   const { repoRoot, project } = createTaskWorkspaceFixture('task-restore-receipt-');
   const staging = path.join(taskWorkspaceRoot(repoRoot),  '.restore-staging-1');
   fs.mkdirSync(staging, { recursive: true });
@@ -394,7 +394,7 @@ test('restore transports task receipts with artifacts without using mtime', () =
   assert.equal(resolveArtifactContext(TASK_ID, 'review-plan', { repoRoot }).status, 'ready');
 });
 
-test('duplicate hot directories are rejected before either copy changes', () => {
+void test('duplicate hot directories are rejected before either copy changes', () => {
   const f = fixture();
   const duplicate = path.join(taskWorkspaceRoot(f.repoRoot),  'blocked', TASK_ID);
   fs.mkdirSync(path.dirname(duplicate), { recursive: true });
@@ -409,7 +409,7 @@ test('duplicate hot directories are rejected before either copy changes', () => 
   assert.deepEqual(fs.readFileSync(path.join(f.taskDir, 'task.md')), before);
 });
 
-test('task write failure preserves source bytes and retries with journal metadata', () => {
+void test('task write failure preserves source bytes and retries with journal metadata', () => {
   const f = fixture();
   const file = path.join(f.taskDir, 'task.md');
   const before = fs.readFileSync(file);
@@ -431,7 +431,7 @@ test('task write failure preserves source bytes and retries with journal metadat
   assert.match(content, /updated_at: 2026-07-18 12:00:00\+00:00/);
 });
 
-test('active recovery rejects invalid journal metadata before resuming any lifecycle step', () => {
+void test('active recovery rejects invalid journal metadata before resuming any lifecycle step', () => {
   const f = fixture('blocked');
   const request = { taskRef: TASK_ID, intent: 'activate' as const, agent: 'codex', note: 'Dependency landed' };
   const taskPath = path.join(f.taskDir, 'task.md');
@@ -463,7 +463,7 @@ test('active recovery rejects invalid journal metadata before resuming any lifec
   assert.equal(fs.existsSync(path.join(taskWorkspaceRoot(f.repoRoot),  'active', '.short-ids.json')), false);
 });
 
-test('complete rejects conflicting completed task content without overwriting either copy', () => {
+void test('complete rejects conflicting completed task content without overwriting either copy', () => {
   const f = fixture();
   const target = path.join(taskWorkspaceRoot(f.repoRoot),  'completed', TASK_ID);
   fs.mkdirSync(target, { recursive: true });
@@ -480,7 +480,7 @@ test('complete rejects conflicting completed task content without overwriting ei
   assert.equal(fs.readFileSync(path.join(target, 'other.txt'), 'utf8'), 'existing completed data');
 });
 
-test('block preserves business transition without an activity log', () => {
+void test('block preserves business transition without an activity log', () => {
   const f = fixture();
   const file = path.join(f.taskDir, 'task.md');
   fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('## Activity Log\n\n', ''));
@@ -493,7 +493,7 @@ test('block preserves business transition without an activity log', () => {
   assert.match(content, /^status: blocked$/m);
 });
 
-test('lifecycle replays an earlier block after a later block', () => {
+void test('lifecycle replays an earlier block after a later block', () => {
   const f = fixture();
   const options = { repoRoot: f.repoRoot, metadataProvider: () => METADATA };
   const a = { taskRef: TASK_ID, intent: 'block' as const, agent: 'codex', reason: 'A', unblockCondition: 'ready' };

@@ -16,7 +16,7 @@ function fixture(declaration = '') {
   return { repoRoot, taskId, taskMd: path.join(taskDir, 'task.md') };
 }
 
-test('code decision falls back to declared intent and finalizes the same input', () => {
+void test('code decision falls back to declared intent and finalizes the same input', () => {
   for (const [needs, status] of [['true', 'pending'], ['false', 'not-required']] as const) {
     const f = fixture(`| II-1 | CD-1 | review-code.md#CD-1 | code | ${needs} | | declared | |`);
     try {
@@ -34,7 +34,7 @@ test('code decision falls back to declared intent and finalizes the same input',
   }
 });
 
-test('code decision rejects an explicit intent that conflicts with its declaration', () => {
+void test('code decision rejects an explicit intent that conflicts with its declaration', () => {
   const f = fixture('| II-1 | CD-1 | review-code.md#CD-1 | code | true | | declared | |');
   try {
     const before = fs.readFileSync(f.taskMd);
@@ -46,7 +46,7 @@ test('code decision rejects an explicit intent that conflicts with its declarati
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('code decision accepts an explicit intent that matches its declaration', () => {
+void test('code decision accepts an explicit intent that matches its declaration', () => {
   const f = fixture('| II-1 | CD-1 | review-code.md#CD-1 | code | true | | declared | |');
   try {
     const result = applyHumanDecision({
@@ -61,7 +61,7 @@ test('code decision accepts an explicit intent that matches its declaration', ()
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('human decision atomically updates ledger, HDR, activity and implementation input', () => {
+void test('human decision atomically updates ledger, HDR, activity and implementation input', () => {
   const f = fixture();
   try {
     const options = {
@@ -84,7 +84,7 @@ test('human decision atomically updates ledger, HDR, activity and implementation
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('human decision consumes only the matching human-decision pause', () => {
+void test('human decision consumes only the matching human-decision pause', () => {
   const f = fixture();
   try {
     fs.appendFileSync(f.taskMd, `\n## Rework Intent\n\n| intent_id | finding_id | source_artifact | source_sha256 | target | classification | evidence_digest | task_fact_digest | status | declared_at | consumed_at |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| RI-1 | CD-1 | review-code.md | ${'a'.repeat(64)} | pause | human-decision | ${'b'.repeat(64)} | ${'c'.repeat(64)} | pending | 2026-01-01T00:00:00.000Z | |\n| RI-2 | CD-2 | review-code.md | ${'d'.repeat(64)} | pause | insufficient-evidence | ${'e'.repeat(64)} | ${'f'.repeat(64)} | pending | 2026-01-01T00:00:00.000Z | |\n`);
@@ -99,7 +99,7 @@ test('human decision consumes only the matching human-decision pause', () => {
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('a different ruling for an already decided row fails without writes', () => {
+void test('a different ruling for an already decided row fails without writes', () => {
   const f = fixture();
   try {
     const options = {
@@ -115,7 +115,7 @@ test('a different ruling for an already decided row fails without writes', () =>
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('human decision leaves task bytes unchanged when the atomic rename fails', () => {
+void test('human decision leaves task bytes unchanged when the atomic rename fails', () => {
   const declaration = '| II-1 | CD-1 | review-code.md#CD-1 | code | true | | declared | |';
   const f = fixture(declaration);
   try {
@@ -133,7 +133,7 @@ test('human decision leaves task bytes unchanged when the atomic rename fails', 
   } finally { fs.rmSync(f.repoRoot, { recursive: true, force: true }); }
 });
 
-test('human decision persists and reports a missing activity log', () => {
+void test('human decision persists and reports a missing activity log', () => {
   const f = fixture();
   try {
     fs.writeFileSync(f.taskMd, fs.readFileSync(f.taskMd, 'utf8').replace(/## Activity Log[\s\S]*$/, ''));

@@ -69,7 +69,7 @@ async function runVerify(root: string, fileName: string, content: string) {
   });
 }
 
-test('verify-artifact passes a complete standalone pr-review artifact without task context', async () => {
+void test('verify-artifact passes a complete standalone pr-review artifact without task context', async () => {
   const root = fixtureRoot();
   try {
     const result = await runVerify(root, 'pr-review.md', validArtifact());
@@ -79,7 +79,7 @@ test('verify-artifact passes a complete standalone pr-review artifact without ta
   }
 });
 
-test('verify-artifact fails when the reviewed head SHA is missing', async () => {
+void test('verify-artifact fails when the reviewed head SHA is missing', async () => {
   const root = fixtureRoot();
   try {
     const content = validArtifact().replace(`- **被审 head SHA**：${HEAD}\n`, '');
@@ -91,7 +91,7 @@ test('verify-artifact fails when the reviewed head SHA is missing', async () => 
   }
 });
 
-test('verify-artifact requires the state-check command inside the State Check section', async () => {
+void test('verify-artifact requires the state-check command inside the State Check section', async () => {
   const root = fixtureRoot();
   try {
     const content = validArtifact()
@@ -105,7 +105,7 @@ test('verify-artifact requires the state-check command inside the State Check se
   }
 });
 
-test('verify-artifact fails when the evidence scenario is missing', async () => {
+void test('verify-artifact fails when the evidence scenario is missing', async () => {
   const root = fixtureRoot();
   try {
     const content = validArtifact().replace('- **证据场景**：S1\n', '');
@@ -117,7 +117,7 @@ test('verify-artifact fails when the evidence scenario is missing', async () => 
   }
 });
 
-test('verify-artifact fails when the review mode is missing', async () => {
+void test('verify-artifact fails when the review mode is missing', async () => {
   const root = fixtureRoot();
   try {
     const content = validArtifact().replace('- **审查模式**：verify\n', '');
@@ -129,7 +129,7 @@ test('verify-artifact fails when the review mode is missing', async () => {
   }
 });
 
-test('verify-artifact fails when the receipt is missing', async () => {
+void test('verify-artifact fails when the receipt is missing', async () => {
   const root = fixtureRoot();
   try {
     const content = validArtifact().replace('- **receipt**：r1-abc\n', '');
@@ -141,7 +141,7 @@ test('verify-artifact fails when the receipt is missing', async () => {
   }
 });
 
-test('verify-artifact reports missing required sections', async () => {
+void test('verify-artifact reports missing required sections', async () => {
   const root = fixtureRoot();
   try {
     const content = validArtifact().replace('## 覆盖矩阵', '## 缺失的段');

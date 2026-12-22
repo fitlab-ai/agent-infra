@@ -24,7 +24,7 @@ function snapshotInput(root: string, content: string, identity: string) {
   };
 }
 
-test('materialize follows one verified v2 lineage and supports as-of observation views', () => {
+void test('materialize follows one verified v2 lineage and supports as-of observation views', () => {
   const root = createTempDir('process-data-materialize-');
   const baseObject = snapshotInput(root, '{"number":1}', 'issue:1');
   const base = publishSnapshotV2(root, {
@@ -55,7 +55,7 @@ test('materialize follows one verified v2 lineage and supports as-of observation
   assert.match(materializeJson(root, delta.snapshotId), /"number":2/);
 });
 
-test('materialize keeps unchanged ancestors when as-of is later than the head', () => {
+void test('materialize keeps unchanged ancestors when as-of is later than the head', () => {
   const root = createTempDir('process-data-materialize-late-asof-');
   const baseObject = snapshotInput(root, '{"number":1}', 'issue:1');
   const base = publishSnapshotV2(root, {

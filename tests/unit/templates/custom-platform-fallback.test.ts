@@ -24,7 +24,7 @@ function writeJson(root: string, relativePath: string, value: unknown) {
   writeFile(root, relativePath, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-test("custom platforms fall back to generic platform templates", async () => {
+void test("custom platforms fall back to generic platform templates", async () => {
   const originalExecSync = childProcess.execSync;
   const tmpDir = createTempDir("ai-collab-custom-platform-");
 

@@ -102,7 +102,7 @@ const FIELDS = {
   taskInputHeading: "任务输入"
 };
 
-test("extractSection returns the section body up to the next heading", () => {
+void test("extractSection returns the section body up to the next heading", () => {
   const body = extractSection(TASK_MD, ["描述", "Description"]);
   assert.match(body, /^第一段描述。/);
   // stops before the next "## 上下文" heading
@@ -111,39 +111,39 @@ test("extractSection returns the section body up to the next heading", () => {
   assert.match(body, /行内 `## 需求` 代码/);
 });
 
-test("extractSection preserves checkbox text verbatim", () => {
+void test("extractSection preserves checkbox text verbatim", () => {
   const reqs = extractSection(TASK_MD, ["需求", "Requirements"]);
   assert.equal(reqs, "- [ ] 未完成项 A\n- [x] 已完成项 B");
 });
 
-test("extractSection returns '' when no alias heading is present", () => {
+void test("extractSection returns '' when no alias heading is present", () => {
   assert.equal(extractSection(TASK_MD, ["不存在", "Missing"]), "");
 });
 
-test("findSectionHeading mirrors the heading actually present", () => {
+void test("findSectionHeading mirrors the heading actually present", () => {
   assert.equal(findSectionHeading(TASK_MD, ["描述", "Description"]), "描述");
   assert.equal(findSectionHeading("## Description\n\nx\n", ["描述", "Description"]), "Description");
   assert.equal(findSectionHeading("no section here", ["描述", "Description"]), "描述");
 });
 
-test("buildDefaultBody emits task input, description and requirements in order", () => {
+void test("buildDefaultBody emits task input, description and requirements in order", () => {
   const body = buildDefaultBody(TASK_MD);
   const headings = [...body.matchAll(/^##\s+(.+)$/gm)].map((m) => m[1]!.trim());
   assert.deepEqual(headings, ["任务输入", "描述", "需求"]);
   assert.match(body, /### 来源\n\n- 用户确认/);
 });
 
-test("buildDefaultBody keeps requirement checkboxes verbatim", () => {
+void test("buildDefaultBody keeps requirement checkboxes verbatim", () => {
   const body = buildDefaultBody(TASK_MD);
   assert.match(body, /- \[ \] 未完成项 A\n- \[x\] 已完成项 B/);
 });
 
-test("buildDefaultBody fills empty sections with N/A", () => {
+void test("buildDefaultBody fills empty sections with N/A", () => {
   const body = buildDefaultBody("# t\n\n## 描述\n\n## 需求\n");
   assert.equal(body, "## 任务输入\n\nN/A\n\n## 描述\n\nN/A\n\n## 需求\n\nN/A\n");
 });
 
-test("renderTemplateBody maps fields by id and keeps template structure", () => {
+void test("renderTemplateBody maps fields by id and keeps template structure", () => {
   const body = renderTemplateBody(ISSUE_FORM, FIELDS);
   const formBody = body.slice(0, body.indexOf("### 任务输入"));
   const headings = [...formBody.matchAll(/^###\s+(.+)$/gm)].map((m) => m[1]!.trim());
@@ -158,37 +158,37 @@ test("renderTemplateBody maps fields by id and keeps template structure", () => 
   assert.match(body, /### 详细描述 \/ Description\n\n第一段描述。/);
 });
 
-test("renderTemplateBody appends task input exactly once after form fields", () => {
+void test("renderTemplateBody appends task input exactly once after form fields", () => {
   const body = renderTemplateBody(ISSUE_FORM, FIELDS);
   assert.equal(body.match(/^### 任务输入$/gm)?.length, 1);
   assert.match(body, /### 任务输入\n\n### 来源\n\n- 用户确认\n\n### 约束\n\n- 保留原始状态。\n$/);
 });
 
-test("renderTemplateBody fills empty task input with N/A", () => {
+void test("renderTemplateBody fills empty task input with N/A", () => {
   const body = renderTemplateBody(ISSUE_FORM, { ...FIELDS, taskInput: "" });
   assert.match(body, /### 任务输入\n\nN\/A\n$/);
 });
 
-test("renderTemplateBody fills unmappable fields with N/A", () => {
+void test("renderTemplateBody fills unmappable fields with N/A", () => {
   const body = renderTemplateBody(ISSUE_FORM, FIELDS);
   assert.match(body, /### 相关背景 \/ Context\n\nN\/A/);
 });
 
-test("renderTemplateBody keeps requirement checkboxes verbatim in mapped field", () => {
+void test("renderTemplateBody keeps requirement checkboxes verbatim in mapped field", () => {
   const body = renderTemplateBody(ISSUE_FORM, FIELDS);
   assert.match(body, /### 方案 \/ Solution\n\n- \[ \] 未完成项 A\n- \[x\] 已完成项 B/);
 });
 
-test("renderTemplateBody throws on YAML without a body[] list", () => {
+void test("renderTemplateBody throws on YAML without a body[] list", () => {
   assert.throws(() => renderTemplateBody("name: x\ndescription: y\n", FIELDS), /body\[\]/);
 });
 
-test("requirementFieldLabels returns labels rendered from requirement text fields", () => {
+void test("requirementFieldLabels returns labels rendered from requirement text fields", () => {
   assert.deepEqual(requirementFieldLabels(ISSUE_FORM), ["方案 / Solution"]);
   assert.throws(() => requirementFieldLabels("name: x\ndescription: y\n"), /body\[\]/);
 });
 
-test("issueBody exits 1 with a prefixed error on an unknown task ref", () => {
+void test("issueBody exits 1 with a prefixed error on an unknown task ref", () => {
   const originalWrite = process.stderr.write.bind(process.stderr);
   const originalExit = process.exitCode;
   let captured = "";
@@ -206,7 +206,7 @@ test("issueBody exits 1 with a prefixed error on an unknown task ref", () => {
   process.exitCode = originalExit;
 });
 
-test("upsertSection preserves the actual language heading and outside text", () => {
+void test("upsertSection preserves the actual language heading and outside text", () => {
   const input = "# T\n\n## Description\n\nold\n\n## Tail\n\nkeep\n";
   assert.deepEqual(
     upsertSection(input, { aliases: ["\u63cf\u8ff0", "Description"], heading: "\u63cf\u8ff0", body: "new" }),
@@ -218,14 +218,14 @@ test("upsertSection preserves the actual language heading and outside text", () 
   );
 });
 
-test("upsertSection creates a missing section with the requested heading", () => {
+void test("upsertSection creates a missing section with the requested heading", () => {
   assert.deepEqual(
     upsertSection("# T\n", { aliases: ["Notes"], heading: "Notes", body: "body" }),
     { content: "# T\n\n## Notes\n\nbody\n", heading: "Notes", operation: "create" }
   );
 });
 
-test("upsertSection preserves existing trailing bytes when creating a missing section", () => {
+void test("upsertSection preserves existing trailing bytes when creating a missing section", () => {
   const samples = [
     { input: "# T", expected: "# T\n\n## Notes\n\nbody\n" },
     { input: "# T\n", expected: "# T\n\n## Notes\n\nbody\n" },
@@ -244,7 +244,7 @@ test("upsertSection preserves existing trailing bytes when creating a missing se
   }
 });
 
-test("mutateTableRow merges selected cells and preserves untouched cell tokens", () => {
+void test("mutateTableRow merges selected cells and preserves untouched cell tokens", () => {
   const input = "## Ledger\n\n| id | status | note |\n|----|--------|------|\n| A | open |  keep  |\n\nend\n";
   assert.deepEqual(
     mutateTableRow(input, {
@@ -264,7 +264,7 @@ test("mutateTableRow merges selected cells and preserves untouched cell tokens",
   );
 });
 
-test("mutateTableRow supports key-only insert and repeated no-op", () => {
+void test("mutateTableRow supports key-only insert and repeated no-op", () => {
   const input = "## IDs\n\n| id |\n|----|\n";
   const first = mutateTableRow(input, {
     kind: "table-row",
@@ -289,7 +289,7 @@ test("mutateTableRow supports key-only insert and repeated no-op", () => {
   assert.deepEqual(second, { content: first.content, section: "IDs", operation: "update" });
 });
 
-test("mutateTableRow keeps whitespace-only cells stable for empty scalar updates", () => {
+void test("mutateTableRow keeps whitespace-only cells stable for empty scalar updates", () => {
   const input = "## Ledger\n\n| id | note |\n|----|------|\n| A |   |\n";
   for (const value of ["", null] as const) {
     const mutation = {
@@ -308,7 +308,7 @@ test("mutateTableRow keeps whitespace-only cells stable for empty scalar updates
   }
 });
 
-test("mutateTableRow validates insert columns and delete is idempotent", () => {
+void test("mutateTableRow validates insert columns and delete is idempotent", () => {
   const input = "## Ledger\n\n| id | status |\n|----|--------|\n";
   assert.throws(
     () => mutateTableRow(input, {
@@ -335,7 +335,7 @@ test("mutateTableRow validates insert columns and delete is idempotent", () => {
   );
 });
 
-test("upsertSection rejects ambiguous language aliases", () => {
+void test("upsertSection rejects ambiguous language aliases", () => {
   assert.throws(
     () => upsertSection(
       "## Description\n\none\n\n## \u63cf\u8ff0\n\ntwo\n",
@@ -345,7 +345,7 @@ test("upsertSection rejects ambiguous language aliases", () => {
   );
 });
 
-test("mutateTableRow escapes inserted cells and deletes a matching row", () => {
+void test("mutateTableRow escapes inserted cells and deletes a matching row", () => {
   const input = "## Ledger\r\n\r\n| id | note |\r\n|----|------|\r\n";
   const inserted = mutateTableRow(input, {
     kind: "table-row",
@@ -373,7 +373,7 @@ test("mutateTableRow escapes inserted cells and deletes a matching row", () => {
   );
 });
 
-test("mutateTableRow returns precise validation codes", () => {
+void test("mutateTableRow returns precise validation codes", () => {
   const base = "## Ledger\n\n| id | status |\n|----|--------|\n| A | open |\n";
   const common = {
     kind: "table-row" as const,

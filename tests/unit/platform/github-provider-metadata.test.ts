@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createGitHubProvider } from '../../../lib/platform/providers/github-provider.ts';
 import type { GitHubClient } from '../../../lib/platform/providers/github-client.ts';
 
-test('GitHub provider owns security alert transport and preserves read-before-dismiss', async () => {
+void test('GitHub provider owns security alert transport and preserves read-before-dismiss', async () => {
   const calls: Array<{ args: string[]; method?: string; input?: string }> = [];
   const client = {
     version: () => ({ ok: true, value: '2.72.0' }),
@@ -36,7 +36,7 @@ test('GitHub provider owns security alert transport and preserves read-before-di
   assert.match(calls[1]?.input || '', /"dismissed_reason":"not_used"/);
 });
 
-test('GitHub provider reconciles labels safely and creates missing milestones by title', async () => {
+void test('GitHub provider reconciles labels safely and creates missing milestones by title', async () => {
   const calls: Array<{ args: string[]; method?: string; input?: string }> = [];
   const client = {
     version: () => ({ ok: true, value: '2.72.0' }),
@@ -75,7 +75,7 @@ test('GitHub provider reconciles labels safely and creates missing milestones by
   assert.ok(calls.some((call) => call.method === 'POST' && call.input?.includes('"state":"closed"')));
 });
 
-test('GitHub provider updates changed labels and skips matching labels', async () => {
+void test('GitHub provider updates changed labels and skips matching labels', async () => {
   const calls: Array<{ args: string[]; method?: string; input?: string }> = [];
   const client = {
     version: () => ({ ok: true, value: '2.72.0' }),
@@ -111,7 +111,7 @@ test('GitHub provider updates changed labels and skips matching labels', async (
   assert.deepEqual(JSON.parse(update?.input || '{}'), { new_name: 'in: update', color: 'AABBCC', description: 'new' });
 });
 
-test('GitHub provider preserves confirmed label mutations when a later mutation fails', async () => {
+void test('GitHub provider preserves confirmed label mutations when a later mutation fails', async () => {
   let posts = 0;
   const client = {
     version: () => ({ ok: true, value: '2.72.0' }),
@@ -154,7 +154,7 @@ test('GitHub provider preserves confirmed label mutations when a later mutation 
   }
 });
 
-test('GitHub provider preserves confirmed cleanup deletions when a later deletion fails', async () => {
+void test('GitHub provider preserves confirmed cleanup deletions when a later deletion fails', async () => {
   let deletions = 0;
   const client = {
     version: () => ({ ok: true, value: '2.72.0' }),
@@ -204,7 +204,7 @@ test('GitHub provider preserves confirmed cleanup deletions when a later deletio
   }
 });
 
-test('GitHub provider preserves confirmed milestone creations when a later creation fails', async () => {
+void test('GitHub provider preserves confirmed milestone creations when a later creation fails', async () => {
   let posts = 0;
   const client = {
     version: () => ({ ok: true, value: '2.72.0' }),

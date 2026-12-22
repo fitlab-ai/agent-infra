@@ -18,7 +18,7 @@ function git(repo: string, args: string[]): string {
   }).trim();
 }
 
-test("create-pr change report reconciles line counts and blob byte sizes", (t) => {
+void test("create-pr change report reconciles line counts and blob byte sizes", (t) => {
   const repo = createTempDir("create-pr-change-report-");
   t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
   initIsolatedGitRepo(repo);
@@ -100,7 +100,7 @@ test("create-pr change report reconciles line counts and blob byte sizes", (t) =
   });
 });
 
-test("create-pr raw complete-PR output validates with merge-base endpoints", (t) => {
+void test("create-pr raw complete-PR output validates with merge-base endpoints", (t) => {
   const repo = createTempDir("create-pr-change-report-wire-");
   t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
   initIsolatedGitRepo(repo);
@@ -137,7 +137,7 @@ test("create-pr raw complete-PR output validates with merge-base endpoints", (t)
   assert.equal(validateMechanicalReport({ ...bundle, head: base }).ok, false);
 });
 
-test("create-pr change report counts diff content beginning with header-like prefixes", (t) => {
+void test("create-pr change report counts diff content beginning with header-like prefixes", (t) => {
   const repo = createTempDir("create-pr-change-report-prefixes-");
   t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
   initIsolatedGitRepo(repo);
@@ -171,6 +171,6 @@ test("create-pr change report counts diff content beginning with header-like pre
   ]);
 });
 
-test("create-pr installs the same change report calculator as the local skill", () => {
+void test("create-pr installs the same change report calculator as the local skill", () => {
   assert.deepEqual(fs.readFileSync(templateScript), fs.readFileSync(runtimeScript));
 });

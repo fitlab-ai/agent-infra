@@ -5,14 +5,14 @@ import { createGitHubProvider } from '../../../lib/platform/providers/github-pro
 import { invokeProviderOperation } from '../../../lib/platform/provider-validation.ts';
 import type { GitHubClient } from '../../../lib/platform/providers/github-client.ts';
 
-test('GitHub provider converts synchronous client exceptions into promise rejections', async () => {
+void test('GitHub provider converts synchronous client exceptions into promise rejections', async () => {
   const client = { json() { throw new Error('client failed'); } } as unknown as GitHubClient;
   const provider = createGitHubProvider({ providerType: 'github', contractVersion: 2, repositoryRoot: '/repo', config: {} }, client);
   const operation = provider.issues!.listLabels!({ context: { repositoryRoot: '/repo', workingDirectory: '/repo', scopeId: 'o/r' } });
   await assert.rejects(operation, /client failed/);
 });
 
-test('GitHub provider errors match the public contract and normalize through provider validation', async () => {
+void test('GitHub provider errors match the public contract and normalize through provider validation', async () => {
   const client = {
     version: () => ({ ok: false, error: { code: 'AUTH_REQUIRED', message: 'Authentication required', retryable: false } })
   } as unknown as GitHubClient;
@@ -29,7 +29,7 @@ test('GitHub provider errors match the public contract and normalize through pro
   });
 });
 
-test('GitHub checks normalize raw fields directly to the provider snapshot contract', async () => {
+void test('GitHub checks normalize raw fields directly to the provider snapshot contract', async () => {
   const client = {
     json() {
       return { ok: true, value: [
@@ -52,7 +52,7 @@ test('GitHub checks normalize raw fields directly to the provider snapshot contr
   ] });
 });
 
-test('GitHub Issue creation converts milestone titles to numeric REST IDs', async () => {
+void test('GitHub Issue creation converts milestone titles to numeric REST IDs', async () => {
   const calls: Array<{ args: string[]; input?: string }> = [];
   const client: GitHubClient = {
     version: () => ({ ok: true, value: '2.72.0' }),
@@ -85,7 +85,7 @@ test('GitHub Issue creation converts milestone titles to numeric REST IDs', asyn
   });
 });
 
-test('GitHub Issue update preserves GraphQL field writes and REST patch payloads', async () => {
+void test('GitHub Issue update preserves GraphQL field writes and REST patch payloads', async () => {
   const calls: Array<{ args: string[]; method?: string; input?: string }> = [];
   const client: GitHubClient = {
     version: () => ({ ok: true, value: '2.72.0' }),
@@ -130,7 +130,7 @@ test('GitHub Issue update preserves GraphQL field writes and REST patch payloads
   assert.ok(calls.indexOf(fieldMutation!) < calls.indexOf(restPatch!));
 });
 
-test('GitHub Pull Request update preserves endpoint order and explicit milestone clearing', async () => {
+void test('GitHub Pull Request update preserves endpoint order and explicit milestone clearing', async () => {
   const calls: Array<{ args: string[]; method?: string; input?: string }> = [];
   const client: GitHubClient = {
     version: () => ({ ok: true, value: '2.72.0' }),
@@ -159,7 +159,7 @@ test('GitHub Pull Request update preserves endpoint order and explicit milestone
   assert.deepEqual(JSON.parse(calls[1]?.input || '{}'), { assignees: ['alice'], milestone: null });
 });
 
-test('GitHub provider paginates and de-duplicates closing Issue identities', async () => {
+void test('GitHub provider paginates and de-duplicates closing Issue identities', async () => {
   const calls: string[][] = [];
   let page = 0;
   let mixed = false;
@@ -193,7 +193,7 @@ test('GitHub provider paginates and de-duplicates closing Issue identities', asy
   assert.deepEqual(mixedResult, { ok: true, value: [] });
 });
 
-test('release-note provider emits typed history and keeps commit and closing-issue facts linked', async () => {
+void test('release-note provider emits typed history and keeps commit and closing-issue facts linked', async () => {
   const client: GitHubClient = {
     version: () => ({ ok: true, value: '2.72.0' }),
     json(args) {
@@ -262,7 +262,7 @@ test('release-note provider emits typed history and keeps commit and closing-iss
   assert.equal(result.value.mergedPullRequests[0]?.closingIssues[0]?.author?.login, 'reporter');
 });
 
-test('release inspection preserves request order, defaults, and failure short circuit', async () => {
+void test('release inspection preserves request order, defaults, and failure short circuit', async () => {
   const calls: string[][] = [];
   let failRuns = false;
   const client = {

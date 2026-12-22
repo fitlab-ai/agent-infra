@@ -35,7 +35,7 @@ test.beforeEach(() => {
   delete (globalThis as typeof globalThis & { __agentInfraProviderFactoryCalls?: number }).__agentInfraProviderFactoryCalls;
 });
 
-test('loads the selected ESM provider and forwards stable factory and live operation input', async () => {
+void test('loads the selected ESM provider and forwards stable factory and live operation input', async () => {
   const root = repository();
   const source = path.join(fixtureRoot, 'valid-provider.mjs');
   configure(root, 'trae', source, { endpoint: 'https://private.example', retries: 2 });
@@ -62,7 +62,7 @@ test('loads the selected ESM provider and forwards stable factory and live opera
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('reuses a session across cwd changes while forwarding each operation cwd', async () => {
+void test('reuses a session across cwd changes while forwarding each operation cwd', async () => {
   const root = repository();
   configure(root, 'trae', path.join(fixtureRoot, 'valid-provider.mjs'));
   const first = await loadPlatformProvider({ cwd: path.join(root, 'one') });
@@ -89,7 +89,7 @@ test('reuses a session across cwd changes while forwarding each operation cwd', 
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('changes provider session when selected source changes', async () => {
+void test('changes provider session when selected source changes', async () => {
   const root = repository();
   configure(root, 'trae', path.join(fixtureRoot, 'source-a.mjs'));
   const first = await loadPlatformProvider({ cwd: root });
@@ -110,7 +110,7 @@ test('changes provider session when selected source changes', async () => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('changes provider session when selected provider config changes', async () => {
+void test('changes provider session when selected provider config changes', async () => {
   const root = repository();
   const source = path.join(fixtureRoot, 'valid-provider.mjs');
   configure(root, 'trae', source, { endpoint: 'https://first.example' });
@@ -125,7 +125,7 @@ test('changes provider session when selected provider config changes', async () 
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('clears a rejected provider session so a later load retries initialization', async () => {
+void test('clears a rejected provider session so a later load retries initialization', async () => {
   const root = repository();
   const source = path.join(root, 'throwing-provider.mjs');
   fs.writeFileSync(source, [
@@ -143,7 +143,7 @@ test('clears a rejected provider session so a later load retries initialization'
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('does not reuse an old provider when the selected source cannot resolve', async () => {
+void test('does not reuse an old provider when the selected source cannot resolve', async () => {
   const root = repository();
   configure(root, 'trae', path.join(fixtureRoot, 'source-a.mjs'));
   const first = await loadPlatformProvider({ cwd: root });
@@ -155,7 +155,7 @@ test('does not reuse an old provider when the selected source cannot resolve', a
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('reports selected provider shape and configuration failures', async () => {
+void test('reports selected provider shape and configuration failures', async () => {
   const root = repository();
   const cases = [
     ['missing', undefined, 'PLATFORM_PROVIDER_SOURCE_MISSING'],
@@ -176,7 +176,7 @@ test('reports selected provider shape and configuration failures', async () => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('loads built-in none without external source', async () => {
+void test('loads built-in none without external source', async () => {
   const root = repository();
   configure(root, 'none');
   const result = await loadPlatformProvider({ cwd: root });
@@ -185,7 +185,7 @@ test('loads built-in none without external source', async () => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('validates selected provider operation results at the invocation boundary', async () => {
+void test('validates selected provider operation results at the invocation boundary', async () => {
   const root = repository();
   configure(root, 'trae', path.join(fixtureRoot, 'invalid-context-result-provider.mjs'));
   const loaded = await loadPlatformProvider({ cwd: root });
@@ -203,7 +203,7 @@ test('validates selected provider operation results at the invocation boundary',
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('loads an opaque provider with its declared string identity contract', async () => {
+void test('loads an opaque provider with its declared string identity contract', async () => {
   const root = repository();
   configure(root, 'trae', path.join(fixtureRoot, 'opaque-identity-provider.mjs'));
   const loaded = await loadPlatformProvider({ cwd: root });
@@ -226,7 +226,7 @@ test('loads an opaque provider with its declared string identity contract', asyn
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('routes an external capability provider without initializing GitHub transport', async () => {
+void test('routes an external capability provider without initializing GitHub transport', async () => {
   const root = repository();
   configure(root, 'trae', path.join(fixtureRoot, 'external-capability-provider.mjs'));
   const loaded = await loadPlatformProvider({ cwd: root });
@@ -242,7 +242,7 @@ test('routes an external capability provider without initializing GitHub transpo
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test('loads an external release-note provider through the normalized facts contract', async () => {
+void test('loads an external release-note provider through the normalized facts contract', async () => {
   const root = repository();
   configure(root, 'trae', path.join(fixtureRoot, 'external-release-notes-provider.mjs'));
   const loaded = await loadPlatformProvider({ cwd: root });

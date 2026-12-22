@@ -10,7 +10,7 @@ function ledger(rows: string[], heading = '## 审查分歧账本'): string {
   return `---\nid: TASK-20260101-000001\n---\n# 任务\n\n${heading}\n\n${HEADER}\n${SEP}\n${rows.join('\n')}\n\n## 下一段\n\nx\n`;
 }
 
-test('parseLedgerDocument reads all six columns and skips header/separator', () => {
+void test('parseLedgerDocument reads all six columns and skips header/separator', () => {
   const parsed = parseLedgerDocument(
     ledger([
       '| AN-1 | analysis | 2 | blocker | closed | review-analysis-r2.md#AN-1 |',
@@ -32,7 +32,7 @@ test('parseLedgerDocument reads all six columns and skips header/separator', () 
   assert.equal(parsed.rows[1]!.status, 'human-decided');
 });
 
-test('parseLedgerDocument locates an English ledger heading', () => {
+void test('parseLedgerDocument locates an English ledger heading', () => {
   const parsed = parseLedgerDocument(
     ledger(['| CD-1 | code | 1 | blocker | open | review-code.md#1 |'], '## Review Disagreement Ledger')
   );
@@ -41,14 +41,14 @@ test('parseLedgerDocument locates an English ledger heading', () => {
   assert.equal(parsed.rows[0]!.stage, 'code');
 });
 
-test('parseLedgerDocument distinguishes a missing ledger from an explicit empty table', () => {
+void test('parseLedgerDocument distinguishes a missing ledger from an explicit empty table', () => {
   const missing = parseLedgerDocument('---\nid: x\n---\n# 任务\n\n## 描述\n\nno ledger\n');
   assert.deepEqual(missing, { present: false, rows: [] });
   const empty = parseLedgerDocument(ledger([]));
   assert.deepEqual(empty, { present: true, rows: [] });
 });
 
-test('parseLedgerDocument rejects malformed rows instead of silently dropping state', () => {
+void test('parseLedgerDocument rejects malformed rows instead of silently dropping state', () => {
   assert.throws(() => parseLedgerDocument(
     ledger([
       '| HD-1 | analysis | - | decision | needs-human-decision | analysis.md#HD-1 |',
@@ -57,18 +57,18 @@ test('parseLedgerDocument rejects malformed rows instead of silently dropping st
   ), { code: 'TASK_DOCUMENT_INVALID' });
 });
 
-test('isReviewStage accepts workflow review stages and rejects reserved stages', () => {
+void test('isReviewStage accepts workflow review stages and rejects reserved stages', () => {
   assert.equal(isReviewStage('analysis'), true);
   assert.equal(isReviewStage('plan'), true);
   assert.equal(isReviewStage('code'), true);
   assert.equal(isReviewStage('post-review-commit'), false);
 });
 
-test('nextHdId returns HD-1 for an empty ledger', () => {
+void test('nextHdId returns HD-1 for an empty ledger', () => {
   assert.equal(nextHdId([]), 'HD-1');
 });
 
-test('nextHdId allocates globally across stages as max+1', () => {
+void test('nextHdId allocates globally across stages as max+1', () => {
   const rows = parseLedgerDocument(
     ledger([
       '| HD-1 | analysis | - | decision | human-decided | task.md#人工裁决 |',
@@ -79,7 +79,7 @@ test('nextHdId allocates globally across stages as max+1', () => {
   assert.equal(nextHdId(rows), 'HD-3');
 });
 
-test('nextHdId ignores non-HD ids and out-of-order numbers', () => {
+void test('nextHdId ignores non-HD ids and out-of-order numbers', () => {
   const rows = parseLedgerDocument(
     ledger([
       '| HD-5 | plan | - | decision | needs-human-decision | plan.md#HD-5 |',
@@ -90,14 +90,14 @@ test('nextHdId ignores non-HD ids and out-of-order numbers', () => {
   assert.equal(nextHdId(rows), 'HD-6');
 });
 
-test('validateLedgerRows accepts the canonical post-review exemption shape', () => {
+void test('validateLedgerRows accepts the canonical post-review exemption shape', () => {
   const rows = parseLedgerDocument(ledger([
     '| PRC-1 | post-review-commit | - | - | human-decided | maintainer allowed commits abc123 and def456 |'
   ])).rows;
   assert.equal(validateLedgerRows(rows), null);
 });
 
-test('validateLedgerRows rejects malformed post-review exemption rows', () => {
+void test('validateLedgerRows rejects malformed post-review exemption rows', () => {
   const cases = [
     ['| PRC-1 | code | - | - | human-decided | decision |', 'LEDGER_DOCUMENT_INVALID'],
     ['| PRC-1 | post-review-commit | 1 | - | human-decided | decision |', 'LEDGER_DOCUMENT_INVALID'],

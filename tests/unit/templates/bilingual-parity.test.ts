@@ -19,7 +19,7 @@ const tracked = new Set(
   listTrackedFiles("*.en.md", "*.zh-CN.md", ":!:node_modules/**", ":!:dist/**")
 );
 
-test("every .en.md has a sibling .zh-CN.md", () => {
+void test("every .en.md has a sibling .zh-CN.md", () => {
   [...tracked]
     .filter((file) => file.endsWith(".en.md"))
     .forEach((file) => {
@@ -28,7 +28,7 @@ test("every .en.md has a sibling .zh-CN.md", () => {
     });
 });
 
-test("every .zh-CN.md has an English baseline", () => {
+void test("every .zh-CN.md has an English baseline", () => {
   [...tracked]
     .filter((file) => file.endsWith(".zh-CN.md"))
     .forEach((file) => {
@@ -42,7 +42,7 @@ test("every .zh-CN.md has an English baseline", () => {
     });
 });
 
-test("top-level baseline docs provide zh-CN translations", () => {
+void test("top-level baseline docs provide zh-CN translations", () => {
   TOP_LEVEL_BASELINES.filter((baseline) => exists(baseline)).forEach((baseline) => {
     const zh = baseline.replace(/\.md$/, ".zh-CN.md");
     assert.ok(exists(zh), `${baseline} is missing its translation ${zh}`);

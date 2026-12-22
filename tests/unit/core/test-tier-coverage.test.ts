@@ -23,14 +23,14 @@ function listTestFiles(): string[] {
   return result;
 }
 
-test("every test file lives under a tier directory", () => {
+void test("every test file lives under a tier directory", () => {
   for (const f of listTestFiles()) {
     const ok = TIERS.some((tier) => f.startsWith(path.join("tests", tier) + path.sep));
     assert.ok(ok, `test file ${f} is not under tests/{unit,integration,e2e}/`);
   }
 });
 
-test("test:smoke script targets unit tier only", () => {
+void test("test:smoke script targets unit tier only", () => {
   const pkg = JSON.parse(read("package.json"));
   const smoke = pkg.scripts["test:smoke"];
   assert.match(smoke, /tests\/unit\/\*\*\/\*\.test\.ts/);
@@ -38,7 +38,7 @@ test("test:smoke script targets unit tier only", () => {
     "test:smoke must not include integration/e2e globs");
 });
 
-test("test:smoke:fast script targets the same unit tier without a build", () => {
+void test("test:smoke:fast script targets the same unit tier without a build", () => {
   const pkg = JSON.parse(read("package.json"));
   const fastSmoke = pkg.scripts["test:smoke:fast"];
   assert.match(fastSmoke, /--skip-build/);
@@ -47,7 +47,7 @@ test("test:smoke:fast script targets the same unit tier without a build", () => 
     "test:smoke:fast must not include integration/e2e globs");
 });
 
-test("platform smoke scripts target only the migrated integration boundary", () => {
+void test("platform smoke scripts target only the migrated integration boundary", () => {
   const pkg = JSON.parse(read("package.json"));
   for (const name of ["test:platform-smoke", "test:platform-smoke:fast"]) {
     const script = pkg.scripts[name];
@@ -57,7 +57,7 @@ test("platform smoke scripts target only the migrated integration boundary", () 
   }
 });
 
-test("test:core script targets unit and integration tiers", () => {
+void test("test:core script targets unit and integration tiers", () => {
   const pkg = JSON.parse(read("package.json"));
   const core = pkg.scripts["test:core"];
   assert.match(core, /tests\/unit\/\*\*\/\*\.test\.ts/);
@@ -66,7 +66,7 @@ test("test:core script targets unit and integration tiers", () => {
     "test:core must not include e2e glob");
 });
 
-test("test script targets all tiers", () => {
+void test("test script targets all tiers", () => {
   const pkg = JSON.parse(read("package.json"));
   const full = pkg.scripts.test;
   const allTiers = /tests\/\*\*\/\*\.test\.ts/.test(full)

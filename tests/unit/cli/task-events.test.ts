@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { eventCatalog, validateTaskEventRequest } from '../../../lib/task/events.ts';
 
-test('event catalog exposes the approved closed set', () => {
+void test('event catalog exposes the approved closed set', () => {
   assert.equal(eventCatalog.length, 17);
   assert.equal(new Set(eventCatalog).size, 17);
   assert.ok(eventCatalog.includes('manual-validation.started'));
@@ -12,14 +12,14 @@ test('event catalog exposes the approved closed set', () => {
   assert.ok(eventCatalog.includes('validation-run.completed'));
 });
 
-test('event payload validation rejects fields outside an event schema', () => {
+void test('event payload validation rejects fields outside an event schema', () => {
   const result = validateTaskEventRequest({
     taskRef: '1', event: 'analyze.started', agent: 'codex', round: 1, artifact: 'analysis.md'
   });
   assert.equal(result?.code, 'EVENT_PAYLOAD_INVALID');
 });
 
-test('executor completions require both artifact digests', () => {
+void test('executor completions require both artifact digests', () => {
   for (const [event, artifact] of [
     ['analyze.completed', 'analysis.md'],
     ['plan.completed', 'plan.md'],
@@ -38,7 +38,7 @@ test('executor completions require both artifact digests', () => {
   }
 });
 
-test('code fix completion requires its review identity', () => {
+void test('code fix completion requires its review identity', () => {
   const result = validateTaskEventRequest({
     taskRef: '1', event: 'code.completed', agent: 'codex', round: 2,
     artifact: 'code-r2.md', blockers: 1, major: 0, minor: 0, manualValidation: 0
@@ -46,7 +46,7 @@ test('code fix completion requires its review identity', () => {
   assert.equal(result?.code, 'EVENT_PAYLOAD_INVALID');
 });
 
-test('decision implementation identity is canonical and mutually exclusive with fix identity', () => {
+void test('decision implementation identity is canonical and mutually exclusive with fix identity', () => {
   assert.equal(validateTaskEventRequest({
     taskRef: '1', event: 'code.started', agent: 'codex', implementationInput: 'II-1',
     fixFor: 'review-code.md'
@@ -56,7 +56,7 @@ test('decision implementation identity is canonical and mutually exclusive with 
   })?.code, 'EVENT_PAYLOAD_INVALID');
 });
 
-test('manual-validation started accepts only a canonical transaction identity', () => {
+void test('manual-validation started accepts only a canonical transaction identity', () => {
   assert.equal(validateTaskEventRequest({
     taskRef: '1', event: 'manual-validation.started', agent: 'codex',
     initiator: 'model', requestId: 'mv-1', reasonCode: 'user-request', transactionId: 'mv-generation-1'

@@ -25,7 +25,7 @@ import { recoverPlatformOperations } from '../../../../lib/task/platform-operati
 import { readPlatformOperationJournal, recordPlatformOperation } from '../../../../lib/task/platform-operation-journal.ts';
 import { parseDeliverySummaryContent, renderDeliverySummaryContent } from '../../../../lib/platform/issue-summary-content.ts';
 
-test('task comments preserve frontmatter and body in reversible details format', () => {
+void test('task comments preserve frontmatter and body in reversible details format', () => {
   const task = '---\nid: TASK-20260101-000001\ntype: feature\n---\n\n# Task\n\nBody | `code`\n';
   const rendered = renderTaskComment(task, 'TASK-20260101-000001', 'codex');
   assert.equal(rendered.startsWith('<!-- sync-issue:TASK-20260101-000001:task -->\n'), true);
@@ -34,7 +34,7 @@ test('task comments preserve frontmatter and body in reversible details format',
   assert.match(rendered, /# Task\n\nBody \| `code`/);
 });
 
-test('task comments publish only the current snapshot', () => {
+void test('task comments publish only the current snapshot', () => {
   const task = [
     '---', 'id: TASK-20260101-000001', 'type: feature', '---', '',
     '# Task', '', '## Requirements', '', '- [ ] current', '',
@@ -45,7 +45,7 @@ test('task comments publish only the current snapshot', () => {
   assert.equal(rendered.includes('## Activity Log'), false);
 });
 
-test('task comments exclude the canonical lifecycle receipt section', () => {
+void test('task comments exclude the canonical lifecycle receipt section', () => {
   const task = [
     '---', 'id: TASK-20260101-000001', 'type: feature', '---', '',
     '# Task', '', '## Requirements', '', '- [ ] current', '',
@@ -56,7 +56,7 @@ test('task comments exclude the canonical lifecycle receipt section', () => {
   assert.equal(rendered.includes('## 产物生命周期收据'), false);
 });
 
-test('task comment rendering and byte preflight are independent of the syncing agent', () => {
+void test('task comment rendering and byte preflight are independent of the syncing agent', () => {
   const task = `---\nid: TASK-20260101-000001\n---\n\n${'x'.repeat(59_600)}`;
   const codex = renderTaskComment(task, 'TASK-20260101-000001', 'codex');
   const antigravity = renderTaskComment(task, 'TASK-20260101-000001', 'antigravity');
@@ -64,7 +64,7 @@ test('task comment rendering and byte preflight are independent of the syncing a
   assert.ok(Buffer.byteLength(codex, 'utf8') < COMMENT_BYTE_LIMIT);
 });
 
-test('task comment renderer exposes the final body byte length and digest', () => {
+void test('task comment renderer exposes the final body byte length and digest', () => {
   const task = '---\nid: TASK-20260101-000001\n---\n\n# Task\n';
   const rendered = renderTaskCommentResult(task, 'TASK-20260101-000001', 'en');
   assert.equal(rendered.byteLength, Buffer.byteLength(rendered.body, 'utf8'));
@@ -72,7 +72,7 @@ test('task comment renderer exposes the final body byte length and digest', () =
   assert.match(rendered.body, /<summary>Metadata \(frontmatter\)<\/summary>/);
 });
 
-test('comment renderers encode mixed-case HTML while preserving fenced examples and markers', () => {
+void test('comment renderers encode mixed-case HTML while preserving fenced examples and markers', () => {
   const rendered = renderTaskComment([
     '# Task',
     '',
@@ -88,7 +88,7 @@ test('comment renderers encode mixed-case HTML while preserving fenced examples 
   assert.match(rendered, /&lt;!-- sync-pr:TASK-1:summary --&gt;/);
 });
 
-test('artifact chunking is UTF-8 safe, bounded and lossless', () => {
+void test('artifact chunking is UTF-8 safe, bounded and lossless', () => {
   const body = `${'中文🙂'.repeat(80)}\n${'x'.repeat(120)}`;
   const chunks = chunkArtifactComment({
     taskId: 'TASK-20260101-000001', artifact: 'code.md', agent: 'codex', body, byteLimit: 240
@@ -99,7 +99,7 @@ test('artifact chunking is UTF-8 safe, bounded and lossless', () => {
   assert.equal(chunks[0]!.marker, MARKERS.artifactChunk('TASK-20260101-000001', 'code', 1, chunks.length));
 });
 
-test('artifact chunking sanitizes dynamic content before applying the byte limit', () => {
+void test('artifact chunking sanitizes dynamic content before applying the byte limit', () => {
   const [chunk] = chunkArtifactComment({
     taskId: 'TASK-20260101-000001', artifact: 'code.md', agent: 'codex',
     body: '<MiXeD>unsafe</MiXeD> <!-- sync-issue:TASK-1:task -->'
@@ -108,7 +108,7 @@ test('artifact chunking sanitizes dynamic content before applying the byte limit
   assert.match(chunk!.content, /&lt;!-- sync-issue:TASK-1:task --&gt;/);
 });
 
-test('artifact chunks preserve fenced HTML when each chunk is parsed independently', () => {
+void test('artifact chunks preserve fenced HTML when each chunk is parsed independently', () => {
   const body = ['before', '```html', '<details>', 'x'.repeat(1200), '</details>', '```', 'after'].join('\n');
   const chunks = chunkArtifactComment({
     taskId: 'TASK-20260101-000001', artifact: 'code.md', agent: 'codex', body, byteLimit: 300
@@ -123,7 +123,7 @@ test('artifact chunks preserve fenced HTML when each chunk is parsed independent
   }
 });
 
-test('artifact chunks bound oversized fence lines without losing source content', () => {
+void test('artifact chunks bound oversized fence lines without losing source content', () => {
   const bodies = [
     ['```' + 'a'.repeat(60_000), '<details>unsafe</details>', '```', 'after'].join('\n'),
     ['~~~html', '<details>unsafe</details>', '~'.repeat(60_000), 'after'].join('\n')
@@ -139,7 +139,7 @@ test('artifact chunks bound oversized fence lines without losing source content'
   }
 });
 
-test('artifact chunks keep adjacent fences independently parseable', () => {
+void test('artifact chunks keep adjacent fences independently parseable', () => {
   const body = [
     '```' + 'a'.repeat(60_000),
     '<details>oversized</details>',
@@ -159,7 +159,7 @@ test('artifact chunks keep adjacent fences independently parseable', () => {
   for (const chunk of chunks) assert.equal(sanitizeMarkdownDocument(chunk.body).ok, true);
 });
 
-test('artifact chunks keep oversized fence closers on their own line', () => {
+void test('artifact chunks keep oversized fence closers on their own line', () => {
   const body = [
     '```' + 'a'.repeat(60_000),
     'x'.repeat(120_000),
@@ -175,7 +175,7 @@ test('artifact chunks keep oversized fence closers on their own line', () => {
   for (const chunk of chunks) assert.equal(sanitizeMarkdownDocument(chunk.body).ok, true);
 });
 
-test('pr-review artifacts chunk under the pr-review stem with round titles', () => {
+void test('pr-review artifacts chunk under the pr-review stem with round titles', () => {
   const body = `${'# PR Review\n'.repeat(1)}${'内容 '.repeat(80)}`;
   const chunks = chunkArtifactComment({
     taskId: 'TASK-20260101-000001', artifact: 'pr-review-r2.md', agent: 'codex', body, byteLimit: 300
@@ -186,7 +186,7 @@ test('pr-review artifacts chunk under the pr-review stem with round titles', () 
   assert.match(chunks[0]!.body, /## PR 审查报告（Round 2）/);
 });
 
-test('pr-review.md resolves to the round-1 PR review report title', () => {
+void test('pr-review.md resolves to the round-1 PR review report title', () => {
   const [chunk] = chunkArtifactComment({
     taskId: 'TASK-20260101-000001', artifact: 'pr-review.md', agent: 'codex', body: '# PR Review\n'
   });
@@ -194,7 +194,7 @@ test('pr-review.md resolves to the round-1 PR review report title', () => {
   assert.match(chunk!.body, /## PR 审查报告（Round 1）/);
 });
 
-test('artifact backfill adds a deterministic timeline hint without changing content', () => {
+void test('artifact backfill adds a deterministic timeline hint without changing content', () => {
   const body = 'historical content\n';
   const [chunk] = chunkArtifactComment({
     taskId: 'TASK-20260101-000001', artifact: 'analysis.md', agent: 'codex', body, backfill: true
@@ -203,7 +203,7 @@ test('artifact backfill adds a deterministic timeline hint without changing cont
   assert.equal(chunk!.content, body);
 });
 
-test('marker lookup only accepts a complete first-line marker and reports duplicates', () => {
+void test('marker lookup only accepts a complete first-line marker and reports duplicates', () => {
   const marker = MARKERS.artifact('TASK-20260101-000001', 'code');
   const comments = [
     { id: 1, body: `${marker}\nbody`, user: { login: 'a' } },
@@ -213,7 +213,7 @@ test('marker lookup only accepts a complete first-line marker and reports duplic
   assert.equal(normalizeCommentContent('a\r\n'), normalizeCommentContent('a\n\n'));
 });
 
-test('chunk marker validation rejects incomplete and contradictory sets', () => {
+void test('chunk marker validation rejects incomplete and contradictory sets', () => {
   const prefix = '<!-- sync-issue:TASK-20260101-000001:code';
   assert.equal(validateRelatedMarkerSet([
     { id: 1, body: `${prefix}:1/2 -->\na` },
@@ -253,7 +253,7 @@ function syncFixture() {
   return root;
 }
 
-test('summary ordering with an unknown provider sequence preserves the existing comment', async () => {
+void test('summary ordering with an unknown provider sequence preserves the existing comment', async () => {
   const root = syncFixture();
   const statePath = path.join(root, 'provider-comments.json');
   const providerSource = path.resolve('tests/fixtures/platform-providers/summary-reposition-provider.mjs');
@@ -288,7 +288,7 @@ test('summary ordering with an unknown provider sequence preserves the existing 
   }
 });
 
-test('cancellation no-op still verifies the final remote body', async () => {
+void test('cancellation no-op still verifies the final remote body', async () => {
   const root = syncFixture();
   const taskId = 'TASK-20260101-000001';
   const remote: Array<{ id: number; body: string; user: { login: string } }> = [];
@@ -332,7 +332,7 @@ test('cancellation no-op still verifies the final remote body', async () => {
   }
 });
 
-test('recovery replaces a summary operation when its authoritative staging digest changes', async () => {
+void test('recovery replaces a summary operation when its authoritative staging digest changes', async () => {
   const root = syncFixture();
   const statePath = path.join(root, 'provider-comments.json');
   const providerSource = path.resolve('tests/fixtures/platform-providers/summary-reposition-provider.mjs');
@@ -369,7 +369,7 @@ test('recovery replaces a summary operation when its authoritative staging diges
   }
 });
 
-test('comment sync preserves source @ content', async () => {
+void test('comment sync preserves source @ content', async () => {
   const root = syncFixture();
   const taskPath = path.join(taskWorkspaceRoot(root),  'active', 'TASK-20260101-000001', 'task.md');
   fs.appendFileSync(taskPath, '\n@2x\n');
@@ -399,7 +399,7 @@ test('comment sync preserves source @ content', async () => {
   assert.equal(comments.length, 1);
 });
 
-test('comment sync rejects malformed content before reading or writing remote comments', async () => {
+void test('comment sync rejects malformed content before reading or writing remote comments', async () => {
   const root = syncFixture();
   fs.appendFileSync(path.join(taskWorkspaceRoot(root),  'active', 'TASK-20260101-000001', 'task.md'), '\n<DiV\n');
   let calls = 0;
@@ -417,7 +417,7 @@ test('comment sync rejects malformed content before reading or writing remote co
   assert.equal(calls, 0);
 });
 
-test('comment sync excludes oversized process history from the task snapshot', async () => {
+void test('comment sync excludes oversized process history from the task snapshot', async () => {
   const root = syncFixture();
   fs.appendFileSync(
     path.join(taskWorkspaceRoot(root),  'active', 'TASK-20260101-000001', 'task.md'),
@@ -448,7 +448,7 @@ test('comment sync excludes oversized process history from the task snapshot', a
   assert.ok(comments.every((comment) => Buffer.byteLength(comment.body, 'utf8') <= COMMENT_BYTE_LIMIT));
 });
 
-test('comment sync transports safe artifact Markdown without changing its link syntax', async () => {
+void test('comment sync transports safe artifact Markdown without changing its link syntax', async () => {
   const root = syncFixture();
   const artifactPath = path.join(taskWorkspaceRoot(root),  'active', 'TASK-20260101-000001', 'analysis.md');
   fs.writeFileSync(artifactPath, '# Analysis\n\n[local](/workspace/file.md)\n');
@@ -479,7 +479,7 @@ test('comment sync transports safe artifact Markdown without changing its link s
   assert.match(comments[0]!.body, /\[local\]\(\/workspace\/file\.md\)/);
 });
 
-test('comment sync creates once and becomes a no-op on replay', async () => {
+void test('comment sync creates once and becomes a no-op on replay', async () => {
   const root = syncFixture();
   const comments: Array<{ id: number; body: string; user: { login: string } }> = [];
   const client = {
@@ -509,7 +509,7 @@ test('comment sync creates once and becomes a no-op on replay', async () => {
   assert.equal(comments.length, 1);
 });
 
-test('task sync rejects a different writer before publishing the task snapshot', async () => {
+void test('task sync rejects a different writer before publishing the task snapshot', async () => {
   const root = syncFixture();
   const taskPath = path.join(taskWorkspaceRoot(root),  'active', 'TASK-20260101-000001', 'task.md');
   const comments: Array<{ id: number; body: string; user: { login: string } }> = [];
@@ -554,7 +554,7 @@ test('task sync rejects a different writer before publishing the task snapshot',
   assert.equal(comments.length, 1);
 });
 
-test('task sync does not create a full task recovery transaction', async () => {
+void test('task sync does not create a full task recovery transaction', async () => {
   const root = syncFixture();
   const comments: Array<{ id: number; body: string; user: { login: string } }> = [];
   const client = {
@@ -583,7 +583,7 @@ test('task sync does not create a full task recovery transaction', async () => {
   assert.equal(comments.length, 1);
 });
 
-test('task sync folds unrelated action records into the task comment', async () => {
+void test('task sync folds unrelated action records into the task comment', async () => {
   const root = syncFixture();
   const taskPath = path.join(taskWorkspaceRoot(root),  'active', 'TASK-20260101-000001', 'task.md');
   fs.appendFileSync(taskPath, [
@@ -621,7 +621,7 @@ test('task sync folds unrelated action records into the task comment', async () 
   assert.equal(comments.length, 1);
 });
 
-test('comment sync refuses duplicate registered markers without writing', async () => {
+void test('comment sync refuses duplicate registered markers without writing', async () => {
   const root = syncFixture();
   const marker = MARKERS.task('TASK-20260101-000001');
   const client = {
@@ -643,7 +643,7 @@ test('comment sync refuses duplicate registered markers without writing', async 
   assert.equal(result.error?.code, 'COMMENT_MARKER_CONFLICT');
 });
 
-test('authorized summary reposition blocks when the final remote body readback is corrupted', async () => {
+void test('authorized summary reposition blocks when the final remote body readback is corrupted', async () => {
   const root = syncFixture();
   const statePath = path.join(root, 'provider-comments.json');
   const providerSource = path.resolve('tests/fixtures/platform-providers/summary-reposition-provider.mjs');
@@ -686,7 +686,7 @@ test('authorized summary reposition blocks when the final remote body readback i
   }
 });
 
-test('artifact sync isolates sibling stems and becomes a no-op on replay', async () => {
+void test('artifact sync isolates sibling stems and becomes a no-op on replay', async () => {
   const root = syncFixture();
   const siblingBody = `${MARKERS.artifact('TASK-20260101-000001', 'analysis-r2')}\nexisting sibling`;
   const comments = [{ id: 20, body: siblingBody, user: { login: 'codex' } }];
@@ -719,7 +719,7 @@ test('artifact sync isolates sibling stems and becomes a no-op on replay', async
   assert.deepEqual(comments[0], { id: 20, body: siblingBody, user: { login: 'codex' } });
 });
 
-test('artifact backfill creates a missing comment with a timeline hint', async () => {
+void test('artifact backfill creates a missing comment with a timeline hint', async () => {
   const root = syncFixture();
   const comments: Array<{ id: number; body: string; user: { login: string } }> = [];
   const client = {
@@ -749,7 +749,7 @@ test('artifact backfill creates a missing comment with a timeline hint', async (
   assert.match(comments[0]!.body, /## 需求分析（Round 1）\n\n> 历史产物补发\n/);
 });
 
-test('artifact backfill preserves an existing normal comment without remote writes', async () => {
+void test('artifact backfill preserves an existing normal comment without remote writes', async () => {
   const root = syncFixture();
   const marker = MARKERS.artifact('TASK-20260101-000001', 'analysis');
   const comments = [{ id: 31, body: `${marker}\nexisting normal-stage body`, user: { login: 'codex' } }];
@@ -774,7 +774,7 @@ test('artifact backfill preserves an existing normal comment without remote writ
   assert.equal(result.operations?.every((operation) => operation.status === 'no-op'), true);
 });
 
-test('artifact backfill preserves an existing valid chunk set without remote writes', async () => {
+void test('artifact backfill preserves an existing valid chunk set without remote writes', async () => {
   const root = syncFixture();
   const comments = [
     { id: 32, body: `${MARKERS.artifactChunk('TASK-20260101-000001', 'analysis', 1, 2)}\nold part 1`, user: { login: 'codex' } },
@@ -801,7 +801,7 @@ test('artifact backfill preserves an existing valid chunk set without remote wri
   assert.equal(result.comment?.parts, 2);
 });
 
-test('normal artifact sync still updates an existing comment when content changes', async () => {
+void test('normal artifact sync still updates an existing comment when content changes', async () => {
   const root = syncFixture();
   const marker = MARKERS.artifact('TASK-20260101-000001', 'analysis');
   const comments = [{ id: 34, body: `${marker}\nstale body`, user: { login: 'codex' } }];
@@ -832,7 +832,7 @@ test('normal artifact sync still updates an existing comment when content change
   assert.match(comments[0]!.body, /# Analysis/);
 });
 
-test('artifact sync refuses duplicate base markers without writing', async () => {
+void test('artifact sync refuses duplicate base markers without writing', async () => {
   const root = syncFixture();
   const marker = MARKERS.artifact('TASK-20260101-000001', 'analysis');
   const client = {

@@ -27,7 +27,7 @@ function trySymlink(target: string, linkPath: string): boolean {
   }
 }
 
-test('unsupported platforms return a stable no-op without probing GitHub', async () => {
+void test('unsupported platforms return a stable no-op without probing GitHub', async () => {
   const context = await releaseNoteContext(
     { fromTag: 'v0.9.0', toTag: 'v0.9.1', branch: 'main' },
     { platformType: 'none', client: unavailable }
@@ -56,7 +56,7 @@ test('unsupported platforms return a stable no-op without probing GitHub', async
   }
 });
 
-test('stage normalizes release notes and returns the digest of exact staged bytes', () => {
+void test('stage normalizes release notes and returns the digest of exact staged bytes', () => {
   const root = createTempDir('release-notes-stage-');
   const worktree = path.join(root, 'worktree');
   const notesFile = path.join(root, 'notes.md');
@@ -78,7 +78,7 @@ test('stage normalizes release notes and returns the digest of exact staged byte
   }
 });
 
-test('stage rejects invalid UTF-8 without changing the source file', () => {
+void test('stage rejects invalid UTF-8 without changing the source file', () => {
   const root = createTempDir('release-notes-utf8-');
   const worktree = path.join(root, 'worktree');
   const notesFile = path.join(root, 'notes.md');
@@ -95,7 +95,7 @@ test('stage rejects invalid UTF-8 without changing the source file', () => {
   }
 });
 
-test('stage rejects paths in the worktree, symlinks, and non-files', () => {
+void test('stage rejects paths in the worktree, symlinks, and non-files', () => {
   const root = createTempDir('release-notes-boundary-');
   const worktree = path.join(root, 'worktree');
   const inside = path.join(worktree, 'notes.md');
@@ -117,7 +117,7 @@ test('stage rejects paths in the worktree, symlinks, and non-files', () => {
   }
 });
 
-test('publish rejects digest mismatches before platform access', async () => {
+void test('publish rejects digest mismatches before platform access', async () => {
   const root = createTempDir('release-notes-publish-');
   const notesFile = path.join(root, 'notes.md');
   fs.writeFileSync(notesFile, 'Notes\n');
@@ -133,7 +133,7 @@ test('publish rejects digest mismatches before platform access', async () => {
   }
 });
 
-test('publish accepts a matching digest and rejects unreadable files before platform access', async () => {
+void test('publish accepts a matching digest and rejects unreadable files before platform access', async () => {
   const root = createTempDir('release-notes-match-');
   const notesFile = path.join(root, 'notes.md');
   fs.writeFileSync(notesFile, 'Notes\n');
@@ -177,7 +177,7 @@ test('publish accepts a matching digest and rejects unreadable files before plat
   }
 });
 
-test('context validates its range before platform access', async () => {
+void test('context validates its range before platform access', async () => {
   const result = await releaseNoteContext(
     { fromTag: '', toTag: 'v0.9.1', branch: 'main' },
     { platformType: 'github', client: unavailable }

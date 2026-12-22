@@ -11,7 +11,7 @@ function git(root: string, args: string[]): string {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8', env: gitSafeEnv() }).trim();
 }
 
-test('resolves the current branch worktree after its registered path becomes unavailable', onPlatforms('linux', 'darwin'), () => {
+void test('resolves the current branch worktree after its registered path becomes unavailable', onPlatforms('linux', 'darwin'), () => {
   const root = createTempDir('branch-worktree-');
   const repositoryRoot = path.join(root, 'repository');
   const registeredWorktree = path.join(root, 'registered-worktree');
@@ -30,7 +30,7 @@ test('resolves the current branch worktree after its registered path becomes una
   assert.equal(resolveBranchWorktree(sandboxWorktree, branch), fs.realpathSync(sandboxWorktree));
 });
 
-test('rejects a registered path reused by an unrelated repository on the same branch', onPlatforms('linux', 'darwin'), () => {
+void test('rejects a registered path reused by an unrelated repository on the same branch', onPlatforms('linux', 'darwin'), () => {
   const root = createTempDir('branch-worktree-unrelated-');
   const repositoryRoot = path.join(root, 'repository');
   const registeredWorktree = path.join(root, 'registered-worktree');

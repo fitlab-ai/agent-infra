@@ -811,7 +811,7 @@ for (const hostConfig of [
   { name: "missing", content: null },
   { name: "malformed", content: "=" }
 ] as const) {
-  test(`ensureCodexModelInheritance removes stale sandbox hook trust when host config is ${hostConfig.name}`, async () => {
+  void test(`ensureCodexModelInheritance removes stale sandbox hook trust when host config is ${hostConfig.name}`, async () => {
     const sandboxCreate = await loadSandboxCreate();
     const tmpDir = createTempDir("agent-infra-codex-hook-trust-fail-closed-");
     const hostHome = createTempDir("agent-infra-codex-host-hook-trust-fail-closed-");

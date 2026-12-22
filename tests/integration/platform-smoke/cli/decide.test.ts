@@ -27,7 +27,7 @@ function makeTask(rows: string[] = [
   return { repoRoot, taskId, taskMd };
 }
 
-test('decide marks a legal pending row and records an independent HDR id', () => {
+void test('decide marks a legal pending row and records an independent HDR id', () => {
   const { repoRoot, taskId, taskMd } = makeTask();
   try {
     const code = decide(['--task', taskId, '--item', 'HD-1', '选择 A，保持最小范围。'], {
@@ -49,7 +49,7 @@ test('decide marks a legal pending row and records an independent HDR id', () =>
   }
 });
 
-test('code decisions require explicit implementation intent and create auditable input rows', () => {
+void test('code decisions require explicit implementation intent and create auditable input rows', () => {
   for (const [needs, expectedStatus] of [['true', 'pending'], ['false', 'not-required']] as const) {
     const { repoRoot, taskId, taskMd } = makeTask([
       '| CD-1 | code | 1 | major | needs-human-decision | review-code.md#CD-1 |'
@@ -72,7 +72,7 @@ test('code decisions require explicit implementation intent and create auditable
   }
 });
 
-test('implementation intent validation fails before writing task.md', () => {
+void test('implementation intent validation fails before writing task.md', () => {
   const cases = [
     { rows: ['| CD-1 | code | 1 | major | needs-human-decision | review-code.md#CD-1 |'], args: ['CD-1', 'missing flag'] },
     { rows: ['| CD-1 | code | 1 | major | needs-human-decision | review-code.md#CD-1 |'], args: ['CD-1', '--needs-implementation', 'maybe', 'bad flag'] },
@@ -90,7 +90,7 @@ test('implementation intent validation fails before writing task.md', () => {
   }
 });
 
-test('decide rejects option-shaped decision input without writing a pending decision', () => {
+void test('decide rejects option-shaped decision input without writing a pending decision', () => {
   const { repoRoot, taskId, taskMd } = makeTask();
   try {
     const before = fs.readFileSync(taskMd);
@@ -104,7 +104,7 @@ test('decide rejects option-shaped decision input without writing a pending deci
   }
 });
 
-test('decide rejects duplicate ids for both stable and ordinal selectors without writes', () => {
+void test('decide rejects duplicate ids for both stable and ordinal selectors without writes', () => {
   const { repoRoot, taskId, taskMd } = makeTask([
     '| HD-1 | plan | - | decision | needs-human-decision | plan.md#HD-1 |',
     '| HD-1 | code | - | decision | needs-human-decision | code.md#HD-1 |'
@@ -124,7 +124,7 @@ test('decide rejects duplicate ids for both stable and ordinal selectors without
   }
 });
 
-test('decide rejects invalid, non-pending, decided, unknown, and invalid ordinal targets without writes', () => {
+void test('decide rejects invalid, non-pending, decided, unknown, and invalid ordinal targets without writes', () => {
   const { repoRoot, taskId, taskMd } = makeTask([
     '| AN-1 | plan | 1 | minor | needs-human-decision | review-analysis.md#AN-1 |',
     '| PL-1 | plan | 1 | minor | confirmed | review-plan.md#PL-1 |',
@@ -142,7 +142,7 @@ test('decide rejects invalid, non-pending, decided, unknown, and invalid ordinal
   }
 });
 
-test('decide rejects missing or already-decided HD rows', () => {
+void test('decide rejects missing or already-decided HD rows', () => {
   const { repoRoot, taskId, taskMd } = makeTask();
   try {
     assert.equal(decide(['--task', taskId, '--item', 'HD-9', 'x'], { repoRoot }), 1);

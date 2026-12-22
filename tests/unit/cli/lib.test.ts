@@ -5,11 +5,11 @@ import readline from "node:readline";
 import { filePath, loadFreshEsm, renderPlaceholders } from "../../helpers.ts";
 import * as paths from "../../../lib/paths.ts";
 
-test("resolveTemplateDir returns the bundled templates directory", () => {
+void test("resolveTemplateDir returns the bundled templates directory", () => {
   assert.equal(paths.resolveTemplateDir(), filePath("templates"));
 });
 
-test("renderPlaceholders only replaces double-brace placeholders", () => {
+void test("renderPlaceholders only replaces double-brace placeholders", () => {
   const rendered = renderPlaceholders(
     "literal {project} {{project}} {org} {{org}}",
     { project: "demo", org: "acme" }
@@ -61,34 +61,34 @@ const TUI_CHOICES = [
   { id: "opencode", label: "OpenCode" }
 ];
 
-test("multiSelect returns all ids for bare Enter (default)", async () => {
+void test("multiSelect returns all ids for bare Enter (default)", async () => {
   const result = await withMockedReadline(null, async (mod) => mod.multiSelect("Pick", TUI_CHOICES));
   assert.deepEqual(result, ["claude-code", "codex", "antigravity-cli", "opencode"]);
 });
 
-test("multiSelect returns configured default ids for bare Enter", async () => {
+void test("multiSelect returns configured default ids for bare Enter", async () => {
   const result = await withMockedReadline(null, async (mod) =>
     mod.multiSelect("Pick", TUI_CHOICES, ["codex", "opencode"])
   );
   assert.deepEqual(result, ["codex", "opencode"]);
 });
 
-test("multiSelect parses numeric tokens", async () => {
+void test("multiSelect parses numeric tokens", async () => {
   const result = await withMockedReadline("1,3", async (mod) => mod.multiSelect("Pick", TUI_CHOICES));
   assert.deepEqual(result, ["claude-code", "antigravity-cli"]);
 });
 
-test("multiSelect parses id tokens", async () => {
+void test("multiSelect parses id tokens", async () => {
   const result = await withMockedReadline("claude-code,opencode", async (mod) => mod.multiSelect("Pick", TUI_CHOICES));
   assert.deepEqual(result, ["claude-code", "opencode"]);
 });
 
-test("multiSelect parses mixed numeric and id tokens", async () => {
+void test("multiSelect parses mixed numeric and id tokens", async () => {
   const result = await withMockedReadline("1,opencode", async (mod) => mod.multiSelect("Pick", TUI_CHOICES));
   assert.deepEqual(result, ["claude-code", "opencode"]);
 });
 
-test("multiSelect returns empty array on explicit 'none' input", async () => {
+void test("multiSelect returns empty array on explicit 'none' input", async () => {
   const lower = await withMockedReadline("none", async (mod) => mod.multiSelect("Pick", TUI_CHOICES));
   assert.deepEqual(lower, []);
 
@@ -97,7 +97,7 @@ test("multiSelect returns empty array on explicit 'none' input", async () => {
   assert.deepEqual(padded, []);
 });
 
-test("multiSelect normalizes user input order to choices order (AC2.2)", async () => {
+void test("multiSelect normalizes user input order to choices order (AC2.2)", async () => {
   // User typed numeric in reverse order: 3,1 -> antigravity-cli, claude-code.
   // Returned array must follow choices order: claude-code, antigravity-cli.
   const numeric = await withMockedReadline("3,1", async (mod) => mod.multiSelect("Pick", TUI_CHOICES));
@@ -108,61 +108,61 @@ test("multiSelect normalizes user input order to choices order (AC2.2)", async (
   assert.deepEqual(ids, ["claude-code", "opencode"]);
 });
 
-test("multiSelect allows whitespace around tokens", async () => {
+void test("multiSelect allows whitespace around tokens", async () => {
   const result = await withMockedReadline(" 1 , 3 ", async (mod) => mod.multiSelect("Pick", TUI_CHOICES));
   assert.deepEqual(result, ["claude-code", "antigravity-cli"]);
 });
 
-test("multiSelect rejects whitespace-only input (not bare Enter)", async () => {
+void test("multiSelect rejects whitespace-only input (not bare Enter)", async () => {
   await assert.rejects(
     () => withMockedReadline(" ", async (mod) => mod.multiSelect("Pick", TUI_CHOICES)),
     /empty token/
   );
 });
 
-test("multiSelect rejects duplicate numeric tokens", async () => {
+void test("multiSelect rejects duplicate numeric tokens", async () => {
   await assert.rejects(
     () => withMockedReadline("1,1,1", async (mod) => mod.multiSelect("Pick", TUI_CHOICES)),
     /Duplicate selection/
   );
 });
 
-test("multiSelect rejects numeric/id resolving to the same id as duplicate", async () => {
+void test("multiSelect rejects numeric/id resolving to the same id as duplicate", async () => {
   await assert.rejects(
     () => withMockedReadline("1,claude-code", async (mod) => mod.multiSelect("Pick", TUI_CHOICES)),
     /Duplicate selection/
   );
 });
 
-test("multiSelect rejects out-of-range zero", async () => {
+void test("multiSelect rejects out-of-range zero", async () => {
   await assert.rejects(
     () => withMockedReadline("0", async (mod) => mod.multiSelect("Pick", TUI_CHOICES)),
     /out of range/
   );
 });
 
-test("multiSelect rejects out-of-range upper bound", async () => {
+void test("multiSelect rejects out-of-range upper bound", async () => {
   await assert.rejects(
     () => withMockedReadline("5", async (mod) => mod.multiSelect("Pick", TUI_CHOICES)),
     /out of range/
   );
 });
 
-test("multiSelect rejects unknown id token", async () => {
+void test("multiSelect rejects unknown id token", async () => {
   await assert.rejects(
     () => withMockedReadline("abc", async (mod) => mod.multiSelect("Pick", TUI_CHOICES)),
     /Unknown TUI selection token/
   );
 });
 
-test("multiSelect rejects empty tokens between commas", async () => {
+void test("multiSelect rejects empty tokens between commas", async () => {
   await assert.rejects(
     () => withMockedReadline("1,,2", async (mod) => mod.multiSelect("Pick", TUI_CHOICES)),
     /empty token/
   );
 });
 
-test("multiSelect rejects leading or trailing comma", async () => {
+void test("multiSelect rejects leading or trailing comma", async () => {
   await assert.rejects(
     () => withMockedReadline(",1", async (mod) => mod.multiSelect("Pick", TUI_CHOICES)),
     /empty token/
@@ -173,7 +173,7 @@ test("multiSelect rejects leading or trailing comma", async () => {
   );
 });
 
-test("prompt does not recreate readline after close", async () => {
+void test("prompt does not recreate readline after close", async () => {
   const originalCreateInterface = readline.createInterface;
   const originalStdoutWrite = process.stdout.write;
   let createCount = 0;

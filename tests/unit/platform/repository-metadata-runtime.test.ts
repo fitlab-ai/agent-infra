@@ -25,7 +25,7 @@ function fixtureRoot(metadataFailure = false): string {
   return root;
 }
 
-test('label initialization passes configuration and cleanup intent to the provider', async () => {
+void test('label initialization passes configuration and cleanup intent to the provider', async () => {
   const root = fixtureRoot();
   try {
     clearProviderSessions();
@@ -40,7 +40,7 @@ test('label initialization passes configuration and cleanup intent to the provid
   }
 });
 
-test('label initialization projects confirmed provider results when reconciliation fails', async () => {
+void test('label initialization projects confirmed provider results when reconciliation fails', async () => {
   const root = fixtureRoot(true);
   try {
     clearProviderSessions();

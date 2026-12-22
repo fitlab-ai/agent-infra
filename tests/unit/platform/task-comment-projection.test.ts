@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { projectTaskComment } from '../../../lib/platform/task-comment-projection.ts';
 
-test('task comment projection keeps the current snapshot and excludes workflow history', () => {
+void test('task comment projection keeps the current snapshot and excludes workflow history', () => {
   const content = [
     '---',
     'id: TASK-20260101-000001',
@@ -44,6 +44,6 @@ test('task comment projection keeps the current snapshot and excludes workflow h
   assert.match(projection.sha256, /^[a-f0-9]{64}$/);
 });
 
-test('task comment projection fails when the document has no frontmatter', () => {
+void test('task comment projection fails when the document has no frontmatter', () => {
   assert.throws(() => projectTaskComment('# Task\n'), /frontmatter/);
 });

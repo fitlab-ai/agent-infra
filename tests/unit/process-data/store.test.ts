@@ -55,7 +55,7 @@ function publishBoundaryDelta(root: string, parentSnapshotId: string, options: {
   });
 }
 
-test('canonical JSON sorts object keys recursively and preserves array order', () => {
+void test('canonical JSON sorts object keys recursively and preserves array order', () => {
   const left = canonicalJsonBytes({ b: 1, a: { z: '值', y: [2, 1] } });
   const right = canonicalJsonBytes({ a: { y: [2, 1], z: '值' }, b: 1 });
   assert.deepEqual(left, right);
@@ -64,7 +64,7 @@ test('canonical JSON sorts object keys recursively and preserves array order', (
   assert.throws(() => canonicalJsonBytes({ value: undefined } as never), /JSON value/);
 });
 
-test('CAS is idempotent and snapshot verification detects tampering', () => {
+void test('CAS is idempotent and snapshot verification detects tampering', () => {
   const root = createTempDir('process-data-store-');
   const store = createObjectStore(root);
   const first = store.put(Buffer.from('evidence'));
@@ -104,7 +104,7 @@ test('CAS is idempotent and snapshot verification detects tampering', () => {
   assert.match(invalid.errors.join('\n'), /hash mismatch/);
 });
 
-test('snapshot verification rejects an unknown manifest schema instead of treating it as v1', () => {
+void test('snapshot verification rejects an unknown manifest schema instead of treating it as v1', () => {
   const root = createTempDir('process-data-store-unknown-schema-');
   const published = publishSnapshot(root, {
     scope: 'local', repository: 'example/repo', observedFrom: '2026-01-01T00:00:00.000Z', observedTo: '2026-01-01T00:00:01.000Z',
@@ -119,7 +119,7 @@ test('snapshot verification rejects an unknown manifest schema instead of treati
   assert.match(verified.errors.join('\n'), /unsupported manifest schema/);
 });
 
-test('v2 verification rejects an endpoint page without its page-evidence CAS object', () => {
+void test('v2 verification rejects an endpoint page without its page-evidence CAS object', () => {
   const root = createTempDir('process-data-store-v2-page-');
   const published = publishSnapshotV2(root, {
     scope: 'github', repository: 'acme/demo', observedFrom: '2026-08-20T00:00:00.000Z', observedTo: '2026-08-20T00:00:01.000Z',
@@ -139,7 +139,7 @@ test('v2 verification rejects an endpoint page without its page-evidence CAS obj
   assert.match(verified.errors.join('\n'), /page evidence CAS reference/);
 });
 
-test('v2 verification requires strict-since query boundary proof on incremental deltas', () => {
+void test('v2 verification requires strict-since query boundary proof on incremental deltas', () => {
   const root = createTempDir('process-data-store-v2-query-proof-');
   const base = publishBoundaryBase(root);
   const delta = publishBoundaryDelta(root, base.snapshotId, { queryAfter: null });
@@ -148,7 +148,7 @@ test('v2 verification requires strict-since query boundary proof on incremental 
   assert.match(verified.errors.join('\n'), /strict-since|queryAfter|requestedSince/);
 });
 
-test('v2 verification rejects strict-since on full reconciliation', () => {
+void test('v2 verification rejects strict-since on full reconciliation', () => {
   const root = createTempDir('process-data-store-v2-query-mode-');
   const base = publishBoundaryBase(root);
   const queryAfter = '2026-08-20T00:00:00.000Z';
@@ -162,7 +162,7 @@ test('v2 verification rejects strict-since on full reconciliation', () => {
   assert.match(verified.errors.join('\n'), /strict-since|full reconciliation/);
 });
 
-test('v2 verification rejects a strict-since endpoint with mismatched requestedSince', () => {
+void test('v2 verification rejects a strict-since endpoint with mismatched requestedSince', () => {
   const root = createTempDir('process-data-store-v2-query-mismatch-');
   const base = publishBoundaryBase(root);
   const delta = publishBoundaryDelta(root, base.snapshotId, {
@@ -174,7 +174,7 @@ test('v2 verification rejects a strict-since endpoint with mismatched requestedS
   assert.match(verified.errors.join('\n'), /since proof|query proof|requestedSince/);
 });
 
-test('v2 verification rejects an unknown query mode at the endpoint level', () => {
+void test('v2 verification rejects an unknown query mode at the endpoint level', () => {
   const root = createTempDir('process-data-store-v2-query-mode-endpoint-unknown-');
   const base = publishBoundaryBase(root);
   const delta = publishBoundaryDelta(root, base.snapshotId, {
@@ -187,7 +187,7 @@ test('v2 verification rejects an unknown query mode at the endpoint level', () =
   assert.match(verified.errors.join('\n'), /endpoint query mode is invalid/);
 });
 
-test('v2 verification rejects an unknown query mode at the page level', () => {
+void test('v2 verification rejects an unknown query mode at the page level', () => {
   const root = createTempDir('process-data-store-v2-query-mode-page-unknown-');
   const base = publishBoundaryBase(root);
   const delta = publishBoundaryDelta(root, base.snapshotId, {
@@ -200,7 +200,7 @@ test('v2 verification rejects an unknown query mode at the page level', () => {
   assert.match(verified.errors.join('\n'), /page query mode is invalid/);
 });
 
-test('v2 verification rejects an unknown query mode at the page-evidence object level', () => {
+void test('v2 verification rejects an unknown query mode at the page-evidence object level', () => {
   const root = createTempDir('process-data-store-v2-query-mode-object-unknown-');
   const base = publishBoundaryBase(root);
   const delta = publishBoundaryDelta(root, base.snapshotId, {
@@ -213,7 +213,7 @@ test('v2 verification rejects an unknown query mode at the page-evidence object 
   assert.match(verified.errors.join('\n'), /page evidence query mode is invalid/);
 });
 
-test('v2 verification requires evidence for every upsert resource', () => {
+void test('v2 verification requires evidence for every upsert resource', () => {
   const root = createTempDir('process-data-store-v2-resource-evidence-');
   const store = createObjectStore(root);
   const bytes = Buffer.from('{"number":1}');
@@ -234,7 +234,7 @@ test('v2 verification requires evidence for every upsert resource', () => {
   assert.match(verified.errors.join('\n'), /resource evidence/);
 });
 
-test('v2 verification recursively verifies every snapshot ancestor', () => {
+void test('v2 verification recursively verifies every snapshot ancestor', () => {
   const root = createTempDir('process-data-store-v2-ancestor-');
   const base = publishSnapshotV2(root, {
     scope: 'github', repository: 'acme/demo', observedFrom: '2026-08-20T00:00:00.000Z', observedTo: '2026-08-20T00:00:01.000Z',
@@ -256,7 +256,7 @@ test('v2 verification recursively verifies every snapshot ancestor', () => {
   assert.match(verified.errors.join('\n'), /ancestor|normalized record count/);
 });
 
-test('snapshot publication uses file and directory fsync barriers', onPlatforms('linux', 'darwin'), () => {
+void test('snapshot publication uses file and directory fsync barriers', onPlatforms('linux', 'darwin'), () => {
   const root = createTempDir('process-data-store-fsync-');
   const originalFsync = fs.fsyncSync;
   const originalOpen = fs.openSync;
@@ -296,7 +296,7 @@ test('snapshot publication uses file and directory fsync barriers', onPlatforms(
   assert.ok(order.every((index, position) => position === 0 || index > order[position - 1]!));
 });
 
-test('repair application is append-only and idempotent', () => {
+void test('repair application is append-only and idempotent', () => {
   const root = createTempDir('process-data-repair-');
   const localSha = 'b'.repeat(64);
   const remoteSha = 'c'.repeat(64);

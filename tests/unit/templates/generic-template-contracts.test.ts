@@ -25,14 +25,14 @@ function contractEntries(content: string, name: string): Record<string, string> 
   );
 }
 
-test("Antigravity invocation uses its native workspace skill command", () => {
+void test("Antigravity invocation uses its native workspace skill command", () => {
   assert.equal(
     getAgentClientAdapter("antigravity-cli").invocation,
     "/${skillName}"
   );
 });
 
-test("branch-management templates derive the branch prefix from the project placeholder", () => {
+void test("branch-management templates derive the branch prefix from the project placeholder", () => {
   for (const language of ["en", "zh-CN"]) {
     const content = read(`templates/.agents/skills/code-task/reference/branch-management.${language}.md`);
     const branchFormats = [...content.matchAll(/`([^`\n]+-\{type\}-\{slug\})`/g)].map((match) => match[1]);
@@ -42,7 +42,7 @@ test("branch-management templates derive the branch prefix from the project plac
   }
 });
 
-test("generic test skill command examples remain configurable", () => {
+void test("generic test skill command examples remain configurable", () => {
   for (const language of ["en", "zh-CN"]) {
     const blocks = bashBlocks(read(`templates/.agents/skills/test/SKILL.${language}.md`));
 
@@ -55,7 +55,7 @@ test("generic test skill command examples remain configurable", () => {
   }
 });
 
-test("watch-pr templates declare a language-neutral self-heal test command contract", () => {
+void test("watch-pr templates declare a language-neutral self-heal test command contract", () => {
   const contracts = ["en", "zh-CN"].map((language) => contractEntries(
     read(`templates/.agents/skills/watch-pr/reference/monitor-and-heal.${language}.md`),
     "self-heal-test-command-contract"
@@ -69,7 +69,7 @@ test("watch-pr templates declare a language-neutral self-heal test command contr
   assert.deepEqual(contracts, [expected, expected]);
 });
 
-test("watch-pr templates declare a language-neutral conflict-heal contract", () => {
+void test("watch-pr templates declare a language-neutral conflict-heal contract", () => {
   const contracts = ["en", "zh-CN"].map((language) => contractEntries(
     read(`templates/.agents/skills/watch-pr/reference/monitor-and-heal.${language}.md`),
     "conflict-heal-contract"

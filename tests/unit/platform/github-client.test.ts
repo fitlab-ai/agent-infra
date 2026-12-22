@@ -8,7 +8,7 @@ import semver from 'semver';
 
 import { createGitHubClient, MINIMUM_GITHUB_CLI_VERSION, parseIncludedResponse } from '../../../lib/platform/providers/github-client.ts';
 
-test('GitHub client reads the CLI version without shell parsing', () => {
+void test('GitHub client reads the CLI version without shell parsing', () => {
   const calls: string[][] = [];
   const client = createGitHubClient({
     runner(args) {
@@ -20,7 +20,7 @@ test('GitHub client reads the CLI version without shell parsing', () => {
   assert.deepEqual(calls, [['--version']]);
 });
 
-test('GitHub client preserves argv and stdin without a shell', () => {
+void test('GitHub client preserves argv and stdin without a shell', () => {
   const calls: Array<{ args: string[]; input?: string }> = [];
   const client = createGitHubClient({
     runner(args, options) {
@@ -39,7 +39,7 @@ test('GitHub client preserves argv and stdin without a shell', () => {
   }]);
 });
 
-test('GitHub failure classification distinguishes auth, permission and transient failures', () => {
+void test('GitHub failure classification distinguishes auth, permission and transient failures', () => {
   const classify = (stderr: string) => {
     const result = createGitHubClient({
       runner() { return { status: 1, stdout: '', stderr }; },
@@ -55,7 +55,7 @@ test('GitHub failure classification distinguishes auth, permission and transient
   assert.equal(classify('HTTP 422: validation failed'), 'PLATFORM_REQUEST_INVALID');
 });
 
-test('GitHub failure diagnostics redact token-shaped credentials before classification', () => {
+void test('GitHub failure diagnostics redact token-shaped credentials before classification', () => {
   const result = createGitHubClient({
     runner() {
       return { status: 1, stdout: '', stderr: 'Bearer ghp_example_secret token short-secret https://example.test/?access_token=url-secret' };
@@ -71,7 +71,7 @@ test('GitHub failure diagnostics redact token-shaped credentials before classifi
   assert.match(failure.message, /access_token=\[REDACTED\]/);
 });
 
-test('GitHub failure classification rejects output overflow without replaying or echoing response bodies', () => {
+void test('GitHub failure classification rejects output overflow without replaying or echoing response bodies', () => {
   const error = Object.assign(new Error('spawnSync gh ENOBUFS'), { code: 'ENOBUFS' });
   const result = createGitHubClient({
     runner() { return { status: null, stdout: 'private-response-body'.repeat(100_000), stderr: '', error }; },
@@ -84,7 +84,7 @@ test('GitHub failure classification rejects output overflow without replaying or
   assert.equal(failure.message, 'GitHub CLI output exceeded the configured limit');
 });
 
-test('GitHub client keeps request retry classification inside the client result boundary', () => {
+void test('GitHub client keeps request retry classification inside the client result boundary', () => {
   let attempts = 0;
   const result = createGitHubClient({
     runner() {
@@ -101,7 +101,7 @@ test('GitHub client keeps request retry classification inside the client result 
   assert.equal(attempts, 1);
 });
 
-test('GitHub client retries reads but does not blindly replay posts', () => {
+void test('GitHub client retries reads but does not blindly replay posts', () => {
   let attempts = 0;
   const client = createGitHubClient({
     runner() {
@@ -135,7 +135,7 @@ test('GitHub client retries reads but does not blindly replay posts', () => {
   assert.equal(attempts, 1);
 });
 
-test('the declared gh floor covers every gh flag the platform layer uses', () => {
+void test('the declared gh floor covers every gh flag the platform layer uses', () => {
   // Registry of gh features the platform layer depends on, mapped to the gh release
   // that introduced them. Only register unconditional, must-pass dependencies here —
   // self-gated fallback paths (e.g. --allow-escape-sequences) must not be added, or
@@ -160,7 +160,7 @@ test('the declared gh floor covers every gh flag the platform layer uses', () =>
   }
 });
 
-test('metadata JSON boundary returns the final successful attempt and parses the final response block', () => {
+void test('metadata JSON boundary returns the final successful attempt and parses the final response block', () => {
   let attempts = 0;
   const client = createGitHubClient({
     runner() {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { parseValidateArgs } from '../../../lib/internal/task-validate.ts';
 
-test('validate parser requires an explicit command boundary and bounded options', () => {
+void test('validate parser requires an explicit command boundary and bounded options', () => {
   assert.deepEqual(parseValidateArgs([
     'task', '--scope', 'snapshot', '--timeout', '25', '--format', 'json', '--', 'node', '-v'
   ]), {

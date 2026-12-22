@@ -15,7 +15,7 @@ function git(root: string, args: string[]): string {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 }
 
-test('platform path fallback normalizes Windows identity without folding POSIX case', () => {
+void test('platform path fallback normalizes Windows identity without folding POSIX case', () => {
   assert.equal(
     normalizeCanonicalPath('C:\\Repo\\Feature', 'win32'),
     normalizeCanonicalPath('c:/repo/feature', 'win32')
@@ -26,12 +26,12 @@ test('platform path fallback normalizes Windows identity without folding POSIX c
   );
 });
 
-test('filesystem identity recognizes two canonical names for the same directory', () => {
+void test('filesystem identity recognizes two canonical names for the same directory', () => {
   const root = createTempDir('worktree-identity-');
   assert.equal(sameFilesystemEntry(root, path.join(root, '.')), true);
 });
 
-test('linked worktree binding accepts the same common directory and rejects another repository', () => {
+void test('linked worktree binding accepts the same common directory and rejects another repository', () => {
   const root = createTempDir('worktree-binding-');
   const main = path.join(root, 'main');
   const linked = path.join(root, 'linked');

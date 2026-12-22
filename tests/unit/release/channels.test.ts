@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { inspectHomebrewChannel, inspectNpmChannel } from '../../../lib/release/channels.ts';
 
-test('npm inspector distinguishes published, missing, and blocked', async () => {
+void test('npm inspector distinguishes published, missing, and blocked', async () => {
   assert.equal((await inspectNpmChannel('pkg', '1.0.0', () => (Promise.resolve({ ok: true, status: 200, json: () => (Promise.resolve({ version: '1.0.0' })), text: () => Promise.resolve('') })))).published, true);
   assert.equal((await inspectNpmChannel('pkg', '1.0.0', () => (Promise.resolve({ ok: false, status: 404, json: () => (Promise.resolve({})), text: () => Promise.resolve('') })))).published, false);
   assert.equal((await inspectNpmChannel('pkg', '1.0.0', () => { return Promise.reject(new Error('offline')); })).status, 'blocked');
 });
 
-test('Homebrew inspector requires the target npm tarball and a bottle block', async () => {
+void test('Homebrew inspector requires the target npm tarball and a bottle block', async () => {
   const inspect = (formula: string) => inspectHomebrewChannel(
     'https://example/formula.rb',
     '1.2.3',
@@ -31,7 +31,7 @@ test('Homebrew inspector requires the target npm tarball and a bottle block', as
   `)).published, false);
 });
 
-test('Homebrew inspector preserves missing and blocked channel states', async () => {
+void test('Homebrew inspector preserves missing and blocked channel states', async () => {
   assert.equal((await inspectHomebrewChannel('x', '1.2.3', () => (Promise.resolve({ ok: false, status: 404, json: () => (Promise.resolve({})), text: () => Promise.resolve('') })))).published, false);
   assert.equal((await inspectHomebrewChannel('x', '1.2.3', () => { return Promise.reject(new Error('offline')); })).published, null);
 });

@@ -46,7 +46,7 @@ function addArchivedTask(root: string, taskId: string, branch: string, shortId: 
   );
 }
 
-test('resolveSandboxTarget preserves task identity for TASK-id and short id', () => {
+void test('resolveSandboxTarget preserves task identity for TASK-id and short id', () => {
   const root = fixture();
   addTask(root, 'TASK-20260809-010203', 'agent-infra-feature-one', '8');
 
@@ -58,7 +58,7 @@ test('resolveSandboxTarget preserves task identity for TASK-id and short id', ()
   assert.equal(resolveSandboxTarget('8', root).workspace.mode, 'task-bound');
 });
 
-test('resolveSandboxTarget distinguishes branch-only and rejects ambiguous branches', () => {
+void test('resolveSandboxTarget distinguishes branch-only and rejects ambiguous branches', () => {
   const root = fixture();
   assert.equal(resolveSandboxTarget('agent-infra-feature-free', root).workspace.mode, 'branch-only');
 
@@ -70,7 +70,7 @@ test('resolveSandboxTarget distinguishes branch-only and rejects ambiguous branc
   );
 });
 
-test('resolveSandboxCleanupTarget keeps completed task identity after short-id release', () => {
+void test('resolveSandboxCleanupTarget keeps completed task identity after short-id release', () => {
   const root = fixture();
   const taskId = 'TASK-20260809-010205';
   addTaskInState(root, 'completed', taskId, 'agent-infra-fix-completed');
@@ -83,7 +83,7 @@ test('resolveSandboxCleanupTarget keeps completed task identity after short-id r
   });
 });
 
-test('resolveSandboxCleanupTarget resolves a retained short id to the completed task', () => {
+void test('resolveSandboxCleanupTarget resolves a retained short id to the completed task', () => {
   const root = fixture();
   const taskId = 'TASK-20260809-010211';
   addTaskInState(root, 'completed', taskId, 'agent-infra-fix-completed');
@@ -98,7 +98,7 @@ test('resolveSandboxCleanupTarget resolves a retained short id to the completed 
   });
 });
 
-test('resolveSandboxCleanupTarget maps archived task short id, branch, and TASK id to one identity', () => {
+void test('resolveSandboxCleanupTarget maps archived task short id, branch, and TASK id to one identity', () => {
   const root = fixture();
   const taskId = 'TASK-20261013-010211';
   const branch = 'agent-infra-bugfix-archived-cleanup';
@@ -117,7 +117,7 @@ test('resolveSandboxCleanupTarget maps archived task short id, branch, and TASK 
   }
 });
 
-test('resolveSandboxCleanupTarget rejects a branch shared by tasks in different states', () => {
+void test('resolveSandboxCleanupTarget rejects a branch shared by tasks in different states', () => {
   const root = fixture();
   const branch = 'agent-infra-feature-reused';
   addTask(root, 'TASK-20261013-010212', branch, '08');
@@ -132,7 +132,7 @@ test('resolveSandboxCleanupTarget rejects a branch shared by tasks in different 
   );
 });
 
-test('resolveSandboxCleanupTarget applies duplicate task-state checks to an active task branch', () => {
+void test('resolveSandboxCleanupTarget applies duplicate task-state checks to an active task branch', () => {
   const root = fixture();
   const taskId = 'TASK-20261013-010214';
   const branch = 'agent-infra-bugfix-active-cleanup';
@@ -151,7 +151,7 @@ test('resolveSandboxCleanupTarget applies duplicate task-state checks to an acti
   }
 });
 
-test('resolveSandboxCleanupTarget resolves an active task branch without requiring a short id', () => {
+void test('resolveSandboxCleanupTarget resolves an active task branch without requiring a short id', () => {
   const root = fixture();
   const taskId = 'TASK-20261013-010215';
   const branch = 'agent-infra-bugfix-active-no-short-id';
@@ -169,7 +169,7 @@ test('resolveSandboxCleanupTarget resolves an active task branch without requiri
   assert.equal(byBranch.branch, byId.branch);
 });
 
-test('resolveSandboxCleanupTarget uses the supplied sandbox branch when the task record is unavailable', () => {
+void test('resolveSandboxCleanupTarget uses the supplied sandbox branch when the task record is unavailable', () => {
   const root = fixture();
   const taskId = 'TASK-20260809-010210';
 
@@ -183,7 +183,7 @@ test('resolveSandboxCleanupTarget uses the supplied sandbox branch when the task
   });
 });
 
-test('resolveSandboxCleanupTarget rejects protected task states unless explicitly inspecting them', () => {
+void test('resolveSandboxCleanupTarget rejects protected task states unless explicitly inspecting them', () => {
   const root = fixture();
   const taskId = 'TASK-20260809-010206';
   addTaskInState(root, 'blocked', taskId, 'agent-infra-fix-blocked');
@@ -192,7 +192,7 @@ test('resolveSandboxCleanupTarget rejects protected task states unless explicitl
   assert.deepEqual(resolveSandboxCleanupTarget(taskId, root, { allowProtected: true }).taskState, 'blocked');
 });
 
-test('resolveSandboxCleanupTarget applies duplicate-state checks to every reference despite branch records', () => {
+void test('resolveSandboxCleanupTarget applies duplicate-state checks to every reference despite branch records', () => {
   const taskId = 'TASK-20260809-010207';
   const activeBranch = 'agent-infra-fix-duplicate';
   for (const completedBranch of [activeBranch, `${activeBranch}-completed`]) {
@@ -213,7 +213,7 @@ test('resolveSandboxCleanupTarget applies duplicate-state checks to every refere
   }
 });
 
-test('resolveSandboxCleanupTarget preserves branch-only test sandboxes', () => {
+void test('resolveSandboxCleanupTarget preserves branch-only test sandboxes', () => {
   const root = fixture();
 
   assert.deepEqual(resolveSandboxCleanupTarget('test1', root), {
@@ -224,7 +224,7 @@ test('resolveSandboxCleanupTarget preserves branch-only test sandboxes', () => {
   });
 });
 
-test('container labels are parsed without inferring missing identity', () => {
+void test('container labels are parsed without inferring missing identity', () => {
   const keys = { mode: 'p.sandbox.workspace-mode', taskId: 'p.sandbox.task-id' };
   assert.deepEqual(parseSandboxWorkspaceIdentity({
     [keys.mode]: 'task-bound',

@@ -18,7 +18,7 @@ function readGeneratedManifest(target: string) {
   return JSON.parse(match[1]!);
 }
 
-test("src/sync-templates.js has one Agent Client manifest build placeholder", () => {
+void test("src/sync-templates.js has one Agent Client manifest build placeholder", () => {
   const src = fs.readFileSync(filePath("src/sync-templates.js"), "utf8");
   assert.equal(
     src.match(/const AGENT_CLIENT_MANIFEST = JSON\.parse\('__AGENT_CLIENT_MANIFEST__'\);/g)?.length,
@@ -26,7 +26,7 @@ test("src/sync-templates.js has one Agent Client manifest build placeholder", ()
   );
 });
 
-test("generated standalone scripts project the Registry manifest", () => {
+void test("generated standalone scripts project the Registry manifest", () => {
   const expected = createAgentClientManifest();
   const targets = [
     "templates/.agents/skills/update-agent-infra/scripts/sync-templates.js",
@@ -38,7 +38,7 @@ test("generated standalone scripts project the Registry manifest", () => {
   }
 });
 
-test("canonical defaults keep client installation state outside sandbox tools", () => {
+void test("canonical defaults keep client installation state outside sandbox tools", () => {
   assert.deepEqual(defaults.sandbox.tools, { ids: ["agent-infra"], definitions: {} });
   assert.deepEqual(
     defaults.agentClients.map((entry) => entry.id),
@@ -46,7 +46,7 @@ test("canonical defaults keep client installation state outside sandbox tools", 
   );
 });
 
-test("inline build staging leaves existing targets untouched when preparation fails", () => {
+void test("inline build staging leaves existing targets untouched when preparation fails", () => {
   const root = createTempDir("agent-infra-inline-failure-");
   const write = (relativePath: string, content: string | Buffer) => {
     const target = path.join(root, relativePath);

@@ -19,7 +19,7 @@ const skillsWithGating = [
 ];
 
 for (const skillPath of skillsWithGating) {
-  test(`${skillPath} references prFlow gating`, () => {
+  void test(`${skillPath} references prFlow gating`, () => {
     const content = read(skillPath);
     assert.match(content, /prFlow/);
   });
@@ -32,7 +32,7 @@ const createPrPaths: Array<{ path: string; stopMarker: string }> = [
 ];
 
 for (const { path, stopMarker } of createPrPaths) {
-  test(`${path} describes refusal path when prFlow is disabled`, () => {
+  void test(`${path} describes refusal path when prFlow is disabled`, () => {
     const content = read(path);
     const gateIndex = content.indexOf("prFlow");
     assert.ok(gateIndex >= 0, "prFlow mention required");

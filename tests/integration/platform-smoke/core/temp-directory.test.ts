@@ -7,7 +7,7 @@ import test from 'node:test';
 
 import { createTempDir, gitSafeEnv, onPlatforms } from '../../../helpers.ts';
 
-test('temporary fixtures are unique canonical directories with the requested prefix', (t) => {
+void test('temporary fixtures are unique canonical directories with the requested prefix', (t) => {
   const first = createTempDir('canonical-fixture-');
   const second = createTempDir('canonical-fixture-');
   t.after(() => {
@@ -25,7 +25,7 @@ test('temporary fixtures are unique canonical directories with the requested pre
   assert.equal(fs.realpathSync.native(gitRoot), first);
 });
 
-test('temporary fixtures resolve an aliased temp parent before returning the new path', onPlatforms('linux', 'darwin'), (t) => {
+void test('temporary fixtures resolve an aliased temp parent before returning the new path', onPlatforms('linux', 'darwin'), (t) => {
   const root = createTempDir('temp-parent-alias-');
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const realParent = path.join(root, 'real parent');

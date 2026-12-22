@@ -12,7 +12,7 @@ import {
   sha256Transcript
 } from '../../../lib/internal/demo-transcript.ts';
 
-test('visible transcript normalization applies terminal editing semantics', () => {
+void test('visible transcript normalization applies terminal editing semantics', () => {
   const raw = [
     '\u001b[2Jready',
     '\u001b[2K\rnew',
@@ -29,45 +29,45 @@ test('visible transcript normalization applies terminal editing semantics', () =
   assert.doesNotMatch(normalized, /ignored title/);
 });
 
-test('CSI cursor defaults, bounds, and character editing preserve visible output', () => {
+void test('CSI cursor defaults, bounds, and character editing preserve visible output', () => {
   assert.equal(normalizeVisibleTranscript('abcd\u001b[0D!'), 'abc!\n');
   assert.equal(normalizeVisibleTranscript('abcd\u001b[999D!'), '!bcd\n');
   assert.equal(normalizeVisibleTranscript('abcd\u001b[2D\u001b[P'), 'abd\n');
 });
 
-test('CSI scrolling and alternate screen retain current display semantics', () => {
+void test('CSI scrolling and alternate screen retain current display semantics', () => {
   assert.equal(normalizeVisibleTranscript('top\u001b[40;1Hbottom\u001b[S\u001b[H!'), 'top\n!\n' + '\n'.repeat(37) + 'bottom\n');
   assert.equal(normalizeVisibleTranscript('main\u001b[?1049halt\u001b[?1049l!'), 'main!\n');
 });
 
-test('CSI rejects unknown commands and invalid terminal modes', () => {
+void test('CSI rejects unknown commands and invalid terminal modes', () => {
   assert.throws(() => normalizeVisibleTranscript('\u001b[z'), { message: 'Unknown terminal CSI sequence: z' });
   assert.throws(() => normalizeVisibleTranscript('\u001b[25h'), { message: 'Unknown terminal mode sequence: h' });
   assert.throws(() => normalizeVisibleTranscript('\u001b[?25;999l'), { message: 'Unknown terminal mode sequence: l' });
 });
 
-test('normalization is independent of control sequence chunk boundaries and temporary paths', () => {
+void test('normalization is independent of control sequence chunk boundaries and temporary paths', () => {
   const one = normalizeVisibleTranscript('cd /tmp/agent-infra-demo-project-123\r\u001b[2Kdemo /tmp/agent-infra-demo-project-123');
   const two = normalizeVisibleTranscript(['cd /tmp/agent-', 'infra-demo-project-456', '\r\u001b[2', 'Kdemo /tmp/agent-infra-demo-project-456'].join(''));
 
   assert.equal(one, two);
 });
 
-test('transcript hash is SHA-256 and terminal dimensions are fixed', () => {
+void test('transcript hash is SHA-256 and terminal dimensions are fixed', () => {
   assert.equal(DEMO_COLUMNS, 128);
   assert.equal(DEMO_ROWS, 40);
   assert.match(sha256Transcript('visible\n'), /^[0-9a-f]{64}$/);
   assert.notEqual(sha256Transcript('visible\n'), sha256Transcript('changed\n'));
 });
 
-test('normalization preserves visible prompt changes', () => {
+void test('normalization preserves visible prompt changes', () => {
   assert.notEqual(
     normalizeVisibleTranscript('release-host-one$ visible\n'),
     normalizeVisibleTranscript('release-host-two$ visible\n')
   );
 });
 
-test('demo prepare command quotes a temporary project path', () => {
+void test('demo prepare command quotes a temporary project path', () => {
   const project = '/tmp/demo collector;safe';
 
   assert.equal(
@@ -76,7 +76,7 @@ test('demo prepare command quotes a temporary project path', () => {
   );
 });
 
-test('normalization canonicalizes quoted temporary paths with shell metacharacters', () => {
+void test('normalization canonicalizes quoted temporary paths with shell metacharacters', () => {
   const project = '/tmp/demo collector;safe/agent-infra-demo-project-123';
   const command = `demo$ rm -rf '${project}' && mkdir -p '${project}' && cd '${project}'\n`;
   const wrappedProject = project.replace('demo collector', 'demo\ncollector');
@@ -92,7 +92,7 @@ test('normalization canonicalizes quoted temporary paths with shell metacharacte
   assert.equal(normalizeVisibleTranscript(relativeCommand), normalizeVisibleTranscript(command));
 });
 
-test('canonical tape and transcript collector share the visible command sequence', () => {
+void test('canonical tape and transcript collector share the visible command sequence', () => {
   const tape = fs.readFileSync(path.resolve('assets/demo-init.tape'), 'utf8');
   const visibleTape = tape.slice(tape.indexOf('\nShow\n'));
   const tapeCommands = [...visibleTape.matchAll(/^Type "([^"]+)"$/gmu)].map((match) => match[1]);
@@ -107,7 +107,7 @@ test('canonical tape and transcript collector share the visible command sequence
   ]);
 });
 
-test('canonical demo platform context is explicit and visible platform text remains meaningful', () => {
+void test('canonical demo platform context is explicit and visible platform text remains meaningful', () => {
   const tape = fs.readFileSync(path.resolve('assets/demo-init.tape'), 'utf8');
   assert.match(tape, /AGENT_INFRA_DEMO_PLATFORM=linux/);
   const transcript = fs.readFileSync('assets/demo-init.transcript', 'utf8');
@@ -118,7 +118,7 @@ test('canonical demo platform context is explicit and visible platform text rema
   );
 });
 
-test('canonical transcript covers the fixed init prompts and generated tree', () => {
+void test('canonical transcript covers the fixed init prompts and generated tree', () => {
   const transcriptPath = path.resolve('assets/demo-init.transcript');
   const digestPath = path.resolve('assets/demo-init.transcript.sha256');
   const transcript = fs.readFileSync(transcriptPath, 'utf8');

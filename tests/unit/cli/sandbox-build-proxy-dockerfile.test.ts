@@ -20,7 +20,7 @@ function runInstructions(content: string): string[] {
     .filter((line) => /^\s*RUN\s+/i.test(line));
 }
 
-test('managed Dockerfile fragments do not declare predefined proxy args', () => {
+void test('managed Dockerfile fragments do not declare predefined proxy args', () => {
   const runtimeDir = path.resolve('lib/sandbox/runtimes');
   for (const name of fs.readdirSync(runtimeDir).filter((entry) => entry.endsWith('.dockerfile'))) {
     const declarations = declaredArgs(fs.readFileSync(path.join(runtimeDir, name), 'utf8'));
@@ -28,7 +28,7 @@ test('managed Dockerfile fragments do not declare predefined proxy args', () => 
   }
 });
 
-test('managed network build steps consume proxy values through secret mounts', () => {
+void test('managed network build steps consume proxy values through secret mounts', () => {
   const runtimeDir = path.resolve('lib/sandbox/runtimes');
   const networkCommands = /\b(?:apt-get|curl|npm install)\b/;
   for (const name of fs.readdirSync(runtimeDir).filter((entry) => entry.endsWith('.dockerfile'))) {

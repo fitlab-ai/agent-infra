@@ -119,7 +119,7 @@ const gateCases = [
 ];
 
 for (const c of gateCases) {
-  test(c.name, () => withTempRoot(c.prefix, async (tempRoot) => {
+  void test(c.name, () => withTempRoot(c.prefix, async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", "TASK-20260328-000001");
     c.prepare(taskDir);
     c.assertResult(await runValidator(c.args(taskDir)));
@@ -308,7 +308,7 @@ const taskMetaCases: TaskMetaCase[] = [
 ];
 
 for (const c of taskMetaCases) {
-  test(c.name, () => withTempRoot("agent-infra-task-meta-", async (tempRoot) => {
+  void test(c.name, () => withTempRoot("agent-infra-task-meta-", async (tempRoot) => {
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", "TASK-20260328-000001");
     write(path.join(taskDir, "task.md"), c.content(taskWorkspaceProject(tempRoot)));
     c.assertResult(await runValidator(["check", "task-meta", taskDir, "--skill", c.skill]));
@@ -332,7 +332,7 @@ const activityLogCases: ActivityLogCase[] = [
 ];
 
 for (const c of activityLogCases) {
-  test(c.name, () => withTempRoot("agent-infra-create-task-activity-", async (tempRoot) => {
+  void test(c.name, () => withTempRoot("agent-infra-create-task-activity-", async (tempRoot) => {
     const now = formatTimestamp(new Date());
     const taskDir = path.join(taskWorkspaceRoot(tempRoot), "active", "TASK-20260328-000001");
     writeCreateTaskDocument(taskDir, {

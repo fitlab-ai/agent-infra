@@ -11,7 +11,7 @@ const taskTemplates = [
 ];
 
 for (const templatePath of taskTemplates) {
-  test(`${templatePath} declares a versioned unbound delivery fact`, () => {
+  void test(`${templatePath} declares a versioned unbound delivery fact`, () => {
     const content = read(templatePath);
     const line = content.split("\n").find((item) => item.startsWith("pr_delivery_fact:"));
     assert.ok(line);
@@ -32,7 +32,7 @@ for (const workflowPath of [
   };
   const delivery = document.steps?.find((step) => step.name === "delivery");
 
-  test(`${workflowPath} declares a structured delivery step`, () => {
+  void test(`${workflowPath} declares a structured delivery step`, () => {
     assert.ok(delivery);
     assert.ok(Array.isArray(delivery!.tasks));
     assert.ok(Array.isArray(delivery!.pr_tasks));

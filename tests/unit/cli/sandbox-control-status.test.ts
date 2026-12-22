@@ -18,12 +18,12 @@ function validStatus() {
   };
 }
 
-test('sandbox control status parser preserves the validated object', () => {
+void test('sandbox control status parser preserves the validated object', () => {
   const status = validStatus();
   assert.equal(parseSandboxControlStatus(status), status);
 });
 
-test('sandbox control status parser rejects an invalid broker identity', () => {
+void test('sandbox control status parser rejects an invalid broker identity', () => {
   const status = validStatus();
   status.broker.brokerId = '';
   assert.throws(() => parseSandboxControlStatus(status), { message: 'SANDBOX_CONTROL_STATUS_INVALID' });

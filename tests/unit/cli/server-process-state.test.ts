@@ -12,13 +12,13 @@ import {
 } from '../../../lib/process-state.ts';
 import { createTempDir } from '../../helpers.ts';
 
-test('parseDarwinStartTime accepts ps padding for single-digit days', () => {
+void test('parseDarwinStartTime accepts ps padding for single-digit days', () => {
   assert.equal(parseDarwinStartTime('Tue Sep  1 00:25:12 2026'), Date.UTC(2026, 8, 1, 0, 25, 12));
   assert.equal(parseDarwinStartTime('Mon Aug 31 16:00:00 2026'), Date.UTC(2026, 7, 31, 16, 0, 0));
   assert.equal(parseDarwinStartTime('invalid'), null);
 });
 
-test('parseLinuxProcessStat handles spaces and closing parentheses in comm', () => {
+void test('parseLinuxProcessStat handles spaces and closing parentheses in comm', () => {
   const fields = ['S', ...Array.from({ length: 18 }, (_, index) => String(index + 1)), '987654', '0'];
   assert.deepEqual(parseLinuxProcessStat(`42 (worker ) name) ${fields.join(' ')}`), {
     state: 'S',
@@ -28,7 +28,7 @@ test('parseLinuxProcessStat handles spaces and closing parentheses in comm', () 
   assert.equal(parseLinuxProcessStat('not a proc stat line'), null);
 });
 
-test('buildProcessStartTimeQuery uses argv without a shell on macOS and Windows', () => {
+void test('buildProcessStartTimeQuery uses argv without a shell on macOS and Windows', () => {
   assert.deepEqual(buildProcessStartTimeQuery(4321, 'darwin'), {
     command: 'ps',
     args: ['-p', '4321', '-o', 'lstart=']
@@ -41,7 +41,7 @@ test('buildProcessStartTimeQuery uses argv without a shell on macOS and Windows'
   assert.equal(buildProcessStartTimeQuery(4321, 'linux'), null);
 });
 
-test('process identity state distinguishes a missing process from an uninspectable owner', () => {
+void test('process identity state distinguishes a missing process from an uninspectable owner', () => {
   assert.equal(getProcessIdentityState({ pid: 999_999_999, startTime: 1 }, 'linux'), 'dead');
   assert.equal(getProcessIdentityState({ pid: process.pid, startTime: -1 }, process.platform), 'dead');
 });
@@ -61,7 +61,7 @@ function errno(code: string): NodeJS.ErrnoException {
   return Object.assign(new Error(code), { code });
 }
 
-test('macOS identity state confirms exit after an unobservable start-time query', () => {
+void test('macOS identity state confirms exit after an unobservable start-time query', () => {
   const probes: number[] = [];
   const queries: Array<{ command: string; args: readonly string[] }> = [];
 
@@ -81,7 +81,7 @@ test('macOS identity state confirms exit after an unobservable start-time query'
   assert.deepEqual(queries, [{ command: 'ps', args: ['-p', '4321', '-o', 'lstart='] }]);
 });
 
-test('macOS identity state keeps unconfirmed query failures fail-closed', () => {
+void test('macOS identity state keeps unconfirmed query failures fail-closed', () => {
   for (const recheck of [undefined, 'EPERM', 'EACCES'] as const) {
     const probes: number[] = [];
     const state = getProcessIdentityStateWithRuntime({ pid: 4321, startTime: 1 }, 'darwin', {
@@ -99,7 +99,7 @@ test('macOS identity state keeps unconfirmed query failures fail-closed', () => 
   }
 });
 
-test('macOS identity state confirms exit after a start-time query error', () => {
+void test('macOS identity state confirms exit after a start-time query error', () => {
   const probes: number[] = [];
   const state = getProcessIdentityStateWithRuntime({ pid: 4321, startTime: 1 }, 'darwin', {
     probePid(pid) {
@@ -113,7 +113,7 @@ test('macOS identity state confirms exit after a start-time query error', () => 
   assert.deepEqual(probes, [4321, 4321]);
 });
 
-test('identity state does not recheck after a valid start-time observation or on Windows', () => {
+void test('identity state does not recheck after a valid start-time observation or on Windows', () => {
   const startTime = Date.UTC(2026, 8, 1, 0, 25, 12);
   const darwinProbes: number[] = [];
   const darwinState = getProcessIdentityStateWithRuntime({ pid: 4321, startTime }, 'darwin', {
@@ -140,7 +140,7 @@ test('identity state does not recheck after a valid start-time observation or on
   assert.deepEqual(windowsProbes, [4321]);
 });
 
-test('Linux identity state does not invoke injected macOS observers', () => {
+void test('Linux identity state does not invoke injected macOS observers', () => {
   let probeCalls = 0;
   let queryCalls = 0;
 
@@ -157,7 +157,7 @@ test('Linux identity state does not invoke injected macOS observers', () => {
   assert.equal(queryCalls, 0);
 });
 
-test('Windows identity observes creation time after a permission-denied probe', () => {
+void test('Windows identity observes creation time after a permission-denied probe', () => {
   const startTime = Date.UTC(2026, 8, 1, 0, 25, 12);
   const calls: string[] = [];
   const runtime = {
@@ -169,7 +169,7 @@ test('Windows identity observes creation time after a permission-denied probe', 
   assert.deepEqual(calls, ['probe', 'query', 'probe', 'query']);
 });
 
-test('conditional cleanup preserves a replaced pid record', () => {
+void test('conditional cleanup preserves a replaced pid record', () => {
   const dir = createTempDir('server-process-state-race-');
   const pidFile = path.join(dir, 'server.pid');
   try {

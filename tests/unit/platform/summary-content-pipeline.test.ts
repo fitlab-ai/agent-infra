@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runSummaryContentPipeline } from '../../../lib/platform/summary-content-pipeline.ts';
 
-test('content pipeline validates, always corrects, revalidates, then renders', () => {
+void test('content pipeline validates, always corrects, revalidates, then renders', () => {
   const steps: string[] = [];
   let validations = 0;
   const result = runSummaryContentPipeline({ missing: true }, {
@@ -24,7 +24,7 @@ test('content pipeline validates, always corrects, revalidates, then renders', (
   assert.deepEqual(result, { content: { required: 'from source' }, rendered: 'from source' });
 });
 
-test('content pipeline does not render when source correction cannot satisfy structure', () => {
+void test('content pipeline does not render when source correction cannot satisfy structure', () => {
   assert.throws(() => runSummaryContentPipeline({}, {
     validate: () => { throw new Error('required is missing'); },
     correct: (value) => value,

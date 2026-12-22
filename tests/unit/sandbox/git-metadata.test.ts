@@ -7,7 +7,7 @@ import { gitSafeEnv, initIsolatedGitRepo } from '../../helpers/git.ts';
 import { materializeSandboxGitMetadata } from '../../../lib/sandbox/git-metadata.ts';
 import { createTempDir } from '../../helpers.ts';
 
-test('sandbox Git metadata projects a linked worktree gitfile without changing the host file', () => {
+void test('sandbox Git metadata projects a linked worktree gitfile without changing the host file', () => {
   const fixtureRoot = createTempDir('agent-infra-sandbox-git-metadata-');
   const repoRoot = path.join(fixtureRoot, 'repo');
   const worktreeRoot = path.join(fixtureRoot, 'worktree');
