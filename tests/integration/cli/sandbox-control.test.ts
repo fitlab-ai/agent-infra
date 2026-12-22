@@ -475,7 +475,7 @@ void test('verified Codex projection follows host task view and is withdrawn whe
   }
 });
 
-test('sandbox control lifecycle fails closed when a manifest has no owner evidence', async () => {
+void test('sandbox control lifecycle fails closed when a manifest has no owner evidence', async () => {
   const root = createTempDir('agent-infra-control-owner-evidence-');
   try {
     const branch = initializeRepository(root);
