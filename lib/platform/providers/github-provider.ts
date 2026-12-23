@@ -50,7 +50,6 @@ type GitHubComment = { id?: number | string; user?: { login?: string | null } | 
 type GitHubReview = GitHubComment & { node_id?: string; commit_id?: string; state?: string; submitted_at?: string; html_url?: string };
 type GitHubReceipt = { id?: string | number; number?: string | number } | null;
 type GitHubRelease = { id?: string | number; tagName?: string; name?: string; body?: string; isDraft?: boolean; isPrerelease?: boolean; publishedAt?: string; url?: string } | null;
-type GitHubReleaseNoteInput = { number?: number | string; title?: string | null; body?: string | null; mergedAt?: string | null; url?: string | null; labels?: unknown };
 type GitHubCheckRun = { id?: number; job_id?: number; name?: string; status?: string; conclusion?: string | null; details_url?: string | null };
 
 function providerError(error: PlatformError | ProviderError): ProviderError {
@@ -693,6 +692,13 @@ function reconcileGitHubLabels(
   return { ok: true, value: labelReconciliation(created, updated, removed, skipped) };
 }
 
+function releaseNoteLabel(label: unknown): string {
+  if (label == null) throw new TypeError(`Cannot read properties of ${label} (reading 'name')`);
+  const name = typeof label === 'object' && 'name' in label ? label.name : undefined;
+  const value: unknown = name || label;
+  return String(value);
+}
+
 function releaseSnapshot(response: GitHubRelease, runs: unknown, tag: string): ReleaseSnapshot {
   return {
     id: String(response?.id || tag), tag: String(response?.tagName || tag),
@@ -1126,17 +1132,23 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
       if (collected.status === 'failed' || collected.status === 'blocked' || !('pullRequests' in collected)) {
         return { ok: false, error: collected.error ? providerError(collected.error) : { code: 'RELEASE_NOTES_COLLECTION_FAILED', message: 'Release notes could not be collected' } };
       }
-      const mergedPullRequests = collected.pullRequests.map((item: typeof collected.pullRequests[number] & GitHubReleaseNoteInput) => ({
-        id: String(item.number), identity: { kind: 'number' as const, value: Number(item.number) }, number: Number(item.number),
-        title: String(item.title || ''), body: String(item.body || ''),
-        mergedAt: new Date(String(item.mergedAt)).toISOString(), displayUrl: String(item.url || ''),
-        labels: Array.isArray(item.labels) ? item.labels.map((label: unknown) => String((label as { name?: unknown }).name || label)) : [],
-        author: item.author,
-        closingIssues: item.closingIssues.map((issue) => ({
-          id: String(issue.number), identity: { kind: 'number' as const, value: Number(issue.number) }, number: Number(issue.number),
-          title: String(issue.title || ''), displayUrl: String(issue.url || ''), author: issue.author
-        }))
-      }));
+      const mergedPullRequests = collected.pullRequests.map((item) => {
+        const raw: Record<string, unknown> = item;
+        const title: unknown = raw.title || '';
+        const body: unknown = raw.body || '';
+        const url: unknown = raw.url || '';
+        return {
+          id: String(raw.number), identity: { kind: 'number' as const, value: Number(raw.number) }, number: Number(raw.number),
+          title: String(title), body: String(body),
+          mergedAt: new Date(String(raw.mergedAt)).toISOString(), displayUrl: String(url),
+          labels: Array.isArray(raw.labels) ? raw.labels.map(releaseNoteLabel) : [],
+          author: item.author,
+          closingIssues: item.closingIssues.map((issue) => ({
+            id: String(issue.number), identity: { kind: 'number' as const, value: Number(issue.number) }, number: Number(issue.number),
+            title: String(issue.title || ''), displayUrl: String(issue.url || ''), author: issue.author
+          }))
+        };
+      });
       return {
         ok: true,
         value: {
