@@ -52,3 +52,15 @@ test('reports missing offline metadata as an incomplete check', (t) => {
   assert.equal(result.status, 'error');
   assert.match(result.message, /ENOTCACHED/);
 });
+
+test('reports a changed direct dependency declaration even when package paths stay the same', (t) => {
+  const directory = fixture(t, '');
+  const file = path.join(directory, 'package.json');
+  const manifest = JSON.parse(readFileSync(file, 'utf8'));
+  assert.equal(manifest.dependencies['cross-spawn'], '^8.0.0');
+  manifest.dependencies['cross-spawn'] = '8.0.0';
+  writeFileSync(file, JSON.stringify(manifest));
+  const result = checkLock(directory, { npmCli, cache: path.join(directory, 'cache') });
+  assert.equal(result.status, 'different', result.message);
+  assert.ok(result.differences.some((entry) => entry.includes('dependencies')));
+});

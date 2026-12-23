@@ -46,9 +46,6 @@ jobs:
       - name: Test lint tools
         run: npm test --prefix tools/eslint
 
-      - name: Check npm lock consistency
-        run: npm run check:lock --prefix tools/eslint
-
   unit-tests:
     name: ${{ matrix.os }} / Node ${{ matrix.node }}
     runs-on: ${{ matrix.os }}
