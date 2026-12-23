@@ -2,6 +2,7 @@ import { defineAgentClientAdapter } from '../adapter.ts';
 import { hostJoin } from '../../sandbox/engines/wsl2-paths.ts';
 import {
   codexBeforeContainerCreateHook,
+  codexBeforeSeedStagingHook,
   codexRecoveryChecks
 } from './codex-sandbox.ts';
 
@@ -58,7 +59,7 @@ const codexAdapter = defineAgentClientAdapter({
       { name: 'codex-yolo', command: 'codex --yolo; tput ed' },
       { name: 'xy', command: 'codex --yolo; tput ed' }
     ],
-    hooks: [codexBeforeContainerCreateHook],
+    hooks: [codexBeforeContainerCreateHook, codexBeforeSeedStagingHook],
     recoveryChecks: codexRecoveryChecks
   }
 });

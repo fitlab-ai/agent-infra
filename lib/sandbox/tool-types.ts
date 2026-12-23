@@ -1,3 +1,5 @@
+import type { SandboxWorkspaceKey } from './workspace-identity.ts';
+
 type SandboxToolInstall =
   | Readonly<{ type: 'npm'; cmd: string }>
   | Readonly<{ type: 'shell'; cmd: string }>;
@@ -29,6 +31,7 @@ type SandboxAlias = Readonly<{
 const SANDBOX_HOOK_PHASES = [
   'prepare',
   'before-container-create',
+  'before-seed-staging',
   'after-container-start',
   'before-enter'
 ] as const;
@@ -68,6 +71,7 @@ type SandboxHookCreateContext = Readonly<{
   hostHome: string;
   hostEnv?: Readonly<NodeJS.ProcessEnv>;
   project: string;
+  workspace?: SandboxWorkspaceKey;
   resolvedTools: readonly SandboxResolvedToolState[];
 }>;
 

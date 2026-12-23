@@ -6,8 +6,48 @@ import type {
   AgentClientSandboxHook,
   AgentClientSandboxRecoveryCheck
 } from '../../sandbox/tool-types.ts';
+import type { SandboxWorkspaceKey } from '../../sandbox/workspace-identity.ts';
 
 type JsonObject = Record<string, unknown>;
+
+function configureCodexTaskRoots(toolDir: string, workspace: SandboxWorkspaceKey): void {
+  const configPath = path.join(toolDir, 'config.toml');
+  const config = toml.parse(fs.readFileSync(configPath, 'utf8')) as JsonObject;
+  const section = config.sandbox_workspace_write;
+  if (section !== undefined && (!isJsonObjectRecord(section) || Object.getPrototypeOf(section) !== null)) {
+    throw new Error('Codex sandbox_workspace_write must be a table');
+  }
+  const settings = section ?? {};
+  const roots = settings.writable_roots;
+  if (roots !== undefined && (!Array.isArray(roots) || !roots.every((root) => typeof root === 'string'))) {
+    throw new Error('Codex sandbox_workspace_write.writable_roots must be an array of strings');
+  }
+  const retained = (roots ?? []).filter((root: string) =>
+    !/^\/task-workspace\/(?:active|completed)\/TASK-\d{8}-\d{6}$/.test(root)
+  );
+  if (workspace.mode === 'task-bound') {
+    if (!/^TASK-\d{8}-\d{6}$/.test(workspace.taskId)) throw new Error('Invalid task ID');
+    retained.push(`/task-workspace/active/${workspace.taskId}`, `/task-workspace/completed/${workspace.taskId}`);
+  } else if (workspace.mode !== 'branch-only') {
+    throw new Error('Invalid sandbox workspace identity');
+  }
+  if (roots !== undefined || retained.length > 0) {
+    settings.writable_roots = retained;
+    config.sandbox_workspace_write = settings;
+    fs.writeFileSync(configPath, `${toml.stringify(config)}\n`, 'utf8');
+  }
+}
+
+const codexBeforeSeedStagingHook: AgentClientSandboxHook = {
+  id: 'codex-before-seed-staging',
+  phase: 'before-seed-staging',
+  run({ create }) {
+    const entry = create?.resolvedTools.find(({ tool }) => tool.id === 'codex');
+    if (!entry || !create?.workspace) return { status: 'fatal', message: 'Codex seed requires sandbox workspace identity.' };
+    configureCodexTaskRoots(entry.dir, create.workspace);
+    return { status: 'ready' };
+  }
+};
 
 function isJsonObjectRecord(value: unknown): value is JsonObject {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -344,6 +384,7 @@ const codexRecoveryChecks: readonly AgentClientSandboxRecoveryCheck[] = [
 
 export {
   codexBeforeContainerCreateHook,
+  codexBeforeSeedStagingHook,
   codexRecoveryChecks,
   ensureCodexModelInheritance,
   ensureCodexWorkspaceTrust

@@ -565,7 +565,10 @@ void test('Codex adapter exposes sandbox recovery capabilities', () => {
 
   assert.deepEqual(
     adapter.sandbox.hooks.map(({ id, phase }) => ({ id, phase })),
-    [{ id: 'codex-before-container-create', phase: 'before-container-create' }]
+    [
+      { id: 'codex-before-container-create', phase: 'before-container-create' },
+      { id: 'codex-before-seed-staging', phase: 'before-seed-staging' }
+    ]
   );
   assert.deepEqual(
     adapter.sandbox.recoveryChecks?.map(({ id, finding }) => ({
