@@ -42,8 +42,11 @@ npm run build
 # Run tests
 npm test
 
-# Linting: no lint tool configured yet
+# Check both npm lockfiles using the current npm
+npm run check:lock --prefix tools/eslint
 ```
+
+The lock check resolves copies offline and never writes the original lockfiles. If npm reports missing cached metadata, populate the npm cache and retry; an incomplete check fails. It compares package entry paths and root dependency declarations, not package version or metadata fields. It also runs an offline npm ci dry-run for the tool lock. A successful check only means npm found no package entry differences: missing optional packages can go undetected with a cold cache, as can a package missing together with its parent package's dependency declaration. CI runs the root `npm ci` and this check with the native npm bundled with Node 26; older npm versions can miss optional entries even during the dry-run.
 
 Refer to the project's `README.md` for more guidance on how to set up the development environment.
 

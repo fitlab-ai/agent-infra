@@ -4,6 +4,10 @@
   "type": "module",
   "scripts": {
     "lint": "node run-lint.mjs",
+    "lint:lock": "node check-lock-consistency.mjs",
+    "test:lock": "node --test lock-tests/*.test.mjs",
+    "test:lock:ci": "node --test lock-tests-ci/*.test.mjs",
+    "check:lock": "npm run test:lock && npm run lint:lock",
     "lint:cycles": "node check-cycles.mjs",
     "lint:unused": "cd ../.. && eslint --config tools/eslint/eslint-unused.config.mjs . && knip",
     "test": "node --test tests/*.test.mjs"
