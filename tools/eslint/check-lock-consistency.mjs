@@ -64,7 +64,7 @@ function main() {
       console.error(`${project}/package-lock.json differs:\n${result.differences.join('\n')}`);
       if (exit !== 2) exit = 1;
     } else {
-      console.log(`${project}/package-lock.json: no differences found by npm (missing package metadata and its dependency may go undetected)`);
+      console.log(`${project}/package-lock.json: no differences found by npm (a missing package and its parent's dependency declaration may go undetected)`);
     }
   }
   process.exitCode = exit;
