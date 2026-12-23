@@ -42,8 +42,11 @@ npm run build
 # 运行测试
 npm test
 
-# 代码检查：暂未配置 lint 工具
+# 使用固定 npm 版本检查两份锁文件
+npm exec --yes --package=npm@11.21.3 -- npm run check:lock --prefix tools/eslint
 ```
+
+锁文件检查在副本中离线解析，不会写入原锁文件。准备 npm 11.21.3 可能需要网络；如果 npm 提示缓存缺少元数据，请补齐 npm 缓存后重试。未完成的检查会返回失败。
 
 请参考项目的 `README.md` 文件以获取更多关于如何配置开发环境的指导。
 

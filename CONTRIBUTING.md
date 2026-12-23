@@ -42,8 +42,11 @@ npm run build
 # Run tests
 npm test
 
-# Linting: no lint tool configured yet
+# Check both npm lockfiles with the pinned npm version
+npm exec --yes --package=npm@11.21.3 -- npm run check:lock --prefix tools/eslint
 ```
+
+The lock check resolves copies offline and never writes the original lockfiles. Preparing npm 11.21.3 may require network access. If npm reports missing cached metadata, populate the npm cache and retry; an incomplete check fails.
 
 Refer to the project's `README.md` for more guidance on how to set up the development environment.
 
