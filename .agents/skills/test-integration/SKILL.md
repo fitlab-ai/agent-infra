@@ -11,7 +11,7 @@ description: >
 
 ## 1. 验证构建产物
 
-项目使用 TypeScript。`npm run test:integration` 会先运行 `npm run build`，再执行集成与端到端测试，因此无需单独重复构建。
+项目使用 TypeScript。`npm run test:integration` 会先运行 `npm run build`，再执行集成与端到端测试，因此无需单独重复构建。 检查失败输出并修复可诊断的本地问题；只有构建需要缺失的环境或授权时才保留阻塞状态。
 
 ## 2. 运行集成测试
 
