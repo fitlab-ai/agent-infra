@@ -11,7 +11,34 @@ import { readPrDeliveryFact } from "../task/pr-delivery-fact.ts";
 const CHECK_TYPE = "required-checks";
 const SHA_PATTERN = /^[0-9a-f]{7,40}$/i;
 
-function readPrFlow(repoRoot: any): any {
+type CheckResult = { type: string; status: string; message: string };
+type RequiredInspection = {
+  status: string;
+  pullRequest: { number?: number; head?: { sha: string }; headSha?: string } | null;
+  checks: { state: string; required?: unknown[] };
+  error: { message: string } | null;
+};
+type RequiredRelation = { status: string; message?: string };
+type RequiredContext = {
+  metadata: Record<string, string>;
+  prFlow?: unknown;
+  gitRoot?: string;
+  localHead: string | null;
+  inspection: RequiredInspection | null;
+  relation?: RequiredRelation | null;
+};
+type ResultFactory<T extends CheckResult> = {
+  passResult: (type: string, message: string) => T;
+  failResult: (type: string, message: string, failType?: string) => T;
+  blockedResult: (type: string, message: string, failType?: string) => T;
+};
+type RequiredShared<T extends CheckResult> = ResultFactory<T> & {
+  repoRoot: string;
+  loadTask: (taskDir: string) => { ok: true; metadata: Record<string, string> } | { ok: false; message: string };
+};
+
+
+function readPrFlow(repoRoot: string): unknown {
   try {
     const config = JSON.parse(fs.readFileSync(path.join(repoRoot, ".agents", ".airc.json"), "utf8"));
     return config.prFlow;
@@ -20,7 +47,7 @@ function readPrFlow(repoRoot: any): any {
   }
 }
 
-function readHead(repoRoot: any): any {
+function readHead(repoRoot: string): string | null {
   try {
     return execNoInput("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" }).trim();
   } catch {
@@ -28,7 +55,7 @@ function readHead(repoRoot: any): any {
   }
 }
 
-function requiredChecksApplicabilityResult(context: any, shared: any): any | null {
+function requiredChecksApplicabilityResult<T extends CheckResult>(context: RequiredContext, shared: ResultFactory<T>): T | null {
   const { metadata, prFlow } = context;
   const factRead = readPrDeliveryFact(metadata);
   if (factRead.status === "invalid") {
@@ -42,7 +69,7 @@ function requiredChecksApplicabilityResult(context: any, shared: any): any | nul
   return null;
 }
 
-function requiredChecksHeadResult(context: any, shared: any): any | null {
+function requiredChecksHeadResult<T extends CheckResult>(context: RequiredContext, shared: ResultFactory<T>): T | null {
   const { metadata, localHead } = context;
   const reviewedHead = String(metadata.last_reviewed_commit || "");
   if (!localHead || !SHA_PATTERN.test(localHead)) {
@@ -54,7 +81,7 @@ function requiredChecksHeadResult(context: any, shared: any): any | null {
   return null;
 }
 
-function requiredChecksInspectionResult(inspection: any, shared: any): any | null {
+function requiredChecksInspectionResult<T extends CheckResult>(inspection: RequiredInspection | null, shared: ResultFactory<T>): T | null {
   if (!inspection || inspection.status === "blocked") {
     return shared.blockedResult(CHECK_TYPE, inspection?.error?.message || "Required checks are unavailable", "network_error");
   }
@@ -64,15 +91,15 @@ function requiredChecksInspectionResult(inspection: any, shared: any): any | nul
   return null;
 }
 
-function resolveRequiredChecksHeadRelation(context: any): { prHead: any; relation: any } {
+function resolveRequiredChecksHeadRelation(context: RequiredContext): { prHead: string | undefined; relation: RequiredRelation } {
   const { metadata, localHead, inspection } = context;
   const reviewedHead = String(metadata.last_reviewed_commit || "");
-  const prHead = inspection.pullRequest?.head?.sha || (inspection.pullRequest as any)?.headSha;
+  const prHead = inspection?.pullRequest?.head?.sha || inspection?.pullRequest?.headSha;
   const relation = context.relation || (localHead === reviewedHead && localHead === prHead ? { status: "strict" } : { status: "failed" });
   return { prHead, relation };
 }
 
-function requiredChecksRelationResult(relation: any, shared: any): any | null {
+function requiredChecksRelationResult<T extends CheckResult>(relation: RequiredRelation, shared: ResultFactory<T>): T | null {
   if (relation.status !== "strict" && relation.status !== "merged-equivalent") {
     const message = relation.message || "Local HEAD, last reviewed commit, and PR head must match";
     return relation.status === "blocked"
@@ -82,7 +109,7 @@ function requiredChecksRelationResult(relation: any, shared: any): any | null {
   return null;
 }
 
-function requiredChecksSnapshotResult(inspection: any, relation: any, prHead: any, shared: any): any {
+function requiredChecksSnapshotResult<T extends CheckResult>(inspection: RequiredInspection, relation: RequiredRelation, prHead: string | undefined, shared: ResultFactory<T>): T {
   const state = inspection.checks?.state;
   if (state === "passed" || state === "no-required") {
     const suffix = relation.status === "merged-equivalent" ? " via verified merged-range equivalence" : "";
@@ -94,7 +121,7 @@ function requiredChecksSnapshotResult(inspection: any, relation: any, prHead: an
   return shared.failResult(CHECK_TYPE, inspection.error?.message || `Required checks are ${state || "unavailable"}`, "check_failed");
 }
 
-export function evaluateRequiredChecks(context: any, shared: any): any {
+export function evaluateRequiredChecks<T extends CheckResult>(context: RequiredContext, shared: ResultFactory<T>): T {
   const applicability = requiredChecksApplicabilityResult(context, shared);
   if (applicability) return applicability;
 
@@ -108,14 +135,14 @@ export function evaluateRequiredChecks(context: any, shared: any): any {
   const relationError = requiredChecksRelationResult(relation, shared);
   if (relationError) return relationError;
 
-  return requiredChecksSnapshotResult(context.inspection, relation, prHead, shared);
+  return requiredChecksSnapshotResult(context.inspection!, relation, prHead, shared);
 }
 
-async function evaluateBoundRequiredChecks(task: any, prFlow: any, shared: any): Promise<any> {
+async function evaluateBoundRequiredChecks<T extends CheckResult>(task: { metadata: Record<string, string> }, prFlow: unknown, shared: RequiredShared<T>): Promise<T> {
   const repoRoot = shared.repoRoot;
   const localHead = readHead(repoRoot);
   if (!localHead) return evaluateRequiredChecks({ metadata: task.metadata, localHead, inspection: null, prFlow }, shared);
-  const inspection = await inspectRequiredChecks(task.metadata.id, { cwd: repoRoot });
+  const inspection = await inspectRequiredChecks(String(task.metadata.id), { cwd: repoRoot });
   const reviewedHead = String(task.metadata.last_reviewed_commit || "");
   const prHead = inspection.pullRequest?.head?.sha;
   const relation = localHead === reviewedHead && localHead === prHead
@@ -126,7 +153,7 @@ async function evaluateBoundRequiredChecks(task: any, prFlow: any, shared: any):
   return evaluateRequiredChecks({ metadata: task.metadata, localHead, inspection, prFlow, gitRoot: repoRoot, relation }, shared);
 }
 
-async function checkBoundRequiredChecks(task: any, prFlow: any, shared: any): Promise<any> {
+async function checkBoundRequiredChecks<T extends CheckResult>(task: { metadata: Record<string, string> }, prFlow: unknown, shared: RequiredShared<T>): Promise<T> {
   const loaded = await resolvePlatformProviderContext({ cwd: shared.repoRoot });
   const platform = loaded.ok ? loaded.value.context : loaded.context;
   const supportsChecks = loaded.ok && Boolean(loaded.value.provider.checks?.inspectRequired);
@@ -140,7 +167,7 @@ async function checkBoundRequiredChecks(task: any, prFlow: any, shared: any): Pr
   return evaluateBoundRequiredChecks(task, prFlow, shared);
 }
 
-export async function check<T extends { type: string; status: string; message: string }>({ taskDir }: { taskDir: string }, shared: { repoRoot: string; loadTask: (taskDir: string) => { ok: true; metadata: Record<string, string> } | { ok: false; message: string }; passResult: (type: string, message: string) => T; failResult: (type: string, message: string, failType?: string) => T; blockedResult: (type: string, message: string, failType?: string) => T }): Promise<T> {
+export async function check<T extends CheckResult>({ taskDir }: { taskDir: string }, shared: RequiredShared<T>): Promise<T> {
   const task = shared.loadTask(taskDir);
   if (!task.ok) return shared.failResult(CHECK_TYPE, task.message);
   const prFlow = readPrFlow(shared.repoRoot);

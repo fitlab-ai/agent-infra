@@ -22,6 +22,11 @@ type VerificationConfig = {
   checks: Record<string, VerificationCheckConfig | null>;
 };
 
+/**
+ * Loads a skill's verify.json assuming its author follows VerificationCheckConfig.
+ * Runtime checks cover the checks container and artifact schema constraints only.
+ * Individual check fields are consumed as supplied.
+ */
 function loadVerificationConfig(repositoryRoot: string, skillName: string): VerificationConfig {
   const verifyPath = path.join(repositoryRoot, '.agents', 'skills', skillName, 'config', 'verify.json');
   if (!fs.existsSync(verifyPath)) throw new Error(`config/verify.json not found for skill '${skillName}'`);
