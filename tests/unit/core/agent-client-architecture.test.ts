@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { API } from 'typescript/unstable/sync';
+import { API } from 'typescript/sync';
 import {
   isExportDeclaration,
   isImportDeclaration,
   isStringLiteral
-} from 'typescript/unstable/ast';
-import type { Node, SourceFile } from 'typescript/unstable/ast';
+} from 'typescript/ast';
+import type { Node, SourceFile } from 'typescript/ast';
 
 import { AGENT_CLIENT_IDS } from '../../../lib/agent-clients/types.ts';
 import {
@@ -159,7 +159,7 @@ void test('generic Agent Client core contains no client-specific ID literals', (
   ];
 
   const api = new API({ cwd: filePath('.') });
-  const snapshot = api.updateSnapshot({
+  const snapshot = api.createSnapshot({
     openProjects: [filePath('tsconfig.test.json')]
   });
   try {
@@ -192,7 +192,7 @@ void test('generic sandbox lifecycle contains no migrated client-specific ID lit
     filePath('lib/sandbox/recovery.ts')
   ];
   const api = new API({ cwd: filePath('.') });
-  const snapshot = api.updateSnapshot({
+  const snapshot = api.createSnapshot({
     openProjects: [filePath('tsconfig.test.json')]
   });
 
@@ -228,7 +228,7 @@ void test('generic sandbox modules do not import or export adapter implementatio
     'lib/sandbox/recovery.ts'
   ].map(filePath);
   const api = new API({ cwd: filePath('.') });
-  const snapshot = api.updateSnapshot({ openProjects: [filePath('tsconfig.test.json')] });
+  const snapshot = api.createSnapshot({ openProjects: [filePath('tsconfig.test.json')] });
   try {
     const project = snapshot.getProjects()[0];
     assert.ok(project);
@@ -253,7 +253,7 @@ void test('template sync command cleanup uses manifest targets instead of client
   });
   const sourcePath = filePath('src/sync-templates.js');
   const api = new API({ cwd: filePath('.') });
-  const snapshot = api.updateSnapshot({ openProjects: [filePath('tsconfig.jschecks.json')] });
+  const snapshot = api.createSnapshot({ openProjects: [filePath('tsconfig.jschecks.json')] });
   try {
     const project = snapshot.getProjects()[0];
     assert.ok(project);
@@ -299,7 +299,7 @@ void test('architecture scanner reports an exact source location', () => {
   const api = new API({ cwd: fixtureDir });
 
   try {
-    const snapshot = api.updateSnapshot({ openFiles: [fixturePath] });
+    const snapshot = api.createSnapshot({ openFiles: [fixturePath] });
     const project = snapshot.getDefaultProjectForFile(fixturePath);
     assert.ok(project);
     const sourceFile = project.program.getSourceFile(fixturePath);
@@ -324,7 +324,7 @@ void test('architecture boundary scanners report exact source locations', () => 
   fs.writeFileSync(fixturePath, "export * from '../agent-clients/adapters/codex-sandbox.ts';\n", 'utf8');
   const api = new API({ cwd: fixtureDir });
   try {
-    const snapshot = api.updateSnapshot({ openFiles: [fixturePath] });
+    const snapshot = api.createSnapshot({ openFiles: [fixturePath] });
     const project = snapshot.getDefaultProjectForFile(fixturePath);
     assert.ok(project);
     const sourceFile = project.program.getSourceFile(fixturePath);
