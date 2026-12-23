@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -84,14 +86,54 @@ test('rejects a different npm version before resolving', (t) => {
   assert.match(result.message, /11\.21\.3/);
 });
 
-test('ignores inherited npm omit settings when checking optional packages', (t) => {
-  const directory = fixture(t, 'tools/eslint');
-  const previous = process.env.npm_config_omit;
-  process.env.npm_config_omit = 'optional';
-  t.after(() => {
-    if (previous === undefined) delete process.env.npm_config_omit;
-    else process.env.npm_config_omit = previous;
-  });
-  const result = checkLock(directory, { npmCli, cache: path.join(directory, 'cache') });
-  assert.equal(result.status, 'consistent', result.message);
+test('detects a missing optional package with cold and warmed metadata caches', async (t) => {
+  const directories = [fixture(t, ''), fixture(t, 'tools/eslint')];
+  const server = spawn(process.execPath, ['-e', `
+    const http = require('node:http');
+    const pkg = { name: 'is-number', version: '7.0.0', dist: {
+      tarball: 'https://registry.npmjs.org/is-number/-/is-number-7.0.0.tgz',
+      integrity: 'sha512-41Cifkg6e8TylSpdtTpeLVMqvSBEVzTttHvERD741+pnZ8ANv0004MRL43QKPDlK9cGvNp6NZWZUBlbGXYxxng=='
+    }};
+    http.createServer((req, res) => {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ name: pkg.name, 'dist-tags': { latest: pkg.version }, versions: { [pkg.version]: pkg } }));
+    }).listen(0, '127.0.0.1', function () { console.log(this.address().port); });
+  `], { stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => server.kill());
+  const [data] = await once(server.stdout, 'data');
+  const registry = `http://127.0.0.1:${String(data).trim()}/`;
+  const warmCache = path.join(directories[0], 'warm-cache');
+  const warm = spawnSync(process.execPath, [npmCli, 'view', 'is-number@7.0.0', 'version', '--registry', registry, '--cache', warmCache], { encoding: 'utf8' });
+  assert.equal(warm.status, 0, warm.stderr);
+  for (const directory of directories) {
+    const manifestFile = path.join(directory, 'package.json');
+    const lockFile = path.join(directory, 'package-lock.json');
+    const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
+    const lock = JSON.parse(readFileSync(lockFile, 'utf8'));
+    (manifest.optionalDependencies ||= {})['is-number'] = '7.0.0';
+    (lock.packages[''].optionalDependencies ||= {})['is-number'] = '7.0.0';
+    writeFileSync(manifestFile, JSON.stringify(manifest));
+    writeFileSync(lockFile, JSON.stringify(lock));
+    const before = [manifestFile, lockFile].map(digest);
+    for (const [cache, expected] of [[path.join(directory, 'cold-cache'), 'error'], [warmCache, 'different']]) {
+      const result = checkLock(directory, { npmCli, cache, registry });
+      assert.equal(result.status, expected, result.message);
+      assert.match(result.message || result.differences.join('\n'), /is-number/);
+    }
+    assert.deepEqual([manifestFile, lockFile].map(digest), before);
+  }
+});
+
+test('detects missing cross-platform optional package with a cold cache', (t) => {
+  for (const project of ['', 'tools/eslint']) {
+    const directory = fixture(t, project);
+    const lockFile = path.join(directory, 'package-lock.json');
+    const lock = JSON.parse(readFileSync(lockFile, 'utf8'));
+    const missing = Object.keys(lock.packages).find((key) => lock.packages[key].optional && lock.packages[key].os);
+    delete lock.packages[missing];
+    writeFileSync(lockFile, JSON.stringify(lock));
+    const result = checkLock(directory, { npmCli, cache: path.join(directory, 'cold-cache') });
+    assert.notEqual(result.status, 'consistent', result.message);
+    assert.ok((result.message || result.differences.join('\n')).includes(missing.replace('node_modules/', '')));
+  }
 });

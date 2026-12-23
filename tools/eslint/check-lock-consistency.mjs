@@ -16,7 +16,7 @@ function differences(before, after, location = '$') {
   return [`${location}: ${JSON.stringify(before) ?? '<missing>'} -> ${JSON.stringify(after) ?? '<missing>'}`];
 }
 
-export function checkLock(directory, { npmCli = process.env.npm_execpath, cache = process.env.npm_config_cache } = {}) {
+export function checkLock(directory, { npmCli = process.env.npm_execpath, cache = process.env.npm_config_cache, registry = process.env.npm_config_registry } = {}) {
   let temporary;
   try {
     if (!npmCli) throw new Error(`Run through npm ${npmVersion} (npm run lint:lock --prefix tools/eslint).`);
@@ -31,14 +31,20 @@ export function checkLock(directory, { npmCli = process.env.npm_execpath, cache 
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toLowerCase().startsWith('npm_config_')));
     env.npm_config_userconfig = path.join(temporary, 'user.npmrc');
     env.npm_config_globalconfig = path.join(temporary, 'global.npmrc');
-    const args = [npmCli, 'install', '--package-lock-only', '--offline', '--ignore-scripts', '--no-audit', '--no-fund'];
+    const args = ['--offline', '--ignore-scripts', '--no-audit', '--no-fund'];
     if (cache) args.push('--cache', cache);
-    const result = spawnSync(process.execPath, args, { cwd: temporary, env, encoding: 'utf8', timeout: 60000 });
+    if (registry) args.push('--registry', registry);
+    const result = spawnSync(process.execPath, [npmCli, 'install', '--package-lock-only', ...args], { cwd: temporary, env, encoding: 'utf8', timeout: 60000 });
     if (result.error || result.status !== 0) {
       throw new Error(`npm could not resolve the lock offline. Ensure the npm cache contains required metadata.\n${result.error?.message || result.stderr || result.stdout}`);
     }
     const changes = differences(before, JSON.parse(readFileSync(lock, 'utf8')));
-    return { status: changes.length ? 'different' : 'consistent', differences: changes };
+    if (changes.length) return { status: 'different', differences: changes };
+    const verification = spawnSync(process.execPath, [npmCli, 'ci', '--dry-run', ...args], { cwd: temporary, env, encoding: 'utf8', timeout: 60000 });
+    if (verification.error || verification.status !== 0) {
+      throw new Error(`npm could not verify the lock.\n${verification.error?.message || verification.stderr || verification.stdout}`);
+    }
+    return { status: 'consistent', differences: [] };
   } catch (error) {
     return { status: 'error', message: error.message };
   } finally {
@@ -58,7 +64,7 @@ function main() {
       console.error(`${project}/package-lock.json differs:\n${result.differences.join('\n')}`);
       if (exit !== 2) exit = 1;
     } else {
-      console.log(`${project}/package-lock.json: consistent`);
+      console.log(`${project}/package-lock.json: no differences found by npm (missing package metadata and its dependency may go undetected)`);
     }
   }
   process.exitCode = exit;

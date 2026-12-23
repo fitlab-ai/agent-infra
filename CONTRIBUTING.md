@@ -46,7 +46,7 @@ npm test
 npm exec --yes --package=npm@11.21.3 -- npm run check:lock --prefix tools/eslint
 ```
 
-The lock check resolves copies offline and never writes the original lockfiles. Preparing npm 11.21.3 may require network access. If npm reports missing cached metadata, populate the npm cache and retry; an incomplete check fails.
+The lock check resolves copies offline and never writes the original lockfiles. Preparing npm 11.21.3 may require network access. If npm reports missing cached metadata, populate the npm cache and retry; an incomplete check fails. A successful check only means npm found no differences: it cannot detect a package missing together with its parent package's dependency declaration in the lockfile.
 
 Refer to the project's `README.md` for more guidance on how to set up the development environment.
 
