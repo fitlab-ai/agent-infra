@@ -232,7 +232,7 @@ test('explicitly discarded module registrations retain ordering and failure repo
     });
     void test('ordering', () => { assert.deepEqual(seen, [1, 2]); });
   `;
-  const result = spawnSync(process.execPath, ['--input-type=module', '-e', source], {
+  const result = spawnSync(process.execPath, ['--test-reporter=tap', '--input-type=module', '-e', source], {
     encoding: 'utf8',
     env: { ...process.env, NODE_TEST_CONTEXT: undefined }
   });
