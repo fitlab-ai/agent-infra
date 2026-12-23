@@ -10,10 +10,9 @@ import {
   createGitHubClient,
   MINIMUM_GITHUB_CLI_VERSION
 } from './github-client.ts';
-import type { GitHubClient } from './github-client.ts';
+import type { ClientResult, GitHubClient } from './github-client.ts';
 import type {
   ChangeRequestSnapshot,
-  CheckLogSnapshot,
   CheckRunSnapshot,
   IssueSnapshot,
   LabelDefinition,
@@ -32,12 +31,27 @@ import type {
   ReleaseSnapshot,
   RemoteCommentSnapshot,
   ReviewSnapshot,
-  SecurityAlertSnapshot,
-  VerificationRemoteFacts
+  SecurityAlertSnapshot
 } from '../provider-contract.ts';
 import { resourceIdentityNumber, resourceIdentityString } from '../resource-identity.ts';
 import { extractPullRequestFileNames, syncLabelDelta } from '../in-label-sync.ts';
 import type { PlatformError } from '../types.ts';
+import type { PlatformIssueSnapshot, PlatformChangeRequestSnapshot } from '../snapshots.ts';
+
+// These shapes describe the fields consumed from GitHub; json<T> does not validate them.
+type GitHubLabel = { name?: string; color?: string; description?: string | null };
+type GitHubMilestone = { title?: string; number: number; state?: string };
+type GitHubPage<T> = Array<T | T[]>;
+type GitHubField = { __typename?: string; id?: string; name?: string; options?: Array<{ id?: string; name?: string }> };
+type GitHubIssueType = { id?: string; name?: string; pinnedFields?: GitHubField[] };
+type GitHubIssueTypesResponse = { data?: { organization?: { issueTypes?: { nodes?: GitHubIssueType[] } | null } | null } | null } | null;
+type GitHubIssueFieldsResponse = { data?: { repository?: { issue?: { id?: string; issueType?: GitHubIssueType | null } | null } | null } | null } | null;
+type GitHubComment = { id?: number | string; user?: { login?: string | null } | null; body?: string | null; created_at?: string | null; updated_at?: string | null };
+type GitHubReview = GitHubComment & { node_id?: string; commit_id?: string; state?: string; submitted_at?: string; html_url?: string };
+type GitHubReceipt = { id?: string | number; number?: string | number } | null;
+type GitHubRelease = { id?: string | number; tagName?: string; name?: string; body?: string; isDraft?: boolean; isPrerelease?: boolean; publishedAt?: string; url?: string } | null;
+type GitHubReleaseNoteInput = { number?: number | string; title?: string | null; body?: string | null; mergedAt?: string | null; url?: string | null; labels?: unknown };
+type GitHubCheckRun = { id?: number; job_id?: number; name?: string; status?: string; conclusion?: string | null; details_url?: string | null };
 
 function providerError(error: PlatformError | ProviderError): ProviderError {
   return { code: error.code, message: error.message };
@@ -351,7 +365,7 @@ function invalid(code: string, message: string): ProviderResult<never> {
   return { ok: false, error: { code, message } };
 }
 
-function changeRequestSnapshot(value: any): ChangeRequestSnapshot {
+function changeRequestSnapshot(value: PlatformChangeRequestSnapshot): ChangeRequestSnapshot {
   return {
     id: value.nodeId,
     identity: { kind: 'number', value: value.number },
@@ -374,15 +388,15 @@ function changeRequestSnapshot(value: any): ChangeRequestSnapshot {
   };
 }
 
-function issueSnapshot(value: any, graph?: { type: any; values: Array<{ name: string; value: string | number | null }> }): IssueSnapshot {
+function issueSnapshot(value: PlatformIssueSnapshot, graph?: NonNullable<ReturnType<typeof graphState>>): IssueSnapshot {
   const issueType = graph?.type ? {
     identity: { kind: 'id' as const, value: String(graph.type.id) },
     name: String(graph.type.name),
-    fields: (graph.type.fields || []).map((field: any) => ({
+    fields: (graph.type.fields || []).map((field) => ({
       identity: { kind: 'id' as const, value: String(field.id) },
       name: String(field.name),
       kind: field.kind,
-      options: (field.options || []).map((option: any) => ({ identity: { kind: 'id' as const, value: String(option.id) }, name: String(option.name) }))
+      options: (field.options || []).map((option) => ({ identity: { kind: 'id' as const, value: String(option.id) }, name: String(option.name) }))
     }))
   } : value.issueType ? {
     identity: { kind: 'key' as const, value: String(value.issueType) },
@@ -405,7 +419,7 @@ function issueSnapshot(value: any, graph?: { type: any; values: Array<{ name: st
   };
 }
 
-function commentSnapshot(value: any, createdSequence: number | null = null): RemoteCommentSnapshot {
+function commentSnapshot(value: GitHubComment, createdSequence: number | null = null): RemoteCommentSnapshot {
   return {
     id: String(value.id),
     author: value.user?.login ? { id: String(value.user.login), name: String(value.user.login) } : null,
@@ -486,10 +500,10 @@ function syncGitHubUpdateLabels(
 ): ProviderResult<{ changed: boolean }> {
   let before = currentLabels;
   if (!before) {
-    const current = client.json<any>(['api', `repos/${repositoryName}/${resource}/${number}`], { cwd });
+    const current = client.json<{ labels?: Array<string | { name?: string }> } | null>(['api', `repos/${repositoryName}/${resource}/${number}`], { cwd });
     if (!current.ok) return current;
     before = Array.isArray(current.value?.labels)
-      ? current.value.labels.map((label: any) => typeof label === 'string' ? label : label?.name).filter((label: any): label is string => typeof label === 'string')
+      ? current.value.labels.map((label) => typeof label === 'string' ? label : label?.name).filter((label): label is string => typeof label === 'string')
       : [];
   }
   const synced = syncLabels(client, repositoryName, number, cwd, before || [], labels, prefixes);
@@ -500,11 +514,11 @@ function syncGitHubUpdateLabels(
 }
 
 function resolveOpenMilestoneNumber(client: GitHubClient, repositoryName: string, cwd: string, title: string) {
-  const response = client.json<any>(['api', '--paginate', '--slurp', `repos/${repositoryName}/milestones?state=open&per_page=100`], { cwd });
+  const response = client.json<GitHubPage<GitHubMilestone>>(['api', '--paginate', '--slurp', `repos/${repositoryName}/milestones?state=open&per_page=100`], { cwd });
   if (!response.ok) return response;
-  const values = Array.isArray(response.value) ? response.value.flatMap((entry: any) => Array.isArray(entry) ? entry : [entry]) : [];
-  const selected = values.find((item: any) => item?.title === title);
-  if (!Number.isSafeInteger(selected?.number) || selected.number <= 0) {
+  const values = Array.isArray(response.value) ? response.value.flatMap((entry) => Array.isArray(entry) ? entry : [entry]) : [];
+  const selected = values.find((item) => item?.title === title);
+  if (!selected || !Number.isSafeInteger(selected.number) || selected.number <= 0) {
     return invalid('MILESTONE_IDENTITY_INVALID', 'Milestone title does not resolve to a positive number');
   }
   return { ok: true as const, value: selected.number };
@@ -519,7 +533,7 @@ function updateGitHubIssueTypeAndFields(
   fields: Record<string, unknown> | undefined
 ): ProviderResult<{ changed: boolean }> {
   const [owner, name] = repositoryName.split('/');
-  const current = client.json<any>(['api', 'graphql', '-f', `query=${ISSUE_FIELDS_QUERY}`, '-F', `owner=${owner}`, '-F', `name=${name}`, '-F', `number=${number}`], { cwd });
+  const current = client.json<GitHubIssueFieldsResponse>(['api', 'graphql', '-f', `query=${ISSUE_FIELDS_QUERY}`, '-F', `owner=${owner}`, '-F', `name=${name}`, '-F', `number=${number}`], { cwd });
   if (!current.ok) return current;
   const currentIssue = current.value?.data?.repository?.issue;
   const issueId = currentIssue?.id;
@@ -531,11 +545,11 @@ function updateGitHubIssueTypeAndFields(
   return { ok: true, value: { changed: typeUpdate.value.changed || fieldsUpdate.value.changed } };
 }
 
-function updateGitHubIssueType(client: GitHubClient, cwd: string, owner: string, issueId: string, currentType: any, issueType: string | null | undefined): ProviderResult<{ issueType: any; changed: boolean }> {
+function updateGitHubIssueType(client: GitHubClient, cwd: string, owner: string, issueId: string, currentType: GitHubIssueType | null | undefined, issueType: string | null | undefined): ProviderResult<{ issueType: GitHubIssueType | null | undefined; changed: boolean }> {
   if (issueType === undefined) return { ok: true, value: { issueType: currentType, changed: false } };
-  const types = client.json<any>(['api', 'graphql', '-f', `query=${ISSUE_TYPES_QUERY}`, '-F', `owner=${owner || ''}`], { cwd });
+  const types = client.json<GitHubIssueTypesResponse>(['api', 'graphql', '-f', `query=${ISSUE_TYPES_QUERY}`, '-F', `owner=${owner || ''}`], { cwd });
   if (!types.ok) return types;
-  const targetType = (types.value?.data?.organization?.issueTypes?.nodes || []).find((item: any) => item?.name === issueType);
+  const targetType = (types.value?.data?.organization?.issueTypes?.nodes || []).find((item) => item?.name === issueType);
   if (!targetType) return invalid('ISSUE_TYPE_NOT_FOUND', 'Issue type was not found');
   if (targetType.id === currentType?.id) return { ok: true, value: { issueType: targetType, changed: false } };
   const updated = client.json(['api', 'graphql', '--input', '-'], {
@@ -547,19 +561,19 @@ function updateGitHubIssueType(client: GitHubClient, cwd: string, owner: string,
   return updated.ok ? { ok: true, value: { issueType: targetType, changed: true } } : updated;
 }
 
-function githubIssueFieldInput(field: any, value: unknown): Record<string, unknown> | null {
+function githubIssueFieldInput(field: GitHubField, value: unknown): Record<string, unknown> | null {
   if (field.__typename === 'IssueFieldSingleSelect') {
-    const option = (field.options || []).find((candidate: any) => candidate?.name === value);
+    const option = (field.options || []).find((candidate) => candidate?.name === value);
     return option?.id ? { fieldId: field.id, singleSelectOptionId: option.id } : null;
   }
   const key = field.__typename === 'IssueFieldDate' ? 'dateValue' : field.__typename === 'IssueFieldNumber' ? 'numberValue' : 'textValue';
   return { fieldId: field.id, [key]: value };
 }
 
-function updateGitHubIssueFields(client: GitHubClient, cwd: string, issueId: string, issueType: any, fields: Record<string, unknown> | undefined): ProviderResult<{ changed: boolean }> {
+function updateGitHubIssueFields(client: GitHubClient, cwd: string, issueId: string, issueType: GitHubIssueType | null | undefined, fields: Record<string, unknown> | undefined): ProviderResult<{ changed: boolean }> {
   if (fields === undefined) return { ok: true, value: { changed: false } };
   const values = Object.entries(fields).flatMap(([name, value]) => {
-    const field = (issueType?.pinnedFields || []).find((candidate: any) => candidate?.name === name);
+    const field = (issueType?.pinnedFields || []).find((candidate) => candidate?.name === name);
     return field?.id ? [githubIssueFieldInput(field, value)].filter((item): item is Record<string, unknown> => item !== null) : [];
   });
   if (values.length === 0) return { ok: true, value: { changed: false } };
@@ -617,7 +631,7 @@ function fetchClosingIssues(client: GitHubClient, repositoryName: string, cwd: s
   }
 }
 
-function updateDesiredGitHubLabel(client: GitHubClient, repositoryName: string, cwd: string, label: LabelDefinition, existing: any): ProviderResult<boolean> {
+function updateDesiredGitHubLabel(client: GitHubClient, repositoryName: string, cwd: string, label: LabelDefinition, existing: GitHubLabel | undefined): ProviderResult<boolean> {
   if (!existing) {
     const created = client.json(['api', `repos/${repositoryName}/labels`, '-X', 'POST', '--input', '-'], {
       cwd, method: 'POST', input: JSON.stringify({ name: label.name, color: label.color, description: label.description })
@@ -633,7 +647,7 @@ function updateDesiredGitHubLabel(client: GitHubClient, repositoryName: string, 
   return updated.ok ? { ok: true, value: true } : updated;
 }
 
-function removeStaleGitHubInLabels(client: GitHubClient, repositoryName: string, cwd: string, current: Map<string, any>, desiredNames: Set<string>): ProviderResult<string[]> {
+function removeStaleGitHubInLabels(client: GitHubClient, repositoryName: string, cwd: string, current: Map<string, GitHubLabel>, desiredNames: Set<string>): ProviderResult<string[]> {
   const removed: string[] = [];
   for (const name of current.keys()) {
     if (!name.startsWith('in:') || desiredNames.has(name)) continue;
@@ -651,14 +665,14 @@ function reconcileGitHubLabels(
   desired: LabelDefinition[],
   cleanupStaleIn: boolean
 ): ProviderResult<LabelReconciliation> {
-  const listed = client.json<any>(['api', '--paginate', '--slurp', `repos/${repositoryName}/labels?per_page=100`], { cwd });
+  const listed = client.json<GitHubPage<GitHubLabel>>(['api', '--paginate', '--slurp', `repos/${repositoryName}/labels?per_page=100`], { cwd });
   if (!listed.ok) return listed;
   if (!Array.isArray(listed.value)) return invalid('LABEL_RESPONSE_INVALID', 'The platform returned an invalid label list');
-  const values = listed.value.flatMap((entry: any) => Array.isArray(entry) ? entry : [entry]);
-  if (values.some((entry: any) => !entry || typeof entry.name !== 'string' || !entry.name)) {
+  const values = listed.value.flatMap((entry) => Array.isArray(entry) ? entry : [entry]);
+  if (values.some((entry) => !entry || typeof entry.name !== 'string' || !entry.name)) {
     return invalid('LABEL_RESPONSE_INVALID', 'The platform returned a label without a valid name');
   }
-  const current = new Map<string, any>(values.map((entry: any) => [String(entry.name), entry]));
+  const current = new Map<string, GitHubLabel>(values.map((entry) => [String(entry.name), entry]));
   const created: string[] = [];
   const updated: string[] = [];
   const skipped: string[] = [];
@@ -679,7 +693,7 @@ function reconcileGitHubLabels(
   return { ok: true, value: labelReconciliation(created, updated, removed, skipped) };
 }
 
-function releaseSnapshot(response: any, runs: any, tag: string): ReleaseSnapshot {
+function releaseSnapshot(response: GitHubRelease, runs: unknown, tag: string): ReleaseSnapshot {
   return {
     id: String(response?.id || tag), tag: String(response?.tagName || tag),
     title: String(response?.name || tag), body: String(response?.body || ''),
@@ -687,7 +701,7 @@ function releaseSnapshot(response: any, runs: any, tag: string): ReleaseSnapshot
   };
 }
 
-function releaseSnapshotDetails(response: any, runs: any) {
+function releaseSnapshotDetails(response: GitHubRelease, runs: unknown) {
   return {
     draft: Boolean(response?.isDraft), prerelease: Boolean(response?.isPrerelease),
     publishedAt: response?.publishedAt ? new Date(String(response.publishedAt)).toISOString() : null,
@@ -699,47 +713,47 @@ function releaseSnapshotDetails(response: any, runs: any) {
 function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<PlatformProvider>, 'issues' | 'comments' | 'changeRequests' | 'checks' | 'reviews' | 'releases' | 'securityAlerts' | 'repositoryMetadata' | 'verification'> {
   const issues: NonNullable<LocalProvider<PlatformProvider>['issues']> = {
     listLabels({ context }) {
-      const response = client.json<any>(['api', '--paginate', '--slurp', `repos/${repository(context)}/labels?per_page=100`], { cwd: context.workingDirectory });
+      const response = client.json<GitHubPage<GitHubLabel>>(['api', '--paginate', '--slurp', `repos/${repository(context)}/labels?per_page=100`], { cwd: context.workingDirectory });
       if (!response.ok) return response;
       const values = Array.isArray(response.value)
-        ? response.value.flatMap((entry: any) => Array.isArray(entry) ? entry : [entry])
+        ? response.value.flatMap((entry) => Array.isArray(entry) ? entry : [entry])
         : [];
-      if (values.some((entry: any) => !entry || typeof entry.name !== 'string' || !entry.name.trim())) {
+      if (values.some((entry) => !entry || typeof entry.name !== 'string' || !entry.name.trim())) {
         return invalid('IN_LABEL_SYNC_LABELS_INVALID', 'Repository labels response contains an entry without a valid name');
       }
-      return { ok: true, value: [...new Set(values.map((entry: any) => String(entry.name)))].sort() };
+      return { ok: true, value: [...new Set(values.map((entry) => String(entry.name)))].sort() };
     },
     listMilestones({ context }) {
-      const response = client.json<any>(['api', '--paginate', '--slurp', `repos/${repository(context)}/milestones?state=open&per_page=100`], { cwd: context.workingDirectory });
+      const response = client.json<GitHubPage<GitHubMilestone>>(['api', '--paginate', '--slurp', `repos/${repository(context)}/milestones?state=open&per_page=100`], { cwd: context.workingDirectory });
       if (!response.ok) return response;
       const values = Array.isArray(response.value)
-        ? response.value.flatMap((entry: any) => Array.isArray(entry) ? entry : [entry])
+        ? response.value.flatMap((entry) => Array.isArray(entry) ? entry : [entry])
         : [];
-      if (values.some((entry: any) => !entry || typeof entry.title !== 'string' || !entry.title.trim())) {
+      if (values.some((entry) => !entry || typeof entry.title !== 'string' || !entry.title.trim())) {
         return invalid('MILESTONE_IDENTITY_INVALID', 'Milestones response contains an entry without a valid title');
       }
-      return { ok: true, value: [...new Set(values.map((entry: any) => String(entry.title)))].sort() };
+      return { ok: true, value: [...new Set(values.map((entry) => String(entry.title)))].sort() };
     },
     describeRepository({ context }): ProviderResult<RepositoryMetadataSnapshot> {
       const repositoryName = repository(context);
-      const info = client.json<any>(['api', `repos/${repositoryName}`], { cwd: context.workingDirectory });
+      const info = client.json<{ full_name?: string; html_url?: string } | null>(['api', `repos/${repositoryName}`], { cwd: context.workingDirectory });
       if (!info.ok) return info;
-      const labels = client.json<any>(['api', '--paginate', '--slurp', `repos/${repositoryName}/labels?per_page=100`], { cwd: context.workingDirectory });
+      const labels = client.json<GitHubPage<GitHubLabel>>(['api', '--paginate', '--slurp', `repos/${repositoryName}/labels?per_page=100`], { cwd: context.workingDirectory });
       if (!labels.ok) return labels;
-      const milestones = client.json<any>(['api', '--paginate', '--slurp', `repos/${repositoryName}/milestones?state=open&per_page=100`], { cwd: context.workingDirectory });
+      const milestones = client.json<GitHubPage<GitHubMilestone>>(['api', '--paginate', '--slurp', `repos/${repositoryName}/milestones?state=open&per_page=100`], { cwd: context.workingDirectory });
       if (!milestones.ok) return milestones;
       const [owner] = repositoryName.split('/');
-      const issueTypes = client.json<any>(['api', 'graphql', '-f', `query=${ISSUE_TYPES_QUERY}`, '-F', `owner=${owner}`], { cwd: context.workingDirectory });
+      const issueTypes = client.json<GitHubIssueTypesResponse>(['api', 'graphql', '-f', `query=${ISSUE_TYPES_QUERY}`, '-F', `owner=${owner}`], { cwd: context.workingDirectory });
       if (!issueTypes.ok) return issueTypes;
-      const flatten = (value: unknown): any[] => Array.isArray(value) ? value.flatMap((entry) => Array.isArray(entry) ? entry : [entry]) : [];
-      const fields = (raw: any): any[] => (raw || []).flatMap((field: any) => {
+      const flatten = <T,>(value: GitHubPage<T>): T[] => Array.isArray(value) ? value.flatMap((entry) => Array.isArray(entry) ? entry : [entry]) : [];
+      const fields = (raw: GitHubField[] | undefined): NonNullable<RepositoryMetadataSnapshot['issueTypes']>[number]['fields'] => (raw || []).flatMap((field) => {
         const kind = field.__typename === 'IssueFieldSingleSelect' ? 'single-select'
           : field.__typename === 'IssueFieldDate' ? 'date'
             : field.__typename === 'IssueFieldText' ? 'text'
               : field.__typename === 'IssueFieldNumber' ? 'number' : null;
         return field.id && field.name && kind ? [{
           identity: { kind: 'id', value: String(field.id) }, name: String(field.name), kind,
-          options: (field.options || []).filter((option: any) => option?.id && option?.name).map((option: any) => ({ identity: { kind: 'id', value: String(option.id) }, name: String(option.name) }))
+          options: (field.options || []).filter((option) => option?.id && option?.name).map((option) => ({ identity: { kind: 'id', value: String(option.id) }, name: String(option.name) }))
         }] : [];
       });
       const typeNodes = issueTypes.value?.data?.organization?.issueTypes?.nodes || [];
@@ -753,7 +767,7 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
           },
           labels: flatten(labels.value).filter((item) => item?.name).map((item) => ({ identity: { kind: 'key', value: String(item.name) }, name: String(item.name) })),
           milestones: flatten(milestones.value).filter((item) => item?.title).map((item) => ({ identity: { kind: 'key', value: String(item.title) }, title: String(item.title), state: item.state === 'closed' ? 'closed' : 'open' })),
-          issueTypes: typeNodes.filter((item: any) => item?.id && item?.name).map((item: any) => ({ identity: { kind: 'id', value: String(item.id) }, name: String(item.name), fields: fields(item.pinnedFields) })),
+          issueTypes: typeNodes.filter((item) => item?.id && item?.name).map((item) => ({ identity: { kind: 'id', value: String(item.id) }, name: String(item.name), fields: fields(item.pinnedFields) })),
           fields: []
         }
       };
@@ -761,7 +775,8 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
     inspect({ context, target }) {
       const number = resourceIdentityNumber(target);
       if (!number) return invalid('ISSUE_NUMBER_INVALID', 'Issue number must be positive');
-      const fetched = inspectGitHubIssue(client, repository(context), number, context.workingDirectory);
+      // The shared PlatformClient currently erases these normalized result types.
+      const fetched = inspectGitHubIssue(client, repository(context), number, context.workingDirectory) as ClientResult<PlatformIssueSnapshot>;
       if (!fetched.ok) return fetched;
       const graph = graphState(client, repository(context), number, context.workingDirectory);
       return { ok: true, value: issueSnapshot(fetched.value, graph || undefined) };
@@ -769,18 +784,18 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
     create({ context, desired }) {
       let milestone: number | null = null;
       if (desired.milestone) {
-        const milestones = client.json<any>(['api', '--paginate', '--slurp', `repos/${repository(context)}/milestones?state=open&per_page=100`], { cwd: context.workingDirectory });
+        const milestones = client.json<GitHubPage<GitHubMilestone>>(['api', '--paginate', '--slurp', `repos/${repository(context)}/milestones?state=open&per_page=100`], { cwd: context.workingDirectory });
         if (!milestones.ok) return milestones;
         const values = Array.isArray(milestones.value)
-          ? milestones.value.flatMap((entry: any) => Array.isArray(entry) ? entry : [entry])
+          ? milestones.value.flatMap((entry) => Array.isArray(entry) ? entry : [entry])
           : [];
-        const selected = values.find((item: any) => item?.title === desired.milestone);
-        if (!Number.isSafeInteger(selected?.number) || selected.number <= 0) {
+        const selected = values.find((item) => item?.title === desired.milestone);
+        if (!selected || !Number.isSafeInteger(selected.number) || selected.number <= 0) {
           return invalid('MILESTONE_IDENTITY_INVALID', 'Milestone title does not resolve to a positive number');
         }
         milestone = selected.number;
       }
-      const response = client.json<any>(['api', `repos/${repository(context)}/issues`, '-X', 'POST', '--input', '-'], {
+      const response = client.json<GitHubReceipt>(['api', `repos/${repository(context)}/issues`, '-X', 'POST', '--input', '-'], {
         cwd: context.workingDirectory,
         method: 'POST',
         input: JSON.stringify({
@@ -800,7 +815,7 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
       const number = resourceIdentityNumber(target);
       if (!number) return invalid('ISSUE_NUMBER_INVALID', 'Issue number must be positive');
       const { issueType, fields, labels, ...restPatch } = patch;
-      let requestPatch = restPatch;
+      let requestPatch: Omit<typeof restPatch, 'milestone'> & { milestone?: string | number | null } = restPatch;
       let changed = false;
       if (labels !== undefined) {
         const synced = syncGitHubUpdateLabels(client, repository(context), number, context.workingDirectory, 'issues', currentLabels, labels, ['status:', 'in:']);
@@ -810,7 +825,7 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
       if (typeof patch.milestone === 'string') {
         const milestone = resolveOpenMilestoneNumber(client, repository(context), context.workingDirectory, patch.milestone);
         if (!milestone.ok) return milestone;
-        requestPatch = { ...restPatch, milestone: milestone.value } as typeof restPatch;
+        requestPatch = { ...restPatch, milestone: milestone.value };
       }
       if (issueType !== undefined || fields !== undefined) {
         const graphUpdate = updateGitHubIssueTypeAndFields(client, repository(context), context.workingDirectory, number, issueType, fields);
@@ -818,7 +833,7 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
         changed ||= graphUpdate.value.changed;
       }
       if (Object.keys(requestPatch).length > 0) {
-        const response = client.json<any>(['api', `repos/${repository(context)}/issues/${number}`, '-X', 'PATCH', '--input', '-'], {
+        const response = client.json<GitHubReceipt>(['api', `repos/${repository(context)}/issues/${number}`, '-X', 'PATCH', '--input', '-'], {
           cwd: context.workingDirectory,
           method: 'PATCH',
           input: JSON.stringify(requestPatch)
@@ -834,25 +849,25 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
     list({ context, parent }) {
       const number = resourceIdentityNumber(parent);
       if (!number) return invalid('ISSUE_NUMBER_INVALID', 'Issue number must be positive');
-      const response = client.json<any>(['api', '--paginate', '--slurp', `repos/${repository(context)}/issues/${number}/comments?per_page=100`], { cwd: context.workingDirectory });
+      const response = client.json<GitHubPage<GitHubComment>>(['api', '--paginate', '--slurp', `repos/${repository(context)}/issues/${number}/comments?per_page=100`], { cwd: context.workingDirectory });
       if (!response.ok) return response;
-      const values = Array.isArray(response.value) ? response.value.flatMap((entry: any) => Array.isArray(entry) ? entry : [entry]) : [];
-      const comments = values.filter((entry: any) => entry && typeof entry === 'object');
+      const values = Array.isArray(response.value) ? response.value.flatMap((entry) => Array.isArray(entry) ? entry : [entry]) : [];
+      const comments = values.filter((entry) => entry && typeof entry === 'object');
       let previous = 0;
-      const ordered = comments.length === values.length && comments.every((entry: any) => {
+      const ordered = comments.length === values.length && comments.every((entry) => {
         const id = Number(entry.id);
         if (!Number.isSafeInteger(id) || id <= previous) return false;
         previous = id;
         return true;
       });
-      return { ok: true, value: comments.map((comment: any) => commentSnapshot(comment, ordered ? Number(comment.id) : null)) };
+      return { ok: true, value: comments.map((comment) => commentSnapshot(comment, ordered ? Number(comment.id) : null)) };
     },
     write({ context, parent, body, existingComment }) {
       const number = resourceIdentityNumber(parent);
       if (!number) return invalid('ISSUE_NUMBER_INVALID', 'Issue number must be positive');
       const commentId = githubResourceToken(existingComment);
       const endpoint = commentId ? `repos/${repository(context)}/issues/comments/${commentId}` : `repos/${repository(context)}/issues/${number}/comments`;
-      const response = client.json<any>(['api', endpoint, '-X', commentId ? 'PATCH' : 'POST', '--input', '-'], {
+      const response = client.json<GitHubReceipt>(['api', endpoint, '-X', commentId ? 'PATCH' : 'POST', '--input', '-'], {
         cwd: context.workingDirectory,
         method: commentId ? 'PATCH' : 'POST',
         input: JSON.stringify({ body })
@@ -888,7 +903,7 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
     inspect({ context, target }) {
       const number = resourceIdentityNumber(target);
       if (!number) return invalid('PR_NUMBER_INVALID', 'Pull request number must be positive');
-      const fetched = inspectGitHubPullRequest(client, repository(context), number, context.workingDirectory);
+      const fetched = inspectGitHubPullRequest(client, repository(context), number, context.workingDirectory) as ClientResult<PlatformChangeRequestSnapshot>;
       if (!fetched.ok) return fetched;
       return { ok: true, value: changeRequestSnapshot(fetched.value) };
     },
@@ -910,12 +925,12 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
     listClosing({ context, issue }) {
       const number = resourceIdentityNumber(issue);
       if (!number) return invalid('ISSUE_NUMBER_INVALID', 'Issue number must be positive');
-      const fetched = inspectGitHubIssueClosingChangeRequests(client, repository(context), number, context.workingDirectory);
+      const fetched = inspectGitHubIssueClosingChangeRequests(client, repository(context), number, context.workingDirectory) as ClientResult<PlatformChangeRequestSnapshot[]>;
       if (!fetched.ok) return fetched;
       return { ok: true, value: fetched.value.map(changeRequestSnapshot) };
     },
     create({ context, base, head, title, body, draft }) {
-      const response = client.json<any>(['api', `repos/${repository(context)}/pulls`, '-X', 'POST', '--input', '-'], {
+      const response = client.json<GitHubReceipt>(['api', `repos/${repository(context)}/pulls`, '-X', 'POST', '--input', '-'], {
         cwd: context.workingDirectory,
         method: 'POST',
         input: JSON.stringify({ title, body, head, base, draft })
@@ -936,7 +951,7 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
         changed ||= synced.value.changed;
       }
       if (Object.keys(pullRequestPatch).length > 0) {
-        const response = client.json<any>(['api', `repos/${repository(context)}/pulls/${number}`, '-X', 'PATCH', '--input', '-'], {
+        const response = client.json<GitHubReceipt>(['api', `repos/${repository(context)}/pulls/${number}`, '-X', 'PATCH', '--input', '-'], {
           cwd: context.workingDirectory,
           method: 'PATCH',
           input: JSON.stringify(pullRequestPatch)
@@ -955,7 +970,7 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
         }
       }
       if (Object.keys(issuePatch).length > 0) {
-        const response = client.json<any>(['api', `repos/${repository(context)}/issues/${number}`, '-X', 'PATCH', '--input', '-'], {
+        const response = client.json<GitHubReceipt>(['api', `repos/${repository(context)}/issues/${number}`, '-X', 'PATCH', '--input', '-'], {
           cwd: context.workingDirectory,
           method: 'PATCH',
           input: JSON.stringify(issuePatch)
@@ -994,13 +1009,13 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
       if (!number) return invalid('PR_NUMBER_INVALID', 'Pull request number must be positive');
       const direct = detailsUrl ? parseRunJobIdentity(detailsUrl) : null;
       if (direct) {
-        const run = client.json<any>(['api', `repos/${repository(context)}/actions/runs/${direct.runId}`], { cwd: context.workingDirectory });
+        const run = client.json<GitHubReceipt>(['api', `repos/${repository(context)}/actions/runs/${direct.runId}`], { cwd: context.workingDirectory });
         if (!run.ok) return run;
         return { ok: true, value: { runId: String(direct.runId), jobId: direct.jobId ? String(direct.jobId) : undefined } } as ProviderResult<CheckRunSnapshot>;
       }
-      const listed = client.json<any>(['api', `repos/${repository(context)}/commits/${number}/check-runs`], { cwd: context.workingDirectory });
+      const listed = client.json<{ check_runs?: GitHubCheckRun[] } | null>(['api', `repos/${repository(context)}/commits/${number}/check-runs`], { cwd: context.workingDirectory });
       if (!listed.ok) return listed;
-      const candidate = (listed.value?.check_runs || []).find((run: any) => run.name === checkName && run.id);
+      const candidate = (listed.value?.check_runs || []).find((run) => run.name === checkName && run.id);
       return candidate
         ? { ok: true, value: { runId: String(candidate.id), jobId: candidate.job_id ? String(candidate.job_id) : undefined, name: checkName, status: String(candidate.status || ''), conclusion: candidate.conclusion, detailsUrl: candidate.details_url } }
         : invalid('CHECK_RUN_NOT_FOUND', 'Check run was not found');
@@ -1009,9 +1024,9 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
       const args = jobId
         ? ['api', `repos/${repository(context)}/actions/jobs/${jobId}/logs`]
         : ['run', 'view', runId, '--repo', repository(context), '--log-failed'];
-      const fetched = fetchCheckLogText(client, args, context.workingDirectory);
+      const fetched = fetchCheckLogText(client, args, context.workingDirectory) as ClientResult<string>;
       if (!fetched.ok) return fetched;
-      return { ok: true, value: { runId, jobId, text: fetched.value || '' } } as ProviderResult<CheckLogSnapshot>;
+      return { ok: true, value: { runId, jobId, text: fetched.value || '' } };
     }
   };
 
@@ -1019,15 +1034,15 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
     list({ context, changeRequest }) {
       const number = resourceIdentityNumber(changeRequest);
       if (!number) return invalid('PR_NUMBER_INVALID', 'Pull request number must be positive');
-      const response = client.json<any[]>(['api', '--paginate', '--slurp', `repos/${repository(context)}/pulls/${number}/reviews?per_page=100`], { cwd: context.workingDirectory });
+      const response = client.json<GitHubPage<GitHubReview>>(['api', '--paginate', '--slurp', `repos/${repository(context)}/pulls/${number}/reviews?per_page=100`], { cwd: context.workingDirectory });
       if (!response.ok) return response;
-      const values = Array.isArray(response.value) ? response.value.flatMap((entry: any) => Array.isArray(entry) ? entry : [entry]) : [];
-      return { ok: true, value: values.filter((review: any) => review?.body).map((review: any): ReviewSnapshot => ({ id: String(review.id || review.node_id || ''), author: review.user?.login ? { id: String(review.user.login), name: String(review.user.login) } : null, commitSha: String(review.commit_id || ''), body: String(review.body), state: String(review.state || ''), submittedAt: String(review.submitted_at || ''), displayUrl: review.html_url })) };
+      const values = Array.isArray(response.value) ? response.value.flatMap((entry) => Array.isArray(entry) ? entry : [entry]) : [];
+      return { ok: true, value: values.filter((review) => review?.body).map((review): ReviewSnapshot => ({ id: String(review.id || review.node_id || ''), author: review.user?.login ? { id: String(review.user.login), name: String(review.user.login) } : null, commitSha: String(review.commit_id || ''), body: String(review.body), state: String(review.state || ''), submittedAt: String(review.submitted_at || ''), displayUrl: review.html_url })) };
     },
     publish({ context, changeRequest, identity, event, body }) {
       const number = resourceIdentityNumber(changeRequest);
       if (!number) return invalid('PR_NUMBER_INVALID', 'Pull request number must be positive');
-      const response = client.json<any>(['api', `repos/${repository(context)}/pulls/${number}/reviews`, '-X', 'POST', '--input', '-'], {
+      const response = client.json<GitHubReceipt>(['api', `repos/${repository(context)}/pulls/${number}/reviews`, '-X', 'POST', '--input', '-'], {
         cwd: context.workingDirectory,
         method: 'POST',
         input: JSON.stringify({ commit_id: identity.commitSha, body, event })
@@ -1039,9 +1054,9 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
 
   const releases: NonNullable<LocalProvider<PlatformProvider>['releases']> = {
     inspect({ context, tag }) {
-      const response = client.json<any>(['release', 'view', tag, '--repo', repository(context), '--json', 'tagName,isDraft,url'], { cwd: context.workingDirectory });
+      const response = client.json<GitHubRelease>(['release', 'view', tag, '--repo', repository(context), '--json', 'tagName,isDraft,url'], { cwd: context.workingDirectory });
       if (!response.ok) return response;
-      const runs = client.json<any[]>(['run', 'list', '--repo', repository(context), '--limit', '100', '--json', 'name,workflowName,displayTitle,event,headBranch,headSha,status,conclusion,createdAt,databaseId,attempt,url'], { cwd: context.workingDirectory });
+      const runs = client.json<unknown>(['run', 'list', '--repo', repository(context), '--limit', '100', '--json', 'name,workflowName,displayTitle,event,headBranch,headSha,status,conclusion,createdAt,databaseId,attempt,url'], { cwd: context.workingDirectory });
       if (!runs.ok) return runs;
       const value = releaseSnapshot(response.value, runs.value, tag);
       return { ok: true, value };
@@ -1063,13 +1078,13 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
       return createReceipt(tag);
     },
     reconcileMilestones({ context, desired }) {
-      const listed = client.json<any>(['api', '--paginate', '--slurp', `repos/${repository(context)}/milestones?state=all&per_page=100`], { cwd: context.workingDirectory });
+      const listed = client.json<GitHubPage<GitHubMilestone>>(['api', '--paginate', '--slurp', `repos/${repository(context)}/milestones?state=all&per_page=100`], { cwd: context.workingDirectory });
       if (!listed.ok) return listed;
-      const values = Array.isArray(listed.value) ? listed.value.flatMap((entry: any) => Array.isArray(entry) ? entry : [entry]) : [];
+      const values = Array.isArray(listed.value) ? listed.value.flatMap((entry) => Array.isArray(entry) ? entry : [entry]) : [];
       const created: string[] = [];
       const closed: string[] = [];
       for (const item of desired) {
-        const current = values.find((candidate: any) => candidate.title === item.title);
+        const current = values.find((candidate) => candidate.title === item.title);
         if (current) {
           if (item.state === 'closed' && current.state !== 'closed') {
             const response = client.json(['api', '--method', 'PATCH', `repos/${repository(context)}/milestones/${current.number}`, '-f', 'state=closed'], { cwd: context.workingDirectory });
@@ -1111,14 +1126,14 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
       if (collected.status === 'failed' || collected.status === 'blocked' || !('pullRequests' in collected)) {
         return { ok: false, error: collected.error ? providerError(collected.error) : { code: 'RELEASE_NOTES_COLLECTION_FAILED', message: 'Release notes could not be collected' } };
       }
-      const mergedPullRequests = collected.pullRequests.map((item: any) => ({
+      const mergedPullRequests = collected.pullRequests.map((item: typeof collected.pullRequests[number] & GitHubReleaseNoteInput) => ({
         id: String(item.number), identity: { kind: 'number' as const, value: Number(item.number) }, number: Number(item.number),
         title: String(item.title || ''), body: String(item.body || ''),
         mergedAt: new Date(String(item.mergedAt)).toISOString(), displayUrl: String(item.url || ''),
-        labels: Array.isArray(item.labels) ? item.labels.map((label: any) => String(label.name || label)) : [],
+        labels: Array.isArray(item.labels) ? item.labels.map((label: unknown) => String((label as { name?: unknown }).name || label)) : [],
         author: item.author,
-        closingIssues: item.closingIssues.map((issue: any) => ({
-          id: String(issue.number), identity: { kind: 'number', value: Number(issue.number) }, number: Number(issue.number),
+        closingIssues: item.closingIssues.map((issue) => ({
+          id: String(issue.number), identity: { kind: 'number' as const, value: Number(issue.number) }, number: Number(issue.number),
           title: String(issue.title || ''), displayUrl: String(issue.url || ''), author: issue.author
         }))
       }));
@@ -1138,7 +1153,7 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
       if (!Number.isSafeInteger(number) || number <= 0) return invalid('SECURITY_NUMBER_INVALID', 'Alert number must be a positive integer');
       const suffix = kind === 'dependabot' ? 'dependabot' : kind === 'code-scanning' ? 'code-scanning' : null;
       if (!suffix) return invalid('SECURITY_KIND_INVALID', 'Alert kind is invalid');
-      const response = client.json<any>(['api', `repos/${repository(context)}/${suffix}/alerts/${number}`], { cwd: context.workingDirectory });
+      const response = client.json<import('../provider-contract.ts').JsonValue>(['api', `repos/${repository(context)}/${suffix}/alerts/${number}`], { cwd: context.workingDirectory });
       if (!response.ok) return response;
       const data = response.value;
       if (!data || typeof data !== 'object' || Array.isArray(data)) return invalid('SECURITY_RESPONSE_INVALID', 'The platform returned an invalid security alert');
@@ -1154,7 +1169,7 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
       const suffix = kind === 'dependabot' ? 'dependabot' : kind === 'code-scanning' ? 'code-scanning' : null;
       if (!suffix) return invalid('SECURITY_KIND_INVALID', 'Alert kind is invalid');
       if (!Number.isSafeInteger(number) || number <= 0) return invalid('SECURITY_NUMBER_INVALID', 'Alert number must be a positive integer');
-      const response = client.json<any>(['api', `repos/${repository(context)}/${suffix}/alerts/${number}`, '-X', 'PATCH', '--input', '-'], {
+      const response = client.json<GitHubReceipt>(['api', `repos/${repository(context)}/${suffix}/alerts/${number}`, '-X', 'PATCH', '--input', '-'], {
         cwd: context.workingDirectory,
         method: 'PATCH',
         input: JSON.stringify({ state: 'dismissed', dismissed_reason: reason, dismissed_comment: comment })
@@ -1169,16 +1184,16 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
       return reconcileGitHubLabels(client, repository(context), context.workingDirectory, desired, cleanupStaleIn);
     },
     reconcileMilestones({ context, desired }): ProviderResult<MilestoneInitialization> {
-      const listed = client.json<any>(['api', '--paginate', '--slurp', `repos/${repository(context)}/milestones?state=all&per_page=100`], { cwd: context.workingDirectory });
+      const listed = client.json<GitHubPage<GitHubMilestone>>(['api', '--paginate', '--slurp', `repos/${repository(context)}/milestones?state=all&per_page=100`], { cwd: context.workingDirectory });
       if (!listed.ok) return listed;
       if (!Array.isArray(listed.value)) return invalid('MILESTONE_RESPONSE_INVALID', 'The platform returned an invalid milestone list');
       const values = Array.isArray(listed.value)
-        ? listed.value.flatMap((entry: any) => Array.isArray(entry) ? entry : [entry])
+        ? listed.value.flatMap((entry) => Array.isArray(entry) ? entry : [entry])
         : [];
-      if (values.some((entry: any) => !entry || typeof entry.title !== 'string' || !entry.title)) {
+      if (values.some((entry) => !entry || typeof entry.title !== 'string' || !entry.title)) {
         return invalid('MILESTONE_RESPONSE_INVALID', 'The platform returned a milestone without a valid title');
       }
-      const existing = new Set(values.map((entry: any) => String(entry.title)));
+      const existing = new Set(values.map((entry) => String(entry.title)));
       const created: string[] = [];
       const skipped: string[] = [];
       for (const milestone of desired) {
@@ -1222,7 +1237,7 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
           commit: null,
           fields: input.includeFields ? issue.value?.fields || {} : {}
         }
-      } as ProviderResult<VerificationRemoteFacts>;
+      };
     }
   };
 
