@@ -8,8 +8,8 @@ Please use the following table to understand which versions are currently suppor
 
 | Version  | Support Status        |
 | -------- | --------------------- |
-| v0.13.x   | Supported             |
-| < v0.13.0 | Not Supported         |
+| v0.14.x   | Supported             |
+| < v0.14.0 | Not Supported         |
 
 ## Reporting Vulnerabilities
 
