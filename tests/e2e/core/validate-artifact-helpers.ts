@@ -339,8 +339,10 @@ async function runValidator(args: string[], options: ValidatorOptions = {}): Pro
       fs.mkdirSync(path.dirname(verifyConfig), { recursive: true });
       fs.copyFileSync(sourceConfig, verifyConfig);
     }
-    const payload = await verifyInProcess({ mode, skillName, taskDir, artifactFile, checks: mode === "checks" ? [args[1]!] : [], repositoryRoot });
-    const statusName = mode === "gate" ? payload.gate : payload.status;
+    const payload = mode === "gate"
+      ? await verifyInProcess({ mode, skillName, taskDir, artifactFile, checks: [], repositoryRoot })
+      : await verifyInProcess({ mode, skillName, taskDir, artifactFile, checks: [args[1]!], repositoryRoot });
+    const statusName = "gate" in payload ? payload.gate : payload.status;
     const status = ({ pass: 0, fail: 1, blocked: 2 } as Record<string, number>)[statusName] ?? 1;
     return { pid: 0, output: [null, `${JSON.stringify(payload)}\n`, ""], stdout: `${JSON.stringify(payload)}\n`, stderr: "", status, signal: null, error: undefined } as SpawnSyncReturns<string>;
   } finally {

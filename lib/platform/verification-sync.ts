@@ -1,4 +1,4 @@
-import type { VerificationShared } from "../task/verification-types.ts";
+import type { VerificationCheckResult, VerificationShared } from "../task/verification-types.ts";
 import { normalizeVerificationRecord, platformAuditPolicy, type PlatformAuditId } from "../task/gate-policy.ts";
 import fs from "node:fs";
 import path from "node:path";
@@ -70,7 +70,7 @@ function hardResult(result: any): any {
   return { ...result, classification: 'hard' };
 }
 
-export async function check({ taskDir, config, artifactFile, skillName }: any, shared: VerificationShared): Promise<any> {
+export async function check({ taskDir, config, artifactFile, skillName }: { taskDir: string; config: Record<string, unknown>; artifactFile?: string; skillName?: string }, shared: VerificationShared): Promise<VerificationCheckResult> {
   const context = await buildSyncContext({ taskDir, config, artifactFile, skillName }, shared);
   if (context.earlyReturn) {
     return context.earlyReturn;
@@ -101,7 +101,8 @@ export async function check({ taskDir, config, artifactFile, skillName }: any, s
     ...(blocking
       ? {
           type: CHECK_TYPE,
-          status: blocking.effectiveStatus,
+          // normalizeVerificationRecord always assigns effectiveStatus.
+          status: blocking.effectiveStatus!,
           message: blocking.message,
           ...(blocking.fail_type ? { fail_type: blocking.fail_type } : {}),
           classification: 'hard'

@@ -3,9 +3,23 @@ import path from 'node:path';
 
 import { getArtifactSchema } from './artifact-schema.ts';
 
+type VerificationCheckConfig = Record<string, unknown> & {
+  required_fields?: string[];
+  expected_step?: string;
+  expected_status?: string;
+  match_task_dir?: boolean;
+  file_pattern?: string;
+  required_sections?: string[];
+  required_patterns?: string[];
+  state_check_patterns?: string[];
+  stage?: string;
+  require_all_checked?: boolean;
+  stage_scope?: unknown;
+};
+
 type VerificationConfig = {
   skill?: string;
-  checks: Record<string, Record<string, unknown> | null>;
+  checks: Record<string, VerificationCheckConfig | null>;
 };
 
 function loadVerificationConfig(repositoryRoot: string, skillName: string): VerificationConfig {
@@ -29,4 +43,4 @@ function loadVerificationConfig(repositoryRoot: string, skillName: string): Veri
 }
 
 export { loadVerificationConfig };
-export type { VerificationConfig };
+export type { VerificationCheckConfig, VerificationConfig };

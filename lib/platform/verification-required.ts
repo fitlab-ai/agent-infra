@@ -140,7 +140,7 @@ async function checkBoundRequiredChecks(task: any, prFlow: any, shared: any): Pr
   return evaluateBoundRequiredChecks(task, prFlow, shared);
 }
 
-export async function check({ taskDir }: any, shared: any): Promise<any> {
+export async function check<T extends { type: string; status: string; message: string }>({ taskDir }: { taskDir: string }, shared: { repoRoot: string; loadTask: (taskDir: string) => { ok: true; metadata: Record<string, string> } | { ok: false; message: string }; passResult: (type: string, message: string) => T; failResult: (type: string, message: string, failType?: string) => T; blockedResult: (type: string, message: string, failType?: string) => T }): Promise<T> {
   const task = shared.loadTask(taskDir);
   if (!task.ok) return shared.failResult(CHECK_TYPE, task.message);
   const prFlow = readPrFlow(shared.repoRoot);

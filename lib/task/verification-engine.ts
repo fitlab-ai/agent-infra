@@ -16,7 +16,7 @@ import {
 } from "./verification-review.ts";
 import { check as checkPlatformSync } from "../platform/verification-sync.ts";
 import { check as checkRequiredChecks } from "../platform/verification-required.ts";
-import { inspectPlatformPullRequest } from "../platform/pull-requests.ts";
+import { inspectPlatformPullRequest, type PullRequestResult, type PullRequestSnapshot } from "../platform/pull-requests.ts";
 import { resolveMaterializedReviewedHeadRelation } from "../platform/change-request-git-evidence.ts";
 import { resolveLocalReviewedCommitRelation } from "../git/reviewed-commit-equivalence.ts";
 import { parseTypedTaskFrontmatter } from "./frontmatter.ts";
@@ -27,16 +27,16 @@ import { equalCounts, parseReviewSummary } from "./review-artifacts.ts";
 import { inspectDecisionDetailDuplicates } from "./decision-details.ts";
 import { parseImplementationInputs, type ImplementationInput } from "./implementation-inputs.ts";
 import { scanVisibleMarkdown } from "./markdown.ts";
-import { loadVerificationConfig } from "./verification-config.ts";
+import { loadVerificationConfig, type VerificationCheckConfig } from "./verification-config.ts";
 import { inspectActivityLog } from "./activity-log.ts";
 import { parseWorkflowWarnings } from "./workflow-warnings.ts";
 import { readPrDeliveryFact } from "./pr-delivery-fact.ts";
 import { validateLocalArtifact } from "./local-artifact-finalization.ts";
 import { getArtifactSchema } from "./artifact-schema.ts";
 import { inspectArtifactContract } from "./artifact-operations.ts";
-import type { VerificationShared } from "./verification-types.ts";
+import type { VerificationCheckResult, VerificationShared, VerificationStatus } from "./verification-types.ts";
 import { normalizeVerificationRecord } from './gate-policy.ts';
-import { manualValidationFinalSummaryProjectionMatches } from "./manual-validation-receipt.ts";
+import { manualValidationFinalSummaryProjectionMatches, type ManualValidationReceipt } from "./manual-validation-receipt.ts";
 import { readManualValidationCompletion } from "./manual-validation-completion.ts";
 import { parseArtifactReceipts, receiptForOutput, sha256File } from "./artifact-receipts.ts";
 import { inspectArtifactDirectory } from "./artifact-lifecycle.ts";
@@ -75,9 +75,9 @@ const SHA_PATTERN = /^[0-9a-f]{7,40}$/i;
 const scriptPath = fileURLToPath(import.meta.url);
 const defaultRepoRoot = path.resolve(path.dirname(scriptPath), "..", "..");
 
-const PLATFORM_ADAPTERS: Record<string, (context: any, shared: any) => any> = {
+const PLATFORM_ADAPTERS: Record<string, (context: CheckContext, shared: VerificationShared) => Promise<VerificationCheckResult>> = {
   "platform-sync": checkPlatformSync,
-  "platform-sync-preflight": async (context: any, shared: any) => ({ ...await checkPlatformSync(context, shared), type: "platform-sync-preflight" }),
+  "platform-sync-preflight": async (context, shared) => ({ ...await checkPlatformSync(context, shared), type: "platform-sync-preflight" }),
   "required-checks": checkRequiredChecks
 };
 const OPTIONAL_PLATFORM_CHECKS = new Set(["platform-sync"]);
@@ -94,7 +94,11 @@ const sharedUtils = {
   safeStat,
 };
 
-async function runCheck(type: any, context: any, shared: any): Promise<any> {
+type CheckContext = { taskDir: string; skillName: string; artifactFile?: string; repositoryRoot: string; config: VerificationCheckConfig; mode?: string };
+type LoadedTask = Extract<ReturnType<typeof loadTask>, { ok: true }>;
+type ProjectConfig = { project?: string; prFlow?: unknown; delivery?: { baseRef?: string } };
+
+async function runCheck(type: string, context: CheckContext, shared: VerificationShared): Promise<VerificationCheckResult> {
   switch (type) {
     case "task-meta":
       return checkTaskMeta(context);
@@ -137,10 +141,10 @@ async function runCheck(type: any, context: any, shared: any): Promise<any> {
 
 // === Check Functions ===
 
-function validateTaskMetaRequiredFields(metadata: any, requiredFields: any[]): { error: string | null; warnings: string[] } {
-  const missingFields = requiredFields.filter((field: any) => isBlank(metadata[field]));
+function validateTaskMetaRequiredFields(metadata: Record<string, string>, requiredFields: string[]): { error: string | null; warnings: string[] } {
+  const missingFields = requiredFields.filter((field) => isBlank(metadata[field]));
   const currentTask = metadata.status === 'active';
-  const blockingMissingFields = missingFields.filter((field: any) => field !== "agent_infra_version" || currentTask);
+  const blockingMissingFields = missingFields.filter((field) => field !== "agent_infra_version" || currentTask);
   const warnings: string[] = [];
   if (missingFields.includes("agent_infra_version") && !currentTask) {
     warnings.push("field 'agent_infra_version' missing — historical task or skipped version stamp");
@@ -152,23 +156,23 @@ function validateTaskMetaRequiredFields(metadata: any, requiredFields: any[]): {
     return { error: `Invalid agent_infra_version: ${String(metadata.agent_infra_version ?? 'missing')}`, warnings };
   }
   const invalidDates = ["created_at", "updated_at", "completed_at", "blocked_at", "cancelled_at"]
-    .filter((field) => !isBlank(metadata[field]) && !DATE_TIME_PATTERN.test(metadata[field]));
+    .filter((field) => !isBlank(metadata[field]) && !DATE_TIME_PATTERN.test(metadata[field]!));
   if (invalidDates.length > 0) {
     return { error: `Invalid date format in: ${invalidDates.join(", ")}`, warnings };
   }
   for (const [field, allowedValues] of Object.entries(TASK_ENUMS)) {
-    if (!isBlank(metadata[field]) && !allowedValues.includes(metadata[field])) {
+    if (!isBlank(metadata[field]) && !allowedValues.includes(metadata[field]!)) {
       return { error: `Invalid ${field}: ${metadata[field]}`, warnings };
     }
   }
   return { error: null, warnings };
 }
 
-function validateTaskMetaBranch(metadata: any, repositoryRoot: string): string | null {
+function validateTaskMetaBranch(metadata: Record<string, string>, repositoryRoot: string): string | null {
   return validateTaskBranch(metadata, repositoryRoot);
 }
 
-function validateTaskMetaExpectations({ taskDir, config, skillName, artifactFile, task, metadata, currentTask }: any): string | null {
+function validateTaskMetaExpectations({ taskDir, config, skillName, artifactFile, task, metadata, currentTask }: { taskDir: string; config: VerificationCheckConfig; skillName: string; artifactFile?: string; task: LoadedTask; metadata: Record<string, string>; currentTask: boolean }): string | null {
   try {
     parseWorkflowWarnings(task.content);
   } catch (error) {
@@ -193,7 +197,7 @@ function validateTaskMetaExpectations({ taskDir, config, skillName, artifactFile
     return `Expected status '${expectedStatus}', got '${metadata.status || "(empty)"}'`;
   }
 
-  const requiredMetadata: Array<[string, string, (metadata: any) => boolean]> = [
+  const requiredMetadata: Array<[string, string, (metadata: Record<string, string>) => boolean]> = [
     ["require_platform_issue_identity", "Expected a valid platform_issue_identity in task metadata", (value) => Boolean(taskIssueIdentity(value))],
     ["require_completed_at", "Expected completed_at to be present", (value) => !isBlank(value.completed_at)],
     ["require_blocked_at", "Expected blocked_at to be present", (value) => !isBlank(value.blocked_at)],
@@ -207,7 +211,7 @@ function validateTaskMetaExpectations({ taskDir, config, skillName, artifactFile
   return null;
 }
 
-function checkTaskMeta({ taskDir, config, repositoryRoot, skillName, artifactFile }: any): any {
+function checkTaskMeta({ taskDir, config, repositoryRoot, skillName, artifactFile }: CheckContext): VerificationCheckResult {
   const task = loadTask(taskDir);
   if (!task.ok) return failResult("task-meta", task.message);
   const metadata = task.metadata;
@@ -232,13 +236,13 @@ function checkTaskMeta({ taskDir, config, repositoryRoot, skillName, artifactFil
   );
 }
 
-function loadRequiredPrDeliveryContext(taskDir: string, repositoryRoot: string): any {
+function loadRequiredPrDeliveryContext(taskDir: string, repositoryRoot: string) {
   const task = loadTask(taskDir);
   if (!task.ok) return { error: failResult('required-pr-delivery', task.message) };
-  let projectConfig: any = {};
+  let projectConfig: ProjectConfig = {};
   try {
     const file = path.join(repositoryRoot, '.agents', '.airc.json');
-    if (safeStat(file)?.isFile()) projectConfig = JSON.parse(fs.readFileSync(file, 'utf8')) as any;
+    if (safeStat(file)?.isFile()) projectConfig = JSON.parse(fs.readFileSync(file, 'utf8')) as ProjectConfig;
   } catch {
     return { error: failResult('required-pr-delivery', 'Project configuration is invalid') };
   }
@@ -251,8 +255,8 @@ function loadRequiredPrDeliveryContext(taskDir: string, repositoryRoot: string):
   return { task, projectConfig, fact, status, prIdentity, prNumber };
 }
 
-async function inspectRequiredPrDelivery({ task, projectConfig, repositoryRoot, prNumber }: any): Promise<any> {
-  const inspected = await inspectPlatformPullRequest(task.metadata.id, { cwd: repositoryRoot });
+async function inspectRequiredPrDelivery({ task, projectConfig, repositoryRoot, prNumber }: { task: LoadedTask; projectConfig: ProjectConfig; repositoryRoot: string; prNumber: number | null }): Promise<VerificationCheckResult> {
+  const inspected = await inspectPlatformPullRequest(String(task.metadata.id), { cwd: repositoryRoot });
   if (inspected.status === 'blocked') {
     return blockedResult(
       'required-pr-delivery',
@@ -269,7 +273,7 @@ async function inspectRequiredPrDelivery({ task, projectConfig, repositoryRoot, 
   return passResult('required-pr-delivery', `Pull request delivery policy satisfied (merged PR ${prNumber === null ? 'identity' : `#${prNumber}`})`);
 }
 
-function validateRequiredPrDeliveryIdentity(task: any, projectConfig: any, inspected: any): any {
+function validateRequiredPrDeliveryIdentity(task: LoadedTask, projectConfig: ProjectConfig, inspected: PullRequestResult) {
   const pullRequest = inspected.pullRequest;
   const repository = inspected.platform.repository?.toLowerCase() || '';
   if (inspected.status !== 'no-op' || !pullRequest) {
@@ -287,17 +291,17 @@ function validateRequiredPrDeliveryIdentity(task: any, projectConfig: any, inspe
   return { pullRequest };
 }
 
-function matchesRequiredPrRepositoryIdentity(pullRequest: any, repository: string): boolean {
+function matchesRequiredPrRepositoryIdentity(pullRequest: PullRequestSnapshot, repository: string): boolean {
   return pullRequest.repository.toLowerCase() === repository
     && pullRequest.base.repository.toLowerCase() === repository;
 }
 
-function matchesRequiredPrTaskRefs(pullRequest: any, taskBranch: string, deliveryBaseRef: string): boolean {
+function matchesRequiredPrTaskRefs(pullRequest: PullRequestSnapshot, taskBranch: string, deliveryBaseRef: string): boolean {
   return (!taskBranch || pullRequest.head.ref === taskBranch)
     && (!deliveryBaseRef || pullRequest.base.ref === deliveryBaseRef);
 }
 
-async function checkRequiredPrDelivery({ taskDir, repositoryRoot, mode }: any): Promise<any> {
+async function checkRequiredPrDelivery({ taskDir, repositoryRoot, mode }: CheckContext): Promise<VerificationCheckResult> {
   const context = loadRequiredPrDeliveryContext(taskDir, repositoryRoot);
   if (context.error) return context.error;
   const { task, projectConfig, status, prIdentity, prNumber } = context;
@@ -318,7 +322,7 @@ async function checkRequiredPrDelivery({ taskDir, repositoryRoot, mode }: any): 
   return passResult('required-pr-delivery', `Pull request delivery policy satisfied (${status})`);
 }
 
-function validateTaskBranch(metadata: any, repoRoot: string): any {
+function validateTaskBranch(metadata: Record<string, string>, repoRoot: string): string | null {
   if (isBlank(metadata.branch)) {
     return null;
   }
@@ -338,14 +342,14 @@ function validateTaskBranch(metadata: any, repoRoot: string): any {
   return null;
 }
 
-function loadProjectName(repoRoot: string): any {
+function loadProjectName(repoRoot: string): string {
   const configPath = path.join(repoRoot, ".agents", ".airc.json");
   if (!fs.existsSync(configPath)) {
     return "";
   }
 
   try {
-    const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    const config = JSON.parse(fs.readFileSync(configPath, "utf8")) as ProjectConfig;
     return String(config.project || "").trim();
   } catch {
     return "";
@@ -367,7 +371,7 @@ const LOCAL_ARTIFACT_FAMILIES: Readonly<Record<string, "analysis" | "plan" | "co
   "code-task": "code"
 };
 
-function checkArtifactSchema(content: string, artifactPath: string, skillName: string): any | null {
+function checkArtifactSchema(content: string, artifactPath: string, skillName: string): VerificationCheckResult | null {
   const schemaFamily = ARTIFACT_SCHEMA_FAMILIES[skillName];
   const schema = schemaFamily ? getArtifactSchema(schemaFamily) : null;
   const localFamily = LOCAL_ARTIFACT_FAMILIES[skillName];
@@ -401,10 +405,10 @@ function checkArtifactSchema(content: string, artifactPath: string, skillName: s
   return null;
 }
 
-function checkConfiguredArtifact(content: string, artifactPath: string, config: any): any {
+function checkConfiguredArtifact(content: string, artifactPath: string, config: VerificationCheckConfig): VerificationCheckResult {
   const requiredSections = config.required_sections || [];
   const missingSections = requiredSections.filter(
-    (section: any) => !new RegExp(`^##\\s+${escapeRegExp(section)}\\s*$`, "m").test(content)
+    (section: string) => !new RegExp(`^##\\s+${escapeRegExp(section)}\\s*$`, "m").test(content)
   );
 
   if (missingSections.length > 0) {
@@ -444,7 +448,7 @@ function checkConfiguredArtifact(content: string, artifactPath: string, config: 
   );
 }
 
-function checkArtifact({ taskDir, config, artifactFile, skillName }: any): any {
+function checkArtifact({ taskDir, config, artifactFile, skillName }: CheckContext): VerificationCheckResult {
   const resolvedArtifact = resolveArtifactPath(taskDir, config.file_pattern, artifactFile);
   if (!resolvedArtifact.ok) {
     return failResult("artifact", resolvedArtifact.message);
@@ -466,7 +470,7 @@ function checkArtifact({ taskDir, config, artifactFile, skillName }: any): any {
   return checkConfiguredArtifact(content, artifactPath, config);
 }
 
-function checkDecisionDetails({ taskDir, artifactFile }: any): any {
+function checkDecisionDetails({ taskDir, artifactFile }: { taskDir: string; artifactFile?: string }): VerificationCheckResult {
   const resolvedArtifact = resolveArtifactPath(taskDir, "", artifactFile);
   if (!resolvedArtifact.ok) return failResult("decision-details", resolvedArtifact.message);
   const artifactPath = resolvedArtifact.path;
@@ -478,14 +482,14 @@ function checkDecisionDetails({ taskDir, artifactFile }: any): any {
   return passResult("decision-details", `${path.basename(artifactPath)} has no duplicate decision detail ids`);
 }
 
-function checkReviewSummary({ taskDir, config, artifactFile }: any): any {
+function checkReviewSummary({ taskDir, config, artifactFile }: { taskDir: string; config: VerificationCheckConfig; artifactFile?: string }): VerificationCheckResult {
   const stage = String(config.stage || "");
   if (!["analysis", "plan", "code"].includes(stage)) {
     return failResult("review-summary", `Invalid review stage '${stage}'`);
   }
   const resolvedArtifact = resolveArtifactPath(taskDir, "", artifactFile);
   if (!resolvedArtifact.ok || !safeStat(resolvedArtifact.path)?.isFile()) {
-    return failResult("review-summary", resolvedArtifact.message || "Review artifact is missing");
+    return failResult("review-summary", resolvedArtifact.ok ? "Review artifact is missing" : resolvedArtifact.message || "Review artifact is missing");
   }
   const parsed = parseReviewSummary(fs.readFileSync(resolvedArtifact.path, "utf8"));
   if (!parsed.ok) return failResult("review-summary", `${parsed.code}: ${parsed.message}`);
@@ -518,7 +522,7 @@ function checkReviewSummary({ taskDir, config, artifactFile }: any): any {
 }
 
 function readImplementationInputReportIdentity(reportSection: string): { input: string; ledger: string; evidence: string } {
-  const field = (zh: any, en: any) => {
+  const field = (zh: string, en: string): string => {
     const pattern = "^- \\*\\*(?:" + escapeRegExp(zh) + "|" + escapeRegExp(en) + ")\\*\\*[:：]\\s*`?([^`\\n]+)`?\\s*$";
     const match = new RegExp(pattern, "m").exec(reportSection);
     return match?.[1]?.trim() || "";
@@ -526,7 +530,7 @@ function readImplementationInputReportIdentity(reportSection: string): { input: 
   return { input: field("裁决输入", "Decision Input"), ledger: field("账本 ID", "Ledger ID"), evidence: field("裁决证据", "Decision Evidence") };
 }
 
-function checkImplementationInputIdentity(rows: ImplementationInput[], artifactFile: string, report: { input: string; ledger: string; evidence: string }): any {
+function checkImplementationInputIdentity(rows: ImplementationInput[], artifactFile: string, report: { input: string; ledger: string; evidence: string }): VerificationCheckResult {
   if (!report.input || report.input === "N/A") {
     return passResult("implementation-input", "Non-decision implementation input identity is consistent");
   }
@@ -542,7 +546,7 @@ function checkImplementationInputIdentity(rows: ImplementationInput[], artifactF
   return passResult("implementation-input", `${report.input} matches report and task table`);
 }
 
-function checkImplementationInput({ taskDir, artifactFile }: any): any {
+function checkImplementationInput({ taskDir, artifactFile }: { taskDir: string; artifactFile?: string }): VerificationCheckResult {
   const task = loadTask(taskDir);
   if (!task.ok) return failResult("implementation-input", task.message);
   if (!artifactFile) return failResult("implementation-input", "Artifact file is required");
@@ -560,7 +564,7 @@ function checkImplementationInput({ taskDir, artifactFile }: any): any {
   return checkImplementationInputIdentity(rows, artifactFile, readImplementationInputReportIdentity(reportSection));
 }
 
-const ARTIFACT_ACTIVITY_STAGES: Readonly<Record<string, { family: string; event: string }>> = {
+const ARTIFACT_ACTIVITY_STAGES: Readonly<Record<string, { family: Parameters<typeof inspectArtifactDirectory>[1]; event: string }>> = {
   "analyze-task": { family: "analysis", event: "analyze.completed" },
   "plan-task": { family: "plan", event: "plan.completed" },
   "review-analysis": { family: "review-analysis", event: "review-analysis.completed" },
@@ -569,8 +573,8 @@ const ARTIFACT_ACTIVITY_STAGES: Readonly<Record<string, { family: string; event:
   "review-code": { family: "review-code", event: "review-code.completed" }
 };
 
-function resolveCurrentLifecycleArtifact(taskDir: string, artifactFile: string | undefined, skillName: string, stage: { family: string; event: string }): any {
-  const inventory = inspectArtifactDirectory(taskDir, stage.family as any);
+function resolveCurrentLifecycleArtifact(taskDir: string, artifactFile: string | undefined, skillName: string, stage: { family: Parameters<typeof inspectArtifactDirectory>[1]; event: string }): { error: string; output?: never; identity?: never } | { error?: never; output: string; identity: NonNullable<ReturnType<typeof parseArtifactName>> } {
+  const inventory = inspectArtifactDirectory(taskDir, stage.family);
   if (inventory.status !== "ready" || !inventory.latest) {
     return { error: `Current ${stage.family} artifact is unavailable: ${inventory.error?.message ?? "no artifact exists"}` };
   }
@@ -585,7 +589,7 @@ function resolveCurrentLifecycleArtifact(taskDir: string, artifactFile: string |
   return { output, identity };
 }
 
-function validateLifecycleArtifactCompletion(taskDir: string, output: string, skillName: string, stage: { family: string; event: string }, task: any): string | null {
+function validateLifecycleArtifactCompletion(taskDir: string, output: string, skillName: string, stage: { family: string; event: string }, task: Extract<ReturnType<typeof loadTask>, { ok: true }>): string | null {
   if (!hasValidArtifactCompletion(task.content, taskDir, output, stage.event)) {
     return `Completion fact for '${output}' is missing or stale; rerun ${skillName} to record a current completion`;
   }
@@ -593,7 +597,7 @@ function validateLifecycleArtifactCompletion(taskDir: string, output: string, sk
   for (const receipt of receipts) {
     const inputIdentity = parseArtifactName(receipt.input);
     if (!inputIdentity) return `Completion receipt for '${output}' has invalid input '${receipt.input}'; rerun ${skillName}`;
-    const inputInventory = inspectArtifactDirectory(taskDir, inputIdentity.family as any);
+    const inputInventory = inspectArtifactDirectory(taskDir, inputIdentity.family);
     if (inputInventory.status !== "ready" || inputInventory.latest?.name !== receipt.input
       || sha256File(path.join(taskDir, receipt.input)) !== receipt.inputSha256) {
       return `Input '${receipt.input}' changed or is no longer current; rerun ${skillName} to refresh '${output}'`;
@@ -602,17 +606,17 @@ function validateLifecycleArtifactCompletion(taskDir: string, output: string, sk
   return null;
 }
 
-function checkArtifactLifecycleActivityLog(taskDir: string, artifactFile: string | undefined, skillName: string, task: any): any {
+function checkArtifactLifecycleActivityLog(taskDir: string, artifactFile: string | undefined, skillName: string, task: Extract<ReturnType<typeof loadTask>, { ok: true }>): VerificationCheckResult | null {
   const stage = ARTIFACT_ACTIVITY_STAGES[skillName];
   if (!stage) return null;
   const current = resolveCurrentLifecycleArtifact(taskDir, artifactFile, skillName, stage);
-  if (current.error) return failResult("activity-log", current.error);
+  if (current.error !== undefined) return failResult("activity-log", current.error);
   const completionError = validateLifecycleArtifactCompletion(taskDir, current.output, skillName, stage, task);
   if (completionError) return failResult("activity-log", completionError);
   return passResult("activity-log", `Current ${stage.family} completion '${current.output}' is valid for Round ${current.identity.round}`);
 }
 
-function checkActivityLog({ taskDir, skillName, artifactFile }: any): any {
+function checkActivityLog({ taskDir, skillName, artifactFile }: { taskDir: string; skillName: string; artifactFile?: string }): VerificationCheckResult {
   const task = loadTask(taskDir);
   if (!task.ok) {
     return failResult("activity-log", task.message);
@@ -633,7 +637,7 @@ function checkActivityLog({ taskDir, skillName, artifactFile }: any): any {
 
 }
 
-function checkCompletionChecklist({ taskDir, config }: any): any {
+function checkCompletionChecklist({ taskDir, config }: { taskDir: string; config: { require_all_checked?: unknown } }): VerificationCheckResult {
   const task = loadTask(taskDir);
   if (!task.ok) {
     return failResult("completion-checklist", task.message);
@@ -646,8 +650,8 @@ function checkCompletionChecklist({ taskDir, config }: any): any {
 
   const items = checklist
     .split(/\r?\n/)
-    .map((line: any) => line.trim())
-    .filter((line: any) => /^- \[(?: |x|X)\] .+$/.test(line));
+    .map((line) => line.trim())
+    .filter((line) => /^- \[(?: |x|X)\] .+$/.test(line));
 
   if (items.length === 0) {
     return failResult("completion-checklist", "Completion Checklist has no checkbox items");
@@ -655,9 +659,9 @@ function checkCompletionChecklist({ taskDir, config }: any): any {
 
   if (config.require_all_checked) {
     const unchecked = items
-      .map((line: any) => line.match(/^- \[ \] (.+)$/))
-      .filter(Boolean)
-      .map((match: any) => match[1].trim());
+      .map((line) => line.match(/^- \[ \] (.+)$/))
+      .filter((match): match is RegExpMatchArray => Boolean(match))
+      .map((match) => match[1]!.trim());
 
     if (unchecked.length > 0) {
       return failResult(
@@ -670,12 +674,12 @@ function checkCompletionChecklist({ taskDir, config }: any): any {
   return passResult("completion-checklist", `Completion Checklist valid (${items.length} items checked)`);
 }
 
-function reviewLedgerRowIsInScope(stage: string, stageScope: string[] | null): boolean {
+function reviewLedgerRowIsInScope(stage: string, stageScope: unknown[] | null): boolean {
   const stageScoped = stageScope ? stageScope.includes(stage) : true;
   return stage !== POST_REVIEW_COMMIT_STAGE && stageScoped;
 }
 
-function reviewLedgerRowProblems(row: any): string[] {
+function reviewLedgerRowProblems(row: LedgerRow): string[] {
   const { id, status, evidence } = row;
   const invalid = validateLedgerRows([row]);
   if (invalid) return [`${invalid.code}: ${invalid.message}`];
@@ -684,13 +688,13 @@ function reviewLedgerRowProblems(row: any): string[] {
   if (status !== "open" && evidence === "") {
     problems.push(`${id}: status '${status}' requires evidence`);
   }
-  if (!LEDGER_TERMINAL.has(status!)) {
+  if (!LEDGER_TERMINAL.has(status)) {
     problems.push(`${id}: unresolved (status '${status}')`);
   }
   return problems;
 }
 
-function checkReviewLedger({ taskDir, config }: any): any {
+function checkReviewLedger({ taskDir, config }: { taskDir: string; config: { stage_scope?: unknown } }): VerificationCheckResult {
   const task = loadTask(taskDir);
   if (!task.ok) {
     return failResult("review-ledger", task.message);
@@ -708,8 +712,8 @@ function checkReviewLedger({ taskDir, config }: any): any {
     return passResult("review-ledger", "Disagreement ledger has no entries");
   }
 
-  const stageScope = Array.isArray(config.stage_scope) ? config.stage_scope : null;
-  const inScopeRows = rows.filter((row: any) => reviewLedgerRowIsInScope(row.stage, stageScope));
+  const stageScope: unknown[] | null = Array.isArray(config.stage_scope) ? config.stage_scope : null;
+  const inScopeRows = rows.filter((row) => reviewLedgerRowIsInScope(row.stage, stageScope));
   const problems = inScopeRows.flatMap(reviewLedgerRowProblems);
   if (problems.length > 0) {
     return failResult("review-ledger", `Unclosed/invalid disagreements: ${problems.join("; ")}`);
@@ -719,7 +723,7 @@ function checkReviewLedger({ taskDir, config }: any): any {
   return passResult("review-ledger", `Disagreement ledger clean (${inScopeRows.length} in-scope entries terminal${scopeLabel})`);
 }
 
-function validateManualValidationReviewTime(task: any, review: any, receipt: any): any | null {
+function validateManualValidationReviewTime(task: Extract<ReturnType<typeof loadTask>, { ok: true }>, review: ReturnType<typeof findAuthoritativeReviewCodeArtifact>, receipt: ManualValidationReceipt): VerificationCheckResult | null {
   let reviewReceipt;
   try {
     reviewReceipt = receiptForOutput(task.content, review.fileName!);
@@ -737,7 +741,7 @@ function validateManualValidationReviewTime(task: any, review: any, receipt: any
   return null;
 }
 
-function validateManualValidationReceipt(taskDir: string, artifactName: string, review: any): { task: any; receipt: any; error: any | null } {
+function validateManualValidationReceipt(taskDir: string, artifactName: string, review: ReturnType<typeof findAuthoritativeReviewCodeArtifact>) {
   const task = loadTask(taskDir);
   if (!task.ok) return { task, receipt: null, error: failResult("manual-validation", task.message) };
   const completion = readManualValidationCompletion(taskDir, { taskId: task.metadata.id, artifact: artifactName });
@@ -760,24 +764,23 @@ function validateManualValidationReceipt(taskDir: string, artifactName: string, 
   return { task, receipt, error: null };
 }
 
-async function checkBoundManualValidationPullRequest(task: any, repositoryRoot: string, receipt: any): Promise<any | null> {
+async function checkBoundManualValidationPullRequest(task: LoadedTask, repositoryRoot: string, receipt: ManualValidationReceipt): Promise<VerificationCheckResult | null> {
   const fact = readPrDeliveryFact(task.metadata);
   if (fact.status === "invalid") return failResult("manual-validation", fact.error.message);
   if (fact.status !== "valid" || fact.fact.state !== "bound") return null;
-  const inspected = await inspectPlatformPullRequest(task.metadata.id, { cwd: repositoryRoot });
+  const inspected = await inspectPlatformPullRequest(String(task.metadata.id), { cwd: repositoryRoot });
   if (!inspected.pullRequest) return failResult("manual-validation", inspected.error?.message ?? "canonical pull-request head is unavailable");
   if (inspected.pullRequest.head.sha !== receipt.prHeadSha) return failResult("manual-validation", "manual validation receipt is stale for the current pull-request head");
-  const summary = await summaryCommentState(task.metadata.id, { cwd: repositoryRoot });
+  const summary = await summaryCommentState(String(task.metadata.id), { cwd: repositoryRoot });
   if (!summary.comment) return failResult("manual-validation", "canonical pull-request summary comment is unavailable");
   if (!manualValidationFinalSummaryProjectionMatches(summary.comment.body, receipt)) return failResult("manual-validation", "canonical pull-request summary does not match the committed manual validation projection");
   return null;
 }
 
-async function checkManualValidation({ taskDir, repositoryRoot }: any): Promise<any> {
+async function checkManualValidation({ taskDir, repositoryRoot }: { taskDir: string; repositoryRoot: string }): Promise<VerificationCheckResult> {
   // 1. Latest review-code artifact; none -> pass (no review, check not applicable).
   const review = findAuthoritativeReviewCodeArtifact(taskDir);
   if (!review.ok) {
-    if (review.error) return failResult("manual-validation", `Review-code artifact is unavailable: ${review.error}`);
     return passResult("manual-validation", "No review-code artifact; manual validation not applicable");
   }
   // 2. Parse the numeric manual-validation count; unparseable/null -> fail closed
@@ -809,10 +812,9 @@ async function checkManualValidation({ taskDir, repositoryRoot }: any): Promise<
   return passResult("manual-validation", `Manual validation completed → ${artifactName} (committed receipt and post-write verification)`);
 }
 
-function preparePostReviewCheck({ taskDir, config, repositoryRoot }: any): any {
+function preparePostReviewCheck({ taskDir, config, repositoryRoot }: { taskDir: string; config: Parameters<typeof resolvePostReviewGlobs>[0]; repositoryRoot: string }) {
   const reviewArtifact = findAuthoritativeReviewCodeArtifact(taskDir);
   if (!reviewArtifact.ok) {
-    if (reviewArtifact.error) return failResult("post-review-commit", `Review-code artifact is unavailable: ${reviewArtifact.error}`);
     return passResult("post-review-commit", "No review-code artifact; check inactive");
   }
 
@@ -838,9 +840,9 @@ function preparePostReviewCheck({ taskDir, config, repositoryRoot }: any): any {
   };
 }
 
-async function inspectMergedReviewedPullRequest({ task, hasPullRequest, gitRoot, lastReviewedCommit }: any): Promise<any> {
+async function inspectMergedReviewedPullRequest({ task, hasPullRequest, gitRoot, lastReviewedCommit }: { task: LoadedTask; hasPullRequest: boolean; gitRoot: string; lastReviewedCommit: string }) {
   if (!hasPullRequest) return { inspected: null };
-  const inspected = await inspectPlatformPullRequest(task.metadata.id, { cwd: gitRoot });
+  const inspected = await inspectPlatformPullRequest(String(task.metadata.id), { cwd: gitRoot });
   if (!inspected.pullRequest) {
     const message = inspected.error?.message || "PR merge snapshot is unavailable";
     const code = inspected.error?.code || "PR_INSPECTION_INVALID";
@@ -871,7 +873,7 @@ async function inspectMergedReviewedPullRequest({ task, hasPullRequest, gitRoot,
   return { result: failResult("post-review-commit", relation.message, relation.code) };
 }
 
-function collectPostReviewCommits({ gitRoot, lastReviewedCommit, reviewArtifact, globs }: any): any {
+function collectPostReviewCommits({ gitRoot, lastReviewedCommit, reviewArtifact, globs }: { gitRoot: string; lastReviewedCommit: string; reviewArtifact: { fileName: string | null }; globs: string[] }) {
   const baselineSource = resolvePostReviewBaseline({ gitRoot, lastReviewedCommit, reviewArtifact: reviewArtifact.fileName });
   if (!baselineSource.ok) return { result: baselineSource.result };
   const sha = baselineSource.sha;
@@ -886,7 +888,7 @@ function collectPostReviewCommits({ gitRoot, lastReviewedCommit, reviewArtifact,
   return { sha, commits };
 }
 
-async function resolvePostReviewCommitEquivalence({ hasPullRequest, inspected, gitRoot, localHead, sha, commits, globs }: any): Promise<any> {
+async function resolvePostReviewCommitEquivalence({ hasPullRequest, inspected, gitRoot, localHead, sha, commits, globs }: { hasPullRequest: boolean; inspected: PullRequestResult | null | undefined; gitRoot: string; localHead: string; sha: string; commits: string[]; globs: string[] }): Promise<VerificationCheckResult | null> {
   if (hasPullRequest && inspected?.pullRequest) {
     const relation = await resolveMaterializedReviewedHeadRelation({ cwd: gitRoot, platformType: inspected.platform?.type || null, lastReviewedCommit: sha, pullRequest: inspected.pullRequest });
     if (relation.status === "merged-equivalent") return passResult("post-review-commit", `Reviewed PR head is content-equivalent to merge end ${relation.mergeCommit.slice(0, 8)}`);
@@ -901,9 +903,9 @@ async function resolvePostReviewCommitEquivalence({ hasPullRequest, inspected, g
   return null;
 }
 
-async function checkPostReviewCommit({ taskDir, config, repositoryRoot }: any): Promise<any> {
+async function checkPostReviewCommit({ taskDir, config, repositoryRoot }: CheckContext) {
   const prepared = preparePostReviewCheck({ taskDir, config, repositoryRoot });
-  if (prepared?.type) return prepared;
+  if ("type" in prepared) return prepared;
   const { reviewArtifact, gitRoot, task, fact, lastReviewedCommit, globs } = prepared;
   const hasPullRequest = fact?.state === 'bound';
   const mergedReview = await inspectMergedReviewedPullRequest({ task, hasPullRequest, gitRoot, lastReviewedCommit });
@@ -940,7 +942,7 @@ async function checkPostReviewCommit({ taskDir, config, repositoryRoot }: any): 
 function resolvePostReviewIdentityFailure(
   content: string,
   failure: { code: string; message: string }
-): any {
+): VerificationCheckResult {
   const exemption = resolvePostReviewExemption(content);
   if (!exemption.ok) {
     return failResult("post-review-commit", exemption.message, exemption.code);
@@ -988,7 +990,7 @@ function resolvePostReviewExemption(content: string):
   }
 }
 
-function checkReviewFact({ taskDir, artifactFile, repositoryRoot }: any): any {
+function checkReviewFact({ taskDir, artifactFile, repositoryRoot }: { taskDir: string; artifactFile?: string; repositoryRoot: string }): VerificationCheckResult {
   const artifact = resolveReviewFactArtifact(taskDir, artifactFile);
   if (!artifact.ok) {
     return artifact.result;
@@ -1033,7 +1035,7 @@ function checkReviewFact({ taskDir, artifactFile, repositoryRoot }: any): any {
   );
 }
 
-function resolveReviewFactArtifact(taskDir: any, artifactFile: any): any {
+function resolveReviewFactArtifact(taskDir: string, artifactFile: string | undefined): { ok: true; path: string } | { ok: false; result: VerificationCheckResult } {
   const resolvedArtifact = resolveArtifactPath(
     taskDir,
     "review-code.md|review-code-r{N}.md",
@@ -1047,7 +1049,7 @@ function resolveReviewFactArtifact(taskDir: any, artifactFile: any): any {
   if (!authoritative.ok) {
     return {
       ok: false,
-      result: failResult("review-fact", authoritative.error ?? "No active review-code artifact is available")
+      result: failResult("review-fact", "No active review-code artifact is available")
     };
   }
   if (path.basename(resolvedArtifact.path) !== authoritative.fileName) {
@@ -1063,7 +1065,7 @@ function resolveReviewFactArtifact(taskDir: any, artifactFile: any): any {
   return { ok: true, path: resolvedArtifact.path };
 }
 
-function validateReviewFactIdentity(taskDir: any, content: string, repositoryRoot: any, task: any, verdict: any): any {
+function validateReviewFactIdentity(taskDir: string, content: string, repositoryRoot: string, task: Extract<ReturnType<typeof loadTask>, { ok: true }>, verdict: string): { ok: true; reviewedHead: string } | { ok: false; result: VerificationCheckResult } {
   const identity = inspectReviewIdentity(taskDir, content, repositoryRoot);
   if (identity.status !== 'matched' || !identity.reviewedHead) {
     return {
@@ -1089,7 +1091,7 @@ function validateReviewFactIdentity(taskDir: any, content: string, repositoryRoo
   return { ok: true, reviewedHead: baseline };
 }
 
-function resolvePostReviewBaseline({ gitRoot, lastReviewedCommit, reviewArtifact }: any): any {
+function resolvePostReviewBaseline({ gitRoot, lastReviewedCommit, reviewArtifact }: { gitRoot: string; lastReviewedCommit: string; reviewArtifact: string | null }): { ok: true; sha: string } | { ok: false; result: VerificationCheckResult } {
   if (SHA_PATTERN.test(lastReviewedCommit) && gitCommitExists(gitRoot, lastReviewedCommit)) {
     return { ok: true, sha: lastReviewedCommit };
   }
@@ -1103,7 +1105,7 @@ function resolvePostReviewBaseline({ gitRoot, lastReviewedCommit, reviewArtifact
   };
 }
 
-function gitCommitExists(gitRoot: any, sha: any): any {
+function gitCommitExists(gitRoot: string, sha: string): boolean {
   try {
     execNoInput("git", ["-C", gitRoot, "cat-file", "-e", `${sha}^{commit}`], { encoding: "utf8" });
     return true;
@@ -1114,7 +1116,7 @@ function gitCommitExists(gitRoot: any, sha: any): any {
 
 // === File & Config Loaders ===
 
-function loadTask(taskDir: any): any {
+function loadTask(taskDir: string): ReturnType<VerificationShared["loadTask"]> {
   const taskPath = path.join(taskDir, "task.md");
   if (!fs.existsSync(taskPath)) {
     return { ok: false, message: `Task file not found: ${taskPath}` };
@@ -1131,7 +1133,7 @@ function loadTask(taskDir: any): any {
   return { ok: true, content, metadata };
 }
 
-function resolveArtifactPath(taskDir: any, filePattern: any, artifactFile: any): any {
+function resolveArtifactPath(taskDir: string, filePattern: string | undefined, artifactFile: string | undefined): { ok: true; path: string } | { ok: false; message: string } {
   if (artifactFile) {
     return { ok: true, path: path.join(taskDir, artifactFile) };
   }
@@ -1143,7 +1145,7 @@ function resolveArtifactPath(taskDir: any, filePattern: any, artifactFile: any):
   const entries = fs.existsSync(taskDir) ? fs.readdirSync(taskDir) : [];
   const matches = [];
 
-  for (const pattern of filePattern.split("|").map((value: any) => value.trim()).filter(Boolean)) {
+  for (const pattern of filePattern.split("|").map((value: string) => value.trim()).filter(Boolean)) {
     const regex = new RegExp(`^${escapePattern(pattern)}$`);
     for (const entry of entries) {
       const match = entry.match(regex);
@@ -1176,7 +1178,7 @@ function getSectionContent(content: string, names: readonly string[]): string {
   return "";
 }
 
-function getCheckedRequirements(content: any): any {
+function getCheckedRequirements(content: string): string[] {
   const section = getSectionContent(content, ["需求", "Requirements"]);
   if (!section) {
     return [];
@@ -1184,38 +1186,38 @@ function getCheckedRequirements(content: any): any {
 
   return section
     .split(/\r?\n/)
-    .map((line: any) => line.trim())
-    .map((line: any) => line.match(/^- \[x\] (.+)$/i))
-    .filter(Boolean)
-    .map((match: any) => match[1].trim());
+    .map((line) => line.trim())
+    .map((line) => line.match(/^- \[x\] (.+)$/i))
+    .filter((match): match is RegExpMatchArray => Boolean(match))
+    .map((match) => match[1]!.trim());
 }
 
 // === Utilities ===
 
-function normalizeContent(text: any): any {
+function normalizeContent(text: string): string {
   return String(text || "")
     .replace(/\r\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 
-function summarizeGate(checks: any): any {
-  if (checks.some((check: any) => check.effectiveStatus === "blocked")) {
+function summarizeGate(checks: VerificationCheckResult[]): VerificationStatus {
+  if (checks.some((check) => check.effectiveStatus === "blocked")) {
     return "blocked";
   }
 
-  if (checks.some((check: any) => check.effectiveStatus === "fail")) {
+  if (checks.some((check) => check.effectiveStatus === "fail")) {
     return "fail";
   }
 
   return "pass";
 }
 
-function summarizeChecks(checks: any): any {
+function summarizeChecks(checks: VerificationCheckResult[]): string {
   const counts = {
-    pass: checks.filter((check: any) => check.effectiveStatus === "pass").length,
-    fail: checks.filter((check: any) => check.effectiveStatus === "fail").length,
-    blocked: checks.filter((check: any) => check.effectiveStatus === "blocked").length
+    pass: checks.filter((check) => check.effectiveStatus === "pass").length,
+    fail: checks.filter((check) => check.effectiveStatus === "fail").length,
+    blocked: checks.filter((check) => check.effectiveStatus === "blocked").length
   };
 
   if (counts.blocked > 0) {
@@ -1225,12 +1227,12 @@ function summarizeChecks(checks: any): any {
   return `${counts.pass} passed, ${counts.fail} failed`;
 }
 
-function buildAction(gate: any, checks: any): any {
+function buildAction(gate: VerificationStatus, checks: VerificationCheckResult[]): string {
   if (gate === "pass") {
     return "All declared checks passed";
   }
 
-  const firstFailure = checks.find((check: any) => check.effectiveStatus !== "pass");
+  const firstFailure = checks.find((check) => check.effectiveStatus !== "pass");
   if (!firstFailure) {
     return "Review validation output";
   }
@@ -1242,23 +1244,23 @@ function buildAction(gate: any, checks: any): any {
   return `Fix ${firstFailure.type} issues and re-run gate`;
 }
 
-function passResult(type: any, message: any, warnings: string[] = []): any {
-  const result: { type: any; status: string; message: any; warnings?: string[] } = { type, status: "pass", message };
+function passResult(type: string, message: string, warnings: string[] = []): VerificationCheckResult {
+  const result: VerificationCheckResult = { type, status: "pass", message };
   if (warnings.length > 0) {
     result.warnings = warnings;
   }
   return result;
 }
 
-function failResult(type: any, message: any, failType = "check_failed"): any {
+function failResult(type: string, message: string, failType = "check_failed"): VerificationCheckResult {
   return { type, status: "fail", fail_type: failType, message };
 }
 
-function blockedResult(type: any, message: any, failType = "network_error"): any {
+function blockedResult(type: string, message: string, failType = "network_error"): VerificationCheckResult {
   return { type, status: "blocked", fail_type: failType, message };
 }
 
-function safeStat(filePath: any): any {
+function safeStat(filePath: string): fs.Stats | null {
   try {
     return fs.statSync(filePath);
   } catch {
@@ -1266,16 +1268,16 @@ function safeStat(filePath: any): any {
   }
 }
 
-function escapePattern(pattern: any): any {
+function escapePattern(pattern: string): string {
   return escapeRegExp(pattern)
     .replace(/\\\{N\\\}/g, "(\\d+)");
 }
 
-function escapeRegExp(value: any): any {
+function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function isBlank(value: any): any {
+function isBlank(value: string | null | undefined): boolean {
   return value === undefined || value === null || String(value).trim() === "";
 }
 
@@ -1289,7 +1291,7 @@ function resolveVerificationRepositoryRoot(repositoryRoot: string | undefined, t
   return repoRoot;
 }
 
-async function runVerificationGate({ skillName, taskDir, artifactFile, repositoryRoot, checks: configuredChecks, shared }: any): Promise<any> {
+async function runVerificationGate({ skillName, taskDir, artifactFile, repositoryRoot, checks: configuredChecks, shared }: { skillName: string; taskDir: string; artifactFile?: string; repositoryRoot: string; checks: ReturnType<typeof loadVerificationConfig>["checks"]; shared: VerificationShared }) {
   const checks = [];
   for (const [type, checkConfig] of Object.entries(configuredChecks || {})) {
     if (checkConfig === null) continue;
@@ -1308,7 +1310,7 @@ async function runVerificationGate({ skillName, taskDir, artifactFile, repositor
   return { gate, skill: skillName, checks, summary: summarizeChecks(checks), action: buildAction(gate, checks) };
 }
 
-async function runRequestedVerificationCheck({ skillName, taskDir, artifactFile, repositoryRoot, requestedChecks, configuredChecks, shared }: any): Promise<any> {
+async function runRequestedVerificationCheck({ skillName, taskDir, artifactFile, repositoryRoot, requestedChecks, configuredChecks, shared }: { skillName: string; taskDir: string; artifactFile?: string; repositoryRoot: string; requestedChecks: [string, ...string[]]; configuredChecks: ReturnType<typeof loadVerificationConfig>["checks"]; shared: VerificationShared }): Promise<VerificationCheckResult & { skill: string; checks?: VerificationCheckResult[] }> {
   const type = requestedChecks[0];
   const config = (configuredChecks || {})[type];
   if (config === undefined) return { skill: skillName, ...failResult(type, `Unknown check type '${type}' for skill '${skillName}'.`) };
@@ -1328,13 +1330,23 @@ async function runRequestedVerificationCheck({ skillName, taskDir, artifactFile,
     ...result,
     status: gate,
     effectiveStatus: gate,
-    reason: gate === 'pass' ? 'OK' : checks.find((check: any) => check.effectiveStatus !== 'pass')?.reason ?? 'CHECK_FAILED',
+    reason: gate === 'pass' ? 'OK' : checks.find((check) => check.effectiveStatus !== 'pass')?.reason ?? 'CHECK_FAILED',
     action: buildAction(gate, checks),
     checks
   };
 }
 
-async function verifyInProcess({ mode, skillName, taskDir, artifactFile, checks: requestedChecks, repositoryRoot }: any): Promise<any> {
+type VerificationInputBase = { skillName: string; taskDir: string; artifactFile?: string; repositoryRoot?: string };
+type VerificationGateInput = VerificationInputBase & { mode: "gate"; checks: string[] };
+type VerificationCheckInput = VerificationInputBase & { mode: "check" | "checks"; checks: [string, ...string[]] };
+type VerificationInput = VerificationGateInput | VerificationCheckInput;
+type VerificationGateOutput = Awaited<ReturnType<typeof runVerificationGate>>;
+type VerificationCheckOutput = VerificationCheckResult & { skill: string; checks?: VerificationCheckResult[] };
+
+function verifyInProcess(input: VerificationGateInput): Promise<VerificationGateOutput>;
+function verifyInProcess(input: VerificationCheckInput): Promise<VerificationCheckOutput>;
+function verifyInProcess(input: VerificationInput): Promise<VerificationGateOutput | VerificationCheckOutput>;
+async function verifyInProcess({ mode, skillName, taskDir, artifactFile, checks: requestedChecks, repositoryRoot }: VerificationInput): Promise<VerificationGateOutput | VerificationCheckOutput> {
   const repoRoot = resolveVerificationRepositoryRoot(repositoryRoot, taskDir);
   const verifyConfig = loadVerificationConfig(repoRoot, skillName);
   const shared: VerificationShared = { ...sharedUtils, repoRoot };
