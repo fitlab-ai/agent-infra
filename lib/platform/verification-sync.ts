@@ -1,4 +1,4 @@
-import type { VerificationShared } from "../task/verification-types.ts";
+import type { VerificationCheckResult, VerificationShared } from "../task/verification-types.ts";
 import { normalizeVerificationRecord, platformAuditPolicy, type PlatformAuditId } from "../task/gate-policy.ts";
 import fs from "node:fs";
 import path from "node:path";
@@ -70,14 +70,14 @@ function hardResult(result: any): any {
   return { ...result, classification: 'hard' };
 }
 
-export async function check({ taskDir, config, artifactFile, skillName }: any, shared: VerificationShared): Promise<any> {
+export async function check({ taskDir, config, artifactFile, skillName }: { taskDir: string; config: Record<string, unknown>; artifactFile?: string; skillName?: string }, shared: VerificationShared): Promise<VerificationCheckResult> {
   const context = await buildSyncContext({ taskDir, config, artifactFile, skillName }, shared);
   if (context.earlyReturn) {
     return context.earlyReturn;
   }
 
   const remoteData = await fetchRemoteData(context, shared);
-  if (remoteData.earlyReturn) {
+  if ("earlyReturn" in remoteData && remoteData.earlyReturn) {
     return remoteData.earlyReturn;
   }
 
@@ -101,7 +101,8 @@ export async function check({ taskDir, config, artifactFile, skillName }: any, s
     ...(blocking
       ? {
           type: CHECK_TYPE,
-          status: blocking.effectiveStatus,
+          // normalizeVerificationRecord always assigns effectiveStatus.
+          status: blocking.effectiveStatus!,
           message: blocking.message,
           ...(blocking.fail_type ? { fail_type: blocking.fail_type } : {}),
           classification: 'hard'
@@ -111,7 +112,7 @@ export async function check({ taskDir, config, artifactFile, skillName }: any, s
   };
 }
 
-async function buildSyncContext({ taskDir, config, artifactFile, skillName }: any, shared: VerificationShared): Promise<any> {
+async function buildSyncContext({ taskDir, config, artifactFile, skillName }: any, shared: VerificationShared) {
   const taskContext = loadSyncTaskContext(taskDir, config, shared);
   if (taskContext.earlyReturn) return taskContext;
 
@@ -146,7 +147,7 @@ async function buildSyncContext({ taskDir, config, artifactFile, skillName }: an
   };
 }
 
-function loadSyncTaskContext(taskDir: string, config: any, shared: VerificationShared): any {
+function loadSyncTaskContext(taskDir: string, config: any, shared: VerificationShared) {
   const task = shared.loadTask(taskDir);
   if (!task.ok) return { earlyReturn: shared.failResult(CHECK_TYPE, task.message) };
 
@@ -168,7 +169,7 @@ function loadSyncTaskContext(taskDir: string, config: any, shared: VerificationS
   return { task, issueIdentity, issueNumber, prIdentity, prNumber };
 }
 
-async function loadSyncProviderContext(repoRoot: string, shared: VerificationShared): Promise<any> {
+async function loadSyncProviderContext(repoRoot: string, shared: VerificationShared) {
   const loaded = await resolvePlatformProviderContext({ cwd: repoRoot });
   const platformContext = loaded.ok ? loaded.value.context : loaded.context;
   const earlyReturn = syncPlatformEarlyReturn(platformContext, shared);
@@ -184,7 +185,7 @@ async function loadSyncProviderContext(repoRoot: string, shared: VerificationSha
   };
 }
 
-function syncPlatformEarlyReturn(platformContext: any, shared: VerificationShared): any {
+function syncPlatformEarlyReturn(platformContext: any, shared: VerificationShared): VerificationCheckResult | null {
   if (platformContext.status === "failed") {
     return shared.failResult(CHECK_TYPE, platformContext.error?.message || "Platform context failed", "check_failed");
   }
@@ -215,7 +216,7 @@ function resolveExpectedValues(skillName: string, artifactFile: string | undefin
   };
 }
 
-async function fetchRemoteData(context: any, shared: VerificationShared): Promise<any> {
+async function fetchRemoteData(context: any, shared: VerificationShared) {
   const operationContext = providerOperationContext(context.loadedContext, context.taskDir);
   const facts = await fetchRemoteFacts(context, operationContext, shared);
   if (facts.earlyReturn) return facts;
@@ -245,7 +246,7 @@ async function fetchRemoteData(context: any, shared: VerificationShared): Promis
   };
 }
 
-async function fetchRemoteFacts(context: any, operationContext: any, shared: VerificationShared): Promise<any> {
+async function fetchRemoteFacts(context: any, operationContext: any, shared: VerificationShared) {
   const provider = context.provider;
   const facts = provider?.verification?.fetchRemoteFacts
     ? await provider.verification.fetchRemoteFacts({
@@ -287,7 +288,7 @@ function normalizeRemoteIssue(issueSnapshot: any): any {
   return { issue, issueFields, issueType: issueSnapshot ? (issueSnapshot.issueType ? issueSnapshot.issueType.name : null) : undefined };
 }
 
-async function fetchRemotePrComments(context: any, operationContext: any, shared: VerificationShared): Promise<any> {
+async function fetchRemotePrComments(context: any, operationContext: any, shared: VerificationShared) {
   const provider = context.provider;
   if (!(context.prMarker && context.prIdentity && shouldFetchPrComments(context) && provider?.comments?.list)) {
     return { value: null };
@@ -303,7 +304,7 @@ async function fetchRemotePrComments(context: any, operationContext: any, shared
   return { value: listed.value.map((comment: { id: string; body: string }) => ({ id: comment.id, body: comment.body })) };
 }
 
-async function fetchRepositoryLabels(context: any, operationContext: any, shared: VerificationShared): Promise<any> {
+async function fetchRepositoryLabels(context: any, operationContext: any, shared: VerificationShared) {
   let mapping: Record<string, string[]> = {};
   let labels: string[] = [];
   if (platformAuditPolicy('in-labels-computed', context).enabled && context.hasTriage) {

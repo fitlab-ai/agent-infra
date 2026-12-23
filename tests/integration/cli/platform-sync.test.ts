@@ -64,6 +64,7 @@ void test('platform-sync obtains computed in-label repository metadata from the 
       mode: 'gate', skillName: 'code-task', taskDir, checks: [], repositoryRoot: root
     }), { AGENT_INFRA_GH_BIN: path.join(root, 'github-must-not-run') });
     assert.equal(result.gate, 'pass', JSON.stringify(result));
+    assert.ok(result.checks[0]);
     assert.equal(result.checks[0].status, 'pass');
     assert.deepEqual(fs.readFileSync(calls, 'utf8').trim().split('\n'), [
       'context.resolve',

@@ -207,6 +207,7 @@ void test("complete-task gate verifies target advancement and consecutive PR ran
         checks: [],
         repositoryRoot: caller
       });
+      assert.ok(result.checks[0]);
       assert.equal(result.gate, "pass");
       assert.equal(result.checks[0].status, "pass");
       assert.match(result.checks[0].message, /content-equivalent to merge end/);
@@ -272,6 +273,7 @@ void test("complete-task consumes a human exemption for merged identity failures
       checks: [],
       repositoryRoot: fixtureRoot
     });
+    assert.ok(active.checks[0]);
     assert.equal(active.gate, "pass");
     assert.equal(active.checks[0].status, "pass");
     assert.match(active.checks[0].message, /Human-decided post-review exemption/);
@@ -299,6 +301,7 @@ void test("complete-task consumes a human exemption for merged identity failures
       checks: [],
       repositoryRoot: fixtureRoot
     });
+    assert.ok(completed.checks[0]);
     assert.equal(completed.gate, "pass");
     assert.equal(completed.checks[0].message, active.checks[0].message);
   } finally {
@@ -347,6 +350,7 @@ void test("complete-task keeps merged identity failures closed without a valid e
     const missing = await verifyInProcess({
       mode: "gate", skillName: "complete-task", taskDir: noExemption, checks: [], repositoryRoot: fixtureRoot
     });
+    assert.ok(missing.checks[0]);
     assert.equal(missing.gate, "fail");
     assert.equal(missing.checks[0].fail_type, "PR_MERGE_IDENTITY_INVALID");
 
@@ -356,6 +360,7 @@ void test("complete-task keeps merged identity failures closed without a valid e
     const invalid = await verifyInProcess({
       mode: "gate", skillName: "complete-task", taskDir: malformed, checks: [], repositoryRoot: fixtureRoot
     });
+    assert.ok(invalid.checks[0]);
     assert.equal(invalid.gate, "fail");
     assert.equal(invalid.checks[0].fail_type, "POST_REVIEW_EXEMPTION_INVALID");
 
@@ -365,6 +370,7 @@ void test("complete-task keeps merged identity failures closed without a valid e
     const blocked = await verifyInProcess({
       mode: "gate", skillName: "complete-task", taskDir: blockedTask, checks: [], repositoryRoot: fixtureRoot
     });
+    assert.ok(blocked.checks[0]);
     assert.equal(blocked.gate, "blocked");
     assert.equal(blocked.checks[0].status, "blocked");
     assert.equal(blocked.checks[0].fail_type, "PLATFORM_CAPABILITY_UNSUPPORTED");
