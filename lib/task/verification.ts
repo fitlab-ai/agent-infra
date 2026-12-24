@@ -33,7 +33,7 @@ type VerificationInvocation = {
 type TaskVerificationResult = {
   status: 'pass' | 'fail' | 'blocked' | 'failed';
   changed: false;
-  event: VerificationEvent | string;
+  event: string;
   requestRef: string;
   taskId: string | null;
   taskDir: string | null;
@@ -150,7 +150,7 @@ function isHumanExemptionNotice(id: unknown, message: unknown): boolean {
 
 function appendVerificationWarnings(lines: string[], check: Record<string, unknown>, id: unknown): void {
   if (Array.isArray(check.warnings)) {
-    for (const warning of check.warnings) if (typeof warning === 'string') lines.push(`Warning: ${id} - ${warning}`);
+    for (const warning of check.warnings) if (typeof warning === 'string') lines.push(`Warning: ${id as string} - ${warning}`);
   }
 }
 
@@ -167,10 +167,10 @@ function appendVerificationCheck(lines: string[], check: Record<string, unknown>
   appendVerificationWarnings(lines, check, id);
   if (effectiveStatus === 'pass' && !isSoftWarning && !isHumanNotice) return;
   lines.push(isSoftWarning
-    ? `Warning: ${id} (${rawStatus === 'blocked' ? `raw BLOCKED; ` : ''}${reason}) - ${message}; ${action}`
+    ? `Warning: ${id as string} (${rawStatus === 'blocked' ? `raw BLOCKED; ` : ''}${reason as string}) - ${message as string}; ${action as string}`
     : isHumanNotice
-      ? `Notice: ${id} - ${message}; ${action}`
-      : `  [${statusLabel(effectiveStatus)}] ${id} (${reason}) - ${message}; ${action}`);
+      ? `Notice: ${id as string} - ${message as string}; ${action as string}`
+      : `  [${statusLabel(effectiveStatus)}] ${id as string} (${reason as string}) - ${message as string}; ${action as string}`);
 }
 
 function renderTaskVerification(result: TaskVerificationResult): string {

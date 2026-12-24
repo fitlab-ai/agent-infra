@@ -70,7 +70,7 @@ type TaskEventErrorCode =
   | 'MANUAL_VALIDATION_TRANSACTION_IDENTITY_MISMATCH' | 'MANUAL_VALIDATION_TRANSACTION_PHASE_INVALID'
   | ArtifactErrorCode | TaskWriteErrorCode;
 type TaskEventRequest = {
-  taskRef: string; event: TaskEventName | string; agent: string; dryRun?: boolean;
+  taskRef: string; event: string; agent: string; dryRun?: boolean;
   initiator?: TriggerInitiator; requestId?: string; reasonCode?: TriggerReason;
   sourceFinding?: string; sourceArtifact?: string; sourceSha256?: string;
   round?: number; question?: number; artifact?: string; fixFor?: string; implementationInput?: string;
@@ -568,8 +568,8 @@ function replayCompletionReceipts(
   if (!recordedFact) {
     return { ok: false, message: 'started lifecycle input context is missing and no matching completion fact exists for replay' };
   }
-  const expected = recordedFact.lifecycleInputs;
-  if (!Array.isArray(expected)
+  const expected = recordedFact.lifecycleInputs as NonNullable<typeof recordedFact.lifecycleInputs>;
+  if (!(Array.isArray as (value: unknown) => boolean)(expected)
     || expected.some((input) => !input || typeof input.name !== 'string' || !parseArtifactName(input.name)
       || typeof input.sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(input.sha256))) {
     return { ok: false, message: 'matching completion fact does not record a valid lifecycle input set for replay' };
@@ -642,8 +642,8 @@ function buildCompletionReceipt(
     if (typeof raw !== 'string') {
       return replayCompletionReceipts(request, artifact, frontmatter, existingReceipts, taskDir);
     }
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) throw new Error('started lifecycle input context is invalid');
+    const parsed = JSON.parse(raw) as Array<{ name: string; sha256: string }>;
+    if (!(Array.isArray as (value: unknown) => boolean)(parsed)) throw new Error('started lifecycle input context is invalid');
     inputs = parsed;
   } catch (error) { return { ok: false, message: `invalid lifecycle input context: ${error instanceof Error ? error.message : String(error)}` }; }
   return buildInputReceipts(inputs, taskDir, content, artifact, completedAt, event);

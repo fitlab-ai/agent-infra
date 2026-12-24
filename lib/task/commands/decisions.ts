@@ -3,7 +3,7 @@ import path from 'node:path';
 import { formatTable } from '../../table.ts';
 import { parseTaskScope } from '../command-options.ts';
 import { resolveTaskContext } from '../resolve-ref.ts';
-import { isReviewStage, parseLedgerDocument, type LedgerRow, type ReviewStage } from '../ledger.ts';
+import { isReviewStage, parseLedgerDocument, type LedgerRow } from '../ledger.ts';
 import { listDecisionItems, selectDecisionItem } from '../decision-items.ts';
 import { normalizeDecisionDetailForDisplay, parseDecisionEvidence, resolveDecisionDetail } from '../decision-details.ts';
 
@@ -311,7 +311,7 @@ function decisions(args: string[] = []): void {
   if (loaded === null) return;
   const rows = listDecisionItems(loaded.rows, {
     includeDecided: parsed.all,
-    stage: parsed.stage as ReviewStage | undefined
+    stage: parsed.stage
   });
   if (selector === undefined) {
     renderList(rows, parsed.format, loaded.taskDir, loaded.taskId);
@@ -319,7 +319,7 @@ function decisions(args: string[] = []): void {
     const selectionRows = /^[A-Za-z]+-\d+$/.test(selector)
       ? listDecisionItems(loaded.rows, {
         includeDecided: true,
-        stage: parsed.stage as ReviewStage | undefined
+        stage: parsed.stage
       })
       : rows;
     renderDetail(selectionRows, selector, parsed.format, loaded.taskDir, loaded.content, loaded.taskId);

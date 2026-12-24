@@ -28,7 +28,8 @@ function validateBaseRef(value: unknown): value is string {
 }
 
 function invalid(field: string, value: unknown): DeliveryTargetResult {
-  return { ok: false, code: 'DELIVERY_TARGET_INVALID', message: `${field} is invalid: ${String(value ?? '')}` };
+  const textValue = (value ?? '') as string;
+  return { ok: false, code: 'DELIVERY_TARGET_INVALID', message: `${field} is invalid: ${String(textValue)}` };
 }
 
 function selectDeliveryTarget(input: DeliveryTargetBindingInput): { remote: unknown; baseRef: unknown } {

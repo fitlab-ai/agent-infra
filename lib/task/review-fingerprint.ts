@@ -14,7 +14,7 @@ type ReviewGlobConfig = Record<string, unknown> & { post_review_exclude_globs?: 
 
 export function loadPostReviewConfig(repoRoot: string): ReviewGlobConfig {
   try {
-    const config = JSON.parse(fs.readFileSync(path.join(repoRoot, ".agents", ".airc.json"), "utf8"));
+    const config = JSON.parse(fs.readFileSync(path.join(repoRoot, ".agents", ".airc.json"), "utf8")) as { review?: ReviewGlobConfig };
     return config.review && typeof config.review === "object" ? config.review : {};
   } catch {
     return {};
@@ -26,8 +26,8 @@ export function resolvePostReviewGlobs(
   reviewConfig: ReviewGlobConfig = {}
 ): string[] {
   const projectExcludes = [
-    ...(Array.isArray(reviewConfig.post_review_exclude_globs) ? reviewConfig.post_review_exclude_globs : []),
-    ...(Array.isArray(config.post_review_exclude_globs) ? config.post_review_exclude_globs : [])
+    ...(Array.isArray(reviewConfig.post_review_exclude_globs) ? reviewConfig.post_review_exclude_globs as string[] : []),
+    ...(Array.isArray(config.post_review_exclude_globs) ? config.post_review_exclude_globs as string[] : [])
   ];
   const excludes = [...new Set([...DEFAULT_POST_REVIEW_EXCLUDES, ...projectExcludes])];
   return [":/", ...excludes.map((p) => `:(top,exclude)${p}`)];

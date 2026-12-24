@@ -415,7 +415,7 @@ function buildLifecycleFacts(taskDir: string, content: string, taskState = 'acti
         artifactFamilies.map((family) => [
           family, activeFiles.filter((name) => familyFor(name) === family)
         ])
-      ) as Partial<Record<LifecycleAction, readonly string[]>>;
+      );
       return {artifactFamilies, artifactHashes, allArtifactHashes, completedFiles, artifacts};
     }
     const {artifactFamilies, artifactHashes, allArtifactHashes, completedFiles, artifacts} = collectArtifactInventory();
@@ -534,7 +534,7 @@ function buildLifecycleFacts(taskDir: string, content: string, taskState = 'acti
       const resolvedHumanDecisions: NonNullable<LifecycleFacts['resolvedHumanDecisions']> = {};
       const implementationInputs = parseImplementationInputs(content).rows;
       for (const stage of ['analysis', 'plan', 'code'] as const) {
-        const reviewFamily = `review-${stage}` as 'review-analysis' | 'review-plan' | 'review-code';
+        const reviewFamily: `review-${typeof stage}` = `review-${stage}`;
         const latestReview = latestArtifact(artifacts[reviewFamily] ?? []);
         if (!latestReview || reviews[reviewFamily] !== 'changes-requested') continue;
         const latestHash = artifactHashes[latestReview];

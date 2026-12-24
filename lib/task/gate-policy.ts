@@ -127,7 +127,7 @@ function nonMarkerAuditPolicy(checkId: Exclude<PlatformAuditId, MarkerAuditId>, 
     case 'issue-fields':
       return { classification: 'soft', enabled: true };
     default:
-      return markerAuditPolicy(checkId as MarkerAuditId, skillName, artifactComment, prAudit);
+      return markerAuditPolicy(checkId, skillName, artifactComment, prAudit);
   }
 }
 

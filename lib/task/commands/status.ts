@@ -61,7 +61,7 @@ const METADATA_KEYS = [
 ] as const;
 
 function collectMetadata(fm: Frontmatter): [string, string][] {
-  return METADATA_KEYS.map((key) => [key, fm[key] ? fm[key]! : DASH]);
+  return METADATA_KEYS.map((key) => [key, fm[key] ? fm[key] : DASH]);
 }
 
 // Workflow stages in timeline order; artifacts are bucketed by filename prefix.
@@ -242,7 +242,7 @@ type ManagedRunRecord = {
 
 function readManagedRunRecord(filePath: string): ManagedRunRecord | null {
   try {
-    const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    const data = JSON.parse(fs.readFileSync(filePath, 'utf8')) as { run_id?: unknown; engine?: unknown; container?: unknown; run_dir?: unknown; status_file?: unknown; log_file?: unknown } | null;
     if (
       typeof data?.run_id === 'string' &&
       typeof data?.engine === 'string' &&

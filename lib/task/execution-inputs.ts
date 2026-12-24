@@ -18,7 +18,7 @@ function executionInputsMatchLatest(
   captured: readonly string[]
 ): boolean {
   const expected = expectedExecutionInputFamilies(stage, pathState);
-  return expected.every((family) => Boolean(latest[family] && captured.includes(latest[family]!)));
+  return expected.every((family) => Boolean(latest[family] && captured.includes(latest[family])));
 }
 
 export { expectedExecutionInputFamilies, executionInputsMatchLatest };

@@ -38,7 +38,8 @@ function loadVerificationConfig(repositoryRoot: string, skillName: string): Veri
   if (artifact && typeof artifact === 'object' && !Array.isArray(artifact)) {
     const schema = artifact.schema;
     if (schema !== undefined && (typeof schema !== 'string' || !getArtifactSchema(schema))) {
-      throw new Error(`config/verify.json has unknown artifact schema '${String(schema)}' for skill '${skillName}'`);
+      const schemaValue = schema as string;
+      throw new Error(`config/verify.json has unknown artifact schema '${String(schemaValue)}' for skill '${skillName}'`);
     }
     if (schema !== undefined && 'required_patterns' in artifact) {
       throw new Error(`config/verify.json must not duplicate required_patterns for schema '${String(schema)}' in skill '${skillName}'`);

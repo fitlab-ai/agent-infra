@@ -83,11 +83,11 @@ function parseReworkIntentDocument(content: string): ReworkIntentParseResult {
       const terminal = row.status === 'consumed' || row.status === 'superseded';
       if (terminal !== Boolean(row.consumed_at)) throw new Error(`rework intent '${row.intent_id}' has invalid consumed_at`);
       return {
-        intentId: row.intent_id!, findingId: row.finding_id!, sourceArtifact: row.source_artifact!,
+        intentId: row.intent_id!, findingId: row.finding_id!, sourceArtifact: row.source_artifact,
         sourceSha256: row.source_sha256!, target: row.target as ReworkTarget,
         classification: row.classification as ReworkClassification,
         evidenceDigest: row.evidence_digest!, taskFactDigest: row.task_fact_digest!,
-        status: row.status as ReworkIntentStatus, declaredAt: row.declared_at!, consumedAt: row.consumed_at!
+        status: row.status as ReworkIntentStatus, declaredAt: row.declared_at, consumedAt: row.consumed_at!
       } satisfies ReworkIntent;
     });
     const ids = new Set<string>();
