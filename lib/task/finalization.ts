@@ -25,7 +25,7 @@ import {
 import { enumerateAllTaskDirs, resolveTaskRef } from './resolve-ref.ts';
 import { inspectShortIdRegistry } from './short-id.ts';
 import { verifyTaskEvent } from './verification.ts';
-import type { TaskVerificationResult } from './verification.ts';
+import type { TaskVerificationResult, VerificationCheckView } from './verification.ts';
 import { projectFinalizationWarning } from './workflow-warning-intents.ts';
 import {
   mergeOperationWarnings,
@@ -372,12 +372,14 @@ function verificationStep(result: TaskVerificationResult): TaskFinalizationStep 
     changed: false,
     error: result.status === 'pass' ? null : verificationFailure(result),
     warnings: result.invocations.flatMap(({ payload }) => {
-      const checks = Array.isArray(payload.checks) ? payload.checks as Record<string, unknown>[] : [payload];
-      return checks.flatMap((check) => {
-        if (!check || typeof check !== 'object' || !Array.isArray(check.warnings)) return [];
+      const checks: VerificationCheckView[] = (Array.isArray as (value: unknown) => boolean)(payload.checks) ? payload.checks! : [payload];
+      return checks.flatMap((item) => {
+        if (!item || typeof item !== 'object') return [];
+        const check = item;
+        if (!Array.isArray(check.warnings)) return [];
         return (check.warnings as unknown[]).filter((message: unknown): message is string => typeof message === 'string').map((message: string) => ({
           code: 'VERIFICATION_DIAGNOSTIC', message, retryable: true, step: 'verification',
-          target: typeof check.checkId === 'string' ? check.checkId : String((check as { type?: string }).type ?? 'check'), severity: 'IMPORTANT' as const
+          target: typeof check.checkId === 'string' ? check.checkId : String(check.type ?? 'check'), severity: 'IMPORTANT' as const
         }));
       });
     })

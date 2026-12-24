@@ -26,11 +26,11 @@ export function resolvePostReviewGlobs(
   reviewConfig: ReviewGlobConfig = {}
 ): string[] {
   const projectExcludes = [
-    ...(Array.isArray(reviewConfig.post_review_exclude_globs) ? reviewConfig.post_review_exclude_globs as string[] : []),
-    ...(Array.isArray(config.post_review_exclude_globs) ? config.post_review_exclude_globs as string[] : [])
+    ...(Array.isArray(reviewConfig.post_review_exclude_globs) ? reviewConfig.post_review_exclude_globs as unknown[] : []),
+    ...(Array.isArray(config.post_review_exclude_globs) ? config.post_review_exclude_globs as unknown[] : [])
   ];
   const excludes = [...new Set([...DEFAULT_POST_REVIEW_EXCLUDES, ...projectExcludes])];
-  return [":/", ...excludes.map((p) => `:(top,exclude)${p}`)];
+  return [":/", ...excludes.map((p) => `:(top,exclude)${String(p)}`)];
 }
 
 export function extractReviewBaseline(content: string): string {

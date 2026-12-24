@@ -210,17 +210,9 @@ function failure(
 }
 
 function errorDetails(error: unknown, fallback: TaskWriteErrorCode): TaskWriteError {
-  if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string') {
-    const errorValue = error as unknown as string;
-    return {
-      code: error.code as TaskWriteErrorCode,
-      message: error instanceof Error ? error.message : String(errorValue)
-    };
-  }
-  return {
-    code: fallback,
-    message: error instanceof Error ? error.message : String(error)
-  };
+  const code = error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+    ? error.code as TaskWriteErrorCode : fallback;
+  return { code, message: error instanceof Error ? error.message : String(error) };
 }
 
 function applyTaskMutations(original: string, request: TaskWriteRequest): { candidate: string; operations: TaskOperationSummary[] } {
