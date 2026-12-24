@@ -213,7 +213,7 @@ async function loadSyncProviderContext(repoRoot: string, shared: VerificationSha
   if (earlyReturn) return { earlyReturn };
 
   return {
-    isUserOwned: loaded.ok && loaded.value.snapshot.metadata?.ownerType === "User",
+    isUserOwned: loaded.ok && loaded.value.snapshot.metadata?.ownerType == "User",
     hasTriage: platformContext.capabilities.triage,
     hasPush: platformContext.capabilities.push,
     provider: loaded.ok ? loaded.value.provider : null,
@@ -442,7 +442,7 @@ function checkCommentMarker(context: AuditContext, remoteData: RemoteData, share
         return shared.failResult(CHECK_TYPE, `Issue #${context.issueNumber} summary comment ordering is not provable`, "check_failed");
       }
       const summarySequence = comment.createdSequence;
-      if (!managed.every((candidate: IssueComment) => summarySequence! >= candidate.createdSequence!)) {
+      if (!managed.every((candidate: IssueComment) => Number(summarySequence) >= candidate.createdSequence!)) {
         return shared.failResult(CHECK_TYPE, `Issue #${context.issueNumber} summary comment is not last among task-managed comments`, "check_failed");
       }
     }
