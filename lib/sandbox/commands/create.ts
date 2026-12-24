@@ -82,6 +82,8 @@ import { sandboxCoreBindMounts } from '../mounts.ts';
 import { materializeSandboxGitMetadata } from '../git-metadata.ts';
 import { removeWorktreeDir } from '../managed-fs.ts';
 import { createCleanPermit, inspectWorktree } from '../worktree-safety.ts';
+import { assertGitWorktreeBinding } from '../../git/worktree-identity.ts';
+import { discoverExactContainer } from '../engines/docker-exact-discovery.ts';
 import {
   assertSandboxTaskSource,
   finalizeSandboxControlManifest,
@@ -1147,8 +1149,11 @@ export async function create(
   let worktreeCreated = false;
   let worktreeAddAttempted = false;
   let createdBranch = false;
-  let rollbackEligible = true;
   let containerPublished = false;
+  let failedContainerId: string | null = null;
+  const failedLease: { current: ReturnType<typeof acquireSandboxControlReplacement> | null } = { current: null };
+  let failureControlRootOwned = false;
+  let failureWorkspaceViewRoot: string | null = null;
   let createdHead: string | null = null;
   const shareCommon = shareCommonDir(effectiveConfig);
   const shareBranch = shareBranchDir(effectiveConfig, branch);
@@ -1350,6 +1355,7 @@ export async function create(
           let replacementLeaseHeld = true;
           let replacementCutover: ReturnType<typeof beginSandboxControlReplacement> | null = null;
           try {
+            assertGitWorktreeBinding(effectiveConfig.repoRoot, worktree, branch);
             const recoveryResult = await recoverSandboxControlReplacement(controlPaths.root, replacementLease);
             const previousProjectInitCommandDigest = readProjectInitCommandDigest(controlPaths.root);
             const hadExistingControlRoot = hadControlRootBeforeAcquire || recoveryResult === 'restored';
@@ -1728,9 +1734,9 @@ export async function create(
                   effectiveConfig.imageName
                   ], { noInput: true });
               };
-              rollbackEligible = false;
               const dockerRunId = runContainer();
               createdContainerRef = dockerRunId.trim();
+              failedContainerId = createdContainerRef;
               const validateAndFinalizeContainer = (): void => {
                 const containerId = runEngineTaskCommand(engine, 'docker', [
                   'inspect', '--format', '{{.Id}}', dockerRunId.trim()
@@ -1778,20 +1784,21 @@ export async function create(
 
               createdTmpfsSeedPlan = tmpfsSeedPlan;
             } catch (error) {
-              const removeFailedContainer = (): void => {
-                if (createdContainerRef) {
+              if (createdContainerRef) {
+                const observed = discoverExactContainer(engine, createdContainerRef);
+                if (observed.state === 'found'
+                  && observed.labels[sandboxLabel(effectiveConfig)] === ''
+                  && observed.labels[sandboxBranchLabel(effectiveConfig)] === branch
+                  && observed.labels[sandboxWorkspaceModeLabel(effectiveConfig)] === target.workspace.mode
+                  && observed.labels[sandboxRuntimeCapabilityLabel(effectiveConfig)] === capabilityPlan.runtimeSignature
+                  && (target.workspace.mode !== 'task-bound'
+                    || observed.labels[sandboxTaskIdLabel(effectiveConfig)] === target.workspace.taskId)) {
                   runSafeEngine(engine, 'docker', ['stop', createdContainerRef], { stdio: ['ignore', 'pipe', 'pipe'] });
                   runSafeEngine(engine, 'docker', ['rm', createdContainerRef], { stdio: ['ignore', 'pipe', 'pipe'] });
                 }
-                if (!hadExistingControlRoot) removeDirRecursive(control.root);
-              };
-              removeFailedContainer();
-              try {
-                const remaining = runEngine(engine, 'docker', ['ps', '-a', '--format', '{{.Names}}']);
-                rollbackEligible = !remaining.split('\n').includes(container);
-              } catch {
-                // Keep the worktree when container absence cannot be confirmed.
               }
+              failureControlRootOwned = !hadExistingControlRoot;
+              failureWorkspaceViewRoot = workspaceView.root;
 
               try {
                 replacementCutover && await recoverSandboxControlReplacement(control.root, replacementLease);
@@ -1799,8 +1806,6 @@ export async function create(
               } catch {
                 // Preserve the cutover state for the next explicit recreate to recover.
               }
-              removeDirRecursive(workspaceView.root);
-
               throw error;
             }
           } finally {
@@ -1938,10 +1943,14 @@ export async function create(
           return 'Container started';
           } catch (error) {
             if (replacementLeaseHeld) {
-              try {
-                replacementLease.release();
-              } catch {
-                // Preserve the original cutover failure and its evidence.
+              if (!containerPublished) {
+                failedLease.current = replacementLease;
+              } else {
+                try {
+                  replacementLease.release();
+                } catch {
+                  // Preserve the original cutover failure and its evidence.
+                }
               }
             }
             throw error;
@@ -1951,29 +1960,74 @@ export async function create(
     ]);
   } catch (error) {
     const residuals: string[] = [];
-    if (rollbackEligible && worktreeCreated && ownedWorktreeDir) {
+    if (!containerPublished && worktreeCreated && ownedWorktreeDir) {
+      let rollbackLease: ReturnType<typeof acquireSandboxControlReplacement> | null = null;
+      let worktreeRemoved = false;
+      const controlRootExisted = fs.existsSync(controlPaths.root);
       try {
+        rollbackLease = failedLease.current ?? acquireSandboxControlReplacement(controlPaths.root);
+        rollbackLease.assertOwned();
+        if (fs.existsSync(controlPaths.manifestPath)) {
+          throw new Error('control identity exists; ownership cannot be confirmed');
+        }
+        let remaining: string[];
+        try {
+          remaining = runEngine(engine, 'docker', ['ps', '-a', '--format', '{{.Names}}'])
+            .split('\n').map((name) => name.trim()).filter(Boolean);
+        } catch (cause) {
+          throw new Error('container absence could not be confirmed', { cause });
+        }
+        if (containerNameCandidates(effectiveConfig, branch).some((name) => remaining.includes(name))) {
+          throw new Error('container absence could not be confirmed');
+        }
+        if (failedContainerId !== null && discoverExactContainer(engine, failedContainerId).state !== 'absent') {
+          throw new Error('container identity absence could not be confirmed');
+        }
         const inspection = inspectWorktree(worktree);
         if (inspection.status !== 'clean' || inspection.snapshot.branch !== branch
           || !createdHead || inspection.snapshot.head !== createdHead) {
           throw new Error('worktree identity or clean state could not be confirmed');
         }
+        const ignored = run('git', ['-C', worktree, 'ls-files', '--others', '--ignored', '--exclude-standard', '-z'], { noInput: true });
+        if (ignored) throw new Error(`ignored files retained: ${ignored.split('\0').map((name) => JSON.stringify(name)).join(', ')}`);
+        rollbackLease.assertOwned();
         removeWorktreeDir(effectiveConfig.repoRoot, effectiveConfig.worktreeBase, worktree,
           createCleanPermit(inspection.snapshot));
+        worktreeRemoved = true;
+        if (failedLease.current && failureControlRootOwned) {
+          rollbackLease.assertOwned();
+          if (failureWorkspaceViewRoot) removeDirRecursive(failureWorkspaceViewRoot);
+          for (const name of fs.readdirSync(controlPaths.root)) {
+            if (name !== 'replacement.json') removeDirRecursive(path.join(controlPaths.root, name));
+          }
+        }
       } catch (cleanupError) {
-        residuals.push(`worktree retained at ${worktree}: ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`);
+        const detail = cleanupError instanceof Error ? cleanupError.message : String(cleanupError);
+        residuals.push(worktreeRemoved
+          ? `worktree removed; control cleanup failed at ${controlPaths.root}: ${detail}`
+          : `worktree retained at ${worktree}: ${detail}`);
+      } finally {
+        if (rollbackLease) {
+          try {
+            rollbackLease.release();
+            if (!controlRootExisted || (failedLease.current && failureControlRootOwned)) fs.rmdirSync(controlPaths.root);
+          } catch {
+            // Preserve non-empty or concurrently acquired control roots.
+          }
+        }
       }
-    } else if (rollbackEligible && worktreeAddAttempted && fs.existsSync(worktree)) {
+      failedLease.current = null;
+    } else if (!containerPublished && worktreeAddAttempted && fs.existsSync(worktree)) {
       residuals.push(`worktree ownership is unconfirmed; retained at ${worktree}`);
-    } else if (rollbackEligible && ownedWorktreeDir && fs.existsSync(worktree)) {
+    } else if (!containerPublished && ownedWorktreeDir && fs.existsSync(worktree)) {
       try {
         fs.rmdirSync(worktree);
       } catch (cleanupError) {
         residuals.push(`worktree directory retained at ${worktree}: ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`);
       }
     }
-    if (!rollbackEligible && !containerPublished && ownedWorktreeDir && worktreeCreated) {
-      residuals.push(`worktree retained at ${worktree}: container absence could not be confirmed`);
+    if (failedLease.current) {
+      try { failedLease.current.release(); } catch { /* Preserve the original failure. */ }
     }
     if (!containerPublished && createdBranch) {
       residuals.push(`new branch '${branch}' retained: safe concurrent deletion could not be guaranteed`);

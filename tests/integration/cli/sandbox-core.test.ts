@@ -742,6 +742,91 @@ void test("sandbox create keeps a clean runtime-only workspace and does not moun
   }
 });
 
+void test("failed create preserves ignored files written by checkout hooks", onPlatforms("linux", "darwin", "win32"), () => {
+  const tmpDir = createTempDir("agent-infra-create-ignored-");
+  try {
+    const fixture = writeSandboxEngineFixture(tmpDir, { project: "demo" });
+    fs.writeFileSync(path.join(fixture.repoDir, ".gitignore"), "private.local\n", "utf8");
+    execFileSync("git", ["-C", fixture.repoDir, "add", ".gitignore", ".agents/.airc.json"], { env: gitSafeEnv() });
+    execFileSync("git", ["-C", fixture.repoDir, "-c", "user.name=Sandbox Test", "-c", "user.email=test@example.com", "commit", "-m", "initial"], { env: gitSafeEnv() });
+    const hook = path.join(fixture.repoDir, ".git", "hooks", "post-checkout");
+    fs.writeFileSync(hook, "#!/bin/sh\nprintf 'preserve\\n' > private.local\n", { mode: 0o755 });
+    fs.chmodSync(hook, 0o755);
+    const result = spawnSandboxCli(fixture, tmpDir, ["create", "feature/ignored", "--no-refresh"], { DOCKER_EXIT_FOR_RUN: "1" });
+    assert.notEqual(result.status, 0);
+    const worktree = path.join(tmpDir, ".agent-infra", "worktrees", "demo", "feature..ignored");
+    assert.equal(fs.readFileSync(path.join(worktree, "private.local"), "utf8"), "preserve\n");
+    assert.match(result.stderr, /private\.local/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+void test("failed create holds its replacement lease while checking rollback", onPlatforms("linux", "darwin"), () => {
+  const tmpDir = createTempDir("agent-infra-create-lease-");
+  try {
+    const fixture = writeSandboxEngineFixture(tmpDir, { project: "demo" });
+    fs.writeFileSync(path.join(fixture.repoDir, "tracked.txt"), "initial\n", "utf8");
+    execFileSync("git", ["-C", fixture.repoDir, "add", "tracked.txt", ".agents/.airc.json"], { env: gitSafeEnv() });
+    execFileSync("git", ["-C", fixture.repoDir, "-c", "user.name=Sandbox Test", "-c", "user.email=test@example.com", "commit", "-m", "initial"], { env: gitSafeEnv() });
+    const realGit = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+    const leaseModule = new URL("../../../dist/lib/sandbox/control/lifecycle.js", import.meta.url).href;
+    const controlRoot = sandboxControlPaths({ base: path.join(tmpDir, ".agent-infra", "sandbox-control"), project: "demo", container: "demo-dev-feature..lease", identity: { mode: "branch-only" } }).root;
+    const marker = path.join(tmpDir, "lease-result");
+    const shim = path.join(fixture.binDir, "git-shim.cjs");
+    fs.writeFileSync(shim, `const fs = require('node:fs');
+const cp = require('node:child_process');
+(async () => {
+  const args = process.argv.slice(2);
+  if (args.includes('status') && args.includes('--porcelain=v2')) {
+    try { const m = await import(${JSON.stringify(leaseModule)}); const l = m.acquireSandboxControlReplacement(${JSON.stringify(controlRoot)}); fs.writeFileSync(${JSON.stringify(marker)}, 'acquired'); l.release(); }
+    catch (e) { fs.writeFileSync(${JSON.stringify(marker)}, String(e.message)); }
+  }
+  const r = cp.spawnSync(${JSON.stringify(realGit)}, args, { stdio: 'inherit', env: process.env });
+  process.exit(r.status ?? 1);
+})();
+`, "utf8");
+    writeNodeCommandShim(path.join(fixture.binDir, "git"), shim);
+    const result = spawnSandboxCli(fixture, tmpDir, ["create", "feature/lease", "--no-refresh"], { DOCKER_EXIT_FOR_RUN: "1" });
+    assert.notEqual(result.status, 0);
+    assert.equal(fs.readFileSync(marker, "utf8"), "SANDBOX_CONTROL_REPLACEMENT_BUSY");
+    assert.equal(fs.existsSync(path.join(tmpDir, ".agent-infra", "worktrees", "demo", "feature..lease")), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+void test("failed create preserves a container with an unverified identity", onPlatforms("linux", "darwin", "win32"), () => {
+  const tmpDir = createTempDir("agent-infra-create-container-identity-");
+  try {
+    const fixture = writeSandboxEngineFixture(tmpDir, { project: "demo" });
+    fs.writeFileSync(path.join(fixture.repoDir, "tracked.txt"), "initial\n", "utf8");
+    execFileSync("git", ["-C", fixture.repoDir, "add", "tracked.txt", ".agents/.airc.json"], { env: gitSafeEnv() });
+    execFileSync("git", ["-C", fixture.repoDir, "-c", "user.name=Sandbox Test", "-c", "user.email=test@example.com", "commit", "-m", "initial"], { env: gitSafeEnv() });
+    const dockerScript = path.join(fixture.binDir, "docker.js");
+    const source = fs.readFileSync(dockerScript, "utf8");
+    const expected = "Config: { Labels: inspectLabels(id) }";
+    assert.ok(source.includes(expected));
+    const hiddenName = "if (args[0] === 'ps') {";
+    assert.ok(source.includes(hiddenName));
+    fs.writeFileSync(dockerScript, source.replace(expected, "Config: { Labels: { unrelated: 'identity' } }")
+      .replace(hiddenName, `${hiddenName} process.exit(0);`));
+    const containerId = "f".repeat(64);
+    const result = spawnSandboxCli(fixture, tmpDir, ["create", "feature/identity", "--no-refresh"], {
+      DOCKER_INSPECT_IDS: JSON.stringify({ [containerId]: "invalid-id" })
+    });
+    assert.notEqual(result.status, 0);
+    const calls = fixture.readDockerCalls();
+    assert.ok(calls.some((args) => args[0] === "container" && args[1] === "inspect"));
+    assert.ok(!calls.some((args) => ["stop", "rm"].includes(args[0] ?? "") && args.includes(containerId)));
+    const worktree = path.join(tmpDir, ".agent-infra", "worktrees", "demo", "feature..identity");
+    assert.equal(fs.readFileSync(path.join(worktree, "tracked.txt"), "utf8"), "initial\n");
+    assert.match(result.stderr, /container identity absence could not be confirmed/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 void test("failed sandbox creation retains its worktree when container absence is unknown", () => {
   const tmpDir = createTempDir("agent-infra-create-unknown-container-");
   try {
