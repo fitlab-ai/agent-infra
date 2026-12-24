@@ -19,7 +19,6 @@ import {
   collectSandboxRecoverySnapshot,
   ensureSandboxReady,
   prepareTmpfsMounts,
-  worktreeProbeForEngine,
   type SandboxRecoverySnapshot
 } from "../../../lib/sandbox/recovery.ts";
 import type { SandboxConfig } from "../../../lib/sandbox/config.ts";
@@ -1112,19 +1111,27 @@ void test("hard recovery failure requires explicit container replacement authori
   }
 });
 
-void test("WSL2 worktree probes run Git inside WSL with an engine path", () => {
+void test("WSL2 recreation snapshots use host Git before and after failure", async () => {
+  const tmpDir = createTempDir("agent-infra-wsl-host-probe-");
+  const config = recoveryFixtureConfig(tmpDir);
   const calls: Array<{ cmd: string; args: string[] }> = [];
-  const probe = worktreeProbeForEngine("wsl2", (cmd, args, opts) => {
-    calls.push({ cmd, args });
-    return spawnSync(process.execPath, ["--version"], opts);
-  });
-
-  probe("git", ["-C", "C:\\repo\\feature", "status"], { encoding: "utf8" });
-
-  assert.deepEqual(calls, [{
-    cmd: "wsl.exe",
-    args: ["--exec", "git", "-C", "/mnt/c/repo/feature", "status"]
-  }]);
+  try {
+    await assert.rejects(() => ensureSandboxReady({
+      config, engine: "wsl2", branch: "feature/demo", row: null,
+      allowRecreate: true, forceRecreate: true,
+      recreate: async () => { throw new Error("replacement failed"); },
+      writeWarning: () => {},
+      deps: { probe: (cmd, args, opts) => {
+        calls.push({ cmd, args });
+        return spawnSync(cmd, args, opts);
+      } }
+    }), /replacement failed/);
+    assert.ok(calls.length >= 4);
+    assert.ok(calls.every(({ cmd }) => cmd === "git"));
+    assert.ok(calls.every(({ args }) => args[1] === path.join(config.worktreeBase, "feature..demo")));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
 
 void test("task-bound recovery keeps the branch-only code and recommends the full task id", async () => {

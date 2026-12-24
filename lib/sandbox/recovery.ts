@@ -38,7 +38,7 @@ import {
   type SandboxWorkspaceReference
 } from './workspace-identity.ts';
 import { inspectWorktree, type WorktreeSnapshot } from './worktree-safety.ts';
-import { commandForEngine, runEngine, runOkEngine, runProbe, runVerboseEngine } from './shell.ts';
+import { runEngine, runOkEngine, runProbe, runVerboseEngine } from './shell.ts';
 import {
   declaredTmpfsSeedEntries,
   resolveTools,
@@ -152,24 +152,6 @@ type RecoveryCommandDeps = {
   ensureControlBroker?: () => void | Promise<void>;
   probe?: typeof runProbe;
 };
-
-export function worktreeProbeForEngine(
-  engine: string,
-  probe: typeof runProbe = runProbe
-): typeof runProbe {
-  return (cmd, args, opts = {}) => {
-    const engineArgs = [...args];
-    if (engine === 'wsl2' && cmd === 'git') {
-      for (let index = 0; index < engineArgs.length - 1; index += 1) {
-        if (engineArgs[index] === '-C') {
-          engineArgs[index + 1] = toEnginePath(engine, engineArgs[index + 1]!);
-        }
-      }
-    }
-    const command = commandForEngine(engine, cmd, engineArgs);
-    return probe(command.cmd, command.args, opts);
-  };
-}
 
 type EnsureSandboxReadyParams = {
   config: SandboxConfig;
@@ -1440,7 +1422,7 @@ function prepareSandboxReplacement(params: EnsureSandboxReadyParams, warnings: s
       `SANDBOX_RECOVERY_WORKTREE_SNAPSHOT_INVALID: expected exactly one existing worktree for '${params.branch}', found ${existingWorktrees.length}. ${remediation}`
     );
   }
-  const worktreeProbe = worktreeProbeForEngine(params.engine, deps?.probe);
+  const worktreeProbe = deps?.probe ?? runProbe;
   const beforeInspection = inspectWorktree(existingWorktrees[0]!, { probe: worktreeProbe });
   if (beforeInspection.status === 'failed') {
     throw new Error(`SANDBOX_RECOVERY_WORKTREE_SNAPSHOT_INVALID: ${beforeInspection.message}`);

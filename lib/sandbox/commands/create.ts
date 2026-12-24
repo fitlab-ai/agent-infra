@@ -80,6 +80,8 @@ import { inspectSandboxControlContainer } from '../control/container-identity.ts
 import { hostJoin, toEnginePath, volumeArg } from '../engines/wsl2-paths.ts';
 import { sandboxCoreBindMounts } from '../mounts.ts';
 import { materializeSandboxGitMetadata } from '../git-metadata.ts';
+import { removeWorktreeDir } from '../managed-fs.ts';
+import { createCleanPermit, inspectWorktree } from '../worktree-safety.ts';
 import {
   assertSandboxTaskSource,
   finalizeSandboxControlManifest,
@@ -1141,7 +1143,13 @@ export async function create(
     return worktreeCandidates.find((candidate) => fs.existsSync(candidate)) ?? worktreeCandidates[0] ?? '';
   };
   const worktree = selectWorktree();
+  let ownedWorktreeDir = false;
   let worktreeCreated = false;
+  let worktreeAddAttempted = false;
+  let createdBranch = false;
+  let rollbackEligible = true;
+  let containerPublished = false;
+  let createdHead: string | null = null;
   const shareCommon = shareCommonDir(effectiveConfig);
   const shareBranch = shareBranchDir(effectiveConfig, branch);
   const preparedDockerfile = prepareDockerfile(effectiveConfig, capabilityPlan.image);
@@ -1250,11 +1258,8 @@ export async function create(
       {
         title: 'Setting up git worktree',
         task: (message: (text: string) => void) => {
-          if (fs.existsSync(worktree)) {
-            if (fs.readdirSync(worktree).length > 0) {
-              return `Worktree exists at ${worktree}`;
-            }
-            removeDirRecursive(worktree);
+          if (fs.existsSync(worktree) && fs.readdirSync(worktree).length > 0) {
+            return `Worktree exists at ${worktree}`;
           }
 
           const branchExists = runOk('git', [
@@ -1266,31 +1271,24 @@ export async function create(
             `refs/heads/${branch}`
           ], { stdio: ['ignore', 'pipe', 'pipe'] });
 
+          fs.mkdirSync(path.dirname(worktree), { recursive: true });
+          if (!fs.existsSync(worktree)) {
+            fs.mkdirSync(worktree);
+            ownedWorktreeDir = true;
+          }
           if (branchExists) {
             message(`Using existing branch '${branch}'...`);
-            runEngineTaskCommand(engine, 'git', [
-              '-C',
-              toEnginePath(engine, effectiveConfig.repoRoot),
-              'worktree',
-              'add',
-              toEnginePath(engine, worktree),
-              branch
-            ]);
-            worktreeCreated = true;
           } else {
             message(`Creating branch '${branch}' from '${baseBranch}'...`);
-            runEngineTaskCommand(engine, 'git', [
-              '-C',
-              toEnginePath(engine, effectiveConfig.repoRoot),
-              'worktree',
-              'add',
-              '-b',
-              branch,
-              toEnginePath(engine, worktree),
-              baseBranch
-            ]);
-            worktreeCreated = true;
+            run('git', ['-C', effectiveConfig.repoRoot, 'branch', branch, baseBranch], { noInput: true });
+            createdBranch = true;
           }
+          worktreeAddAttempted = true;
+          run('git', [
+            '-C', effectiveConfig.repoRoot, 'worktree', 'add', worktree, branch
+          ], { noInput: true });
+          worktreeCreated = true;
+          createdHead = run('git', ['-C', worktree, 'rev-parse', '--verify', 'HEAD'], { noInput: true });
 
           return `Worktree ready at ${worktree}`;
         }
@@ -1730,6 +1728,7 @@ export async function create(
                   effectiveConfig.imageName
                   ], { noInput: true });
               };
+              rollbackEligible = false;
               const dockerRunId = runContainer();
               createdContainerRef = dockerRunId.trim();
               const validateAndFinalizeContainer = (): void => {
@@ -1771,6 +1770,7 @@ export async function create(
               validateAndFinalizeContainer();
               replacementLease.clearQuiescing();
               await startSandboxControlBroker(effectiveConfig.repoRoot, control.manifestPath);
+              containerPublished = true;
               if (replacementCutover) {
                 commitSandboxControlReplacement(control.root, replacementLease);
                 replacementCutover = null;
@@ -1786,6 +1786,12 @@ export async function create(
                 if (!hadExistingControlRoot) removeDirRecursive(control.root);
               };
               removeFailedContainer();
+              try {
+                const remaining = runEngine(engine, 'docker', ['ps', '-a', '--format', '{{.Names}}']);
+                rollbackEligible = !remaining.split('\n').includes(container);
+              } catch {
+                // Keep the worktree when container absence cannot be confirmed.
+              }
 
               try {
                 replacementCutover && await recoverSandboxControlReplacement(control.root, replacementLease);
@@ -1943,6 +1949,40 @@ export async function create(
         }
       }
     ]);
+  } catch (error) {
+    const residuals: string[] = [];
+    if (rollbackEligible && worktreeCreated && ownedWorktreeDir) {
+      try {
+        const inspection = inspectWorktree(worktree);
+        if (inspection.status !== 'clean' || inspection.snapshot.branch !== branch
+          || !createdHead || inspection.snapshot.head !== createdHead) {
+          throw new Error('worktree identity or clean state could not be confirmed');
+        }
+        removeWorktreeDir(effectiveConfig.repoRoot, effectiveConfig.worktreeBase, worktree,
+          createCleanPermit(inspection.snapshot));
+      } catch (cleanupError) {
+        residuals.push(`worktree retained at ${worktree}: ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`);
+      }
+    } else if (rollbackEligible && worktreeAddAttempted && fs.existsSync(worktree)) {
+      residuals.push(`worktree ownership is unconfirmed; retained at ${worktree}`);
+    } else if (rollbackEligible && ownedWorktreeDir && fs.existsSync(worktree)) {
+      try {
+        fs.rmdirSync(worktree);
+      } catch (cleanupError) {
+        residuals.push(`worktree directory retained at ${worktree}: ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`);
+      }
+    }
+    if (!rollbackEligible && !containerPublished && ownedWorktreeDir && worktreeCreated) {
+      residuals.push(`worktree retained at ${worktree}: container absence could not be confirmed`);
+    }
+    if (!containerPublished && createdBranch) {
+      residuals.push(`new branch '${branch}' retained: safe concurrent deletion could not be guaranteed`);
+    }
+    if (residuals.length > 0) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`${message}\n${residuals.join('\n')}`, { cause: error });
+    }
+    throw error;
   } finally {
     preparedDockerfile.cleanup();
   }
