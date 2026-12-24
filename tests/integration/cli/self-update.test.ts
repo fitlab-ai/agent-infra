@@ -172,8 +172,59 @@ void test("Windows npm.cmd works when Node and global package directories are se
       encoding: "utf8"
     });
 
-    assert.equal(result.status, 0);
-    assert.deepEqual(readCalls(callsPath).at(-1), ["update", "--global", "@fitlab-ai/agent-infra"]);
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    assert.deepEqual(readCalls(callsPath), [
+      ["prefix", "--global"],
+      ["root", "--global"],
+      ["update", "--global", "@fitlab-ai/agent-infra"]
+    ]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("Windows npm.cmd supports an ampersand in its directory", onPlatforms("win32"), () => {
+  const root = createTempDir("agent-infra-self-update-win-meta-");
+  try {
+    const prefix = path.join(root, "AppData", "npm");
+    const install = copyInstall(prefix);
+    const nodeHome = path.join(root, "Program Files & Tools", "nodejs");
+    const managerScript = path.join(root, "npm-manager.cjs");
+    const callsPath = path.join(root, "npm-calls.jsonl");
+    makeManagerScript(managerScript, prefix, path.join(prefix, "node_modules"), 0);
+    writeNodeCommandShim(path.join(nodeHome, "npm"), managerScript);
+    const result = spawnSync(process.execPath, [install.entry, "update"], {
+      cwd: root,
+      env: { ...process.env, Path: nodeHome, PATH: nodeHome, PATHEXT: ".COM;.EXE;.BAT;.CMD", SELF_UPDATE_CALLS: callsPath },
+      encoding: "utf8"
+    });
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    assert.deepEqual(readCalls(callsPath), [
+      ["prefix", "--global"], ["root", "--global"], ["update", "--global", "@fitlab-ai/agent-infra"]
+    ]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("Windows self-update reports an unsafe npm.cmd path without running it", onPlatforms("win32"), () => {
+  const root = createTempDir("agent-infra-self-update-win-invalid-");
+  try {
+    const prefix = path.join(root, "AppData", "npm");
+    const install = copyInstall(prefix);
+    const nodeHome = path.join(root, "node^js");
+    const managerScript = path.join(root, "npm-manager.cjs");
+    const callsPath = path.join(root, "npm-calls.jsonl");
+    makeManagerScript(managerScript, prefix, path.join(prefix, "node_modules"), 0);
+    writeNodeCommandShim(path.join(nodeHome, "npm"), managerScript);
+    const result = spawnSync(process.execPath, [install.entry, "update"], {
+      cwd: root,
+      env: { ...process.env, Path: nodeHome, PATH: nodeHome, PATHEXT: ".COM;.EXE;.BAT;.CMD", SELF_UPDATE_CALLS: callsPath },
+      encoding: "utf8"
+    });
+    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+    assert.match(result.stderr, /npm prefix --global failed/i);
+    assert.deepEqual(readCalls(callsPath), []);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

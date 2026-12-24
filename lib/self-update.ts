@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync as spawnCrossPlatform } from 'cross-spawn';
 
 import { err, info, ok } from './log.ts';
 import { needsShell, resolveCommandFromAbsolutePath } from './command-resolution.ts';
@@ -147,11 +148,17 @@ function resolveManager(
 function defaultRun(command: readonly string[], platform: NodeJS.Platform): CommandResult {
   const [file, ...args] = command;
   if (!file) return { status: null, error: new Error('run: missing command') };
-  const result = spawnSync(file, args, {
-    encoding: 'utf8',
-    shell: needsShell(file, platform),
-    stdio: ['ignore', 'pipe', 'pipe']
-  });
+  let result;
+  try {
+    const run = needsShell(file, platform) ? spawnCrossPlatform : spawnSync;
+    result = run(file, args, {
+      encoding: 'utf8',
+      shell: false,
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+  } catch (error) {
+    return { status: null, error: error instanceof Error ? error : new Error(String(error)) };
+  }
   return {
     status: result.status,
     signal: result.signal,
