@@ -812,6 +812,7 @@ void test("failed create preserves a container with an unverified identity", onP
     fs.writeFileSync(dockerScript, source.replace(expected, "Config: { Labels: { unrelated: 'identity' } }")
       .replace(hiddenName, `${hiddenName} process.exit(0);`));
     const containerId = "f".repeat(64);
+    const initialContent = fs.readFileSync(path.join(fixture.repoDir, "tracked.txt"), "utf8").replaceAll("\r\n", "\n");
     const result = spawnSandboxCli(fixture, tmpDir, ["create", "feature/identity", "--no-refresh"], {
       DOCKER_INSPECT_IDS: JSON.stringify({ [containerId]: "invalid-id" })
     });
@@ -820,7 +821,7 @@ void test("failed create preserves a container with an unverified identity", onP
     assert.ok(calls.some((args) => args[0] === "container" && args[1] === "inspect"));
     assert.ok(!calls.some((args) => ["stop", "rm"].includes(args[0] ?? "") && args.includes(containerId)));
     const worktree = path.join(tmpDir, ".agent-infra", "worktrees", "demo", "feature..identity");
-    assert.equal(fs.readFileSync(path.join(worktree, "tracked.txt"), "utf8"), "initial\n");
+    assert.equal(fs.readFileSync(path.join(worktree, "tracked.txt"), "utf8").replaceAll("\r\n", "\n"), initialContent);
     assert.match(result.stderr, /container identity absence could not be confirmed/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -834,13 +835,14 @@ void test("failed sandbox creation retains its worktree when container absence i
     fs.writeFileSync(path.join(fixture.repoDir, "tracked.txt"), "initial\n", "utf8");
     execFileSync("git", ["-C", fixture.repoDir, "add", "tracked.txt", ".agents/.airc.json"], { env: gitSafeEnv() });
     execFileSync("git", ["-C", fixture.repoDir, "-c", "user.name=Sandbox Test", "-c", "user.email=test@example.com", "commit", "-m", "initial"], { env: gitSafeEnv() });
+    const initialContent = fs.readFileSync(path.join(fixture.repoDir, "tracked.txt"), "utf8").replaceAll("\r\n", "\n");
     const result = spawnSandboxCli(fixture, tmpDir, ["create", "feature/unknown-container", "--no-refresh"], {
       DOCKER_EXIT_FOR_RUN: "1", DOCKER_EXIT_FOR_PS: "1"
     });
     assert.notEqual(result.status, 0);
     assert.ok(fixture.readDockerCalls().some((args) => args[0] === "run"), result.stderr);
     const worktree = path.join(tmpDir, ".agent-infra", "worktrees", "demo", "feature..unknown-container");
-    assert.equal(fs.readFileSync(path.join(worktree, "tracked.txt"), "utf8"), "initial\n");
+    assert.equal(fs.readFileSync(path.join(worktree, "tracked.txt"), "utf8").replaceAll("\r\n", "\n"), initialContent);
     assert.equal(execFileSync("git", ["-C", worktree, "branch", "--show-current"], { encoding: "utf8", env: gitSafeEnv() }).trim(), "feature/unknown-container");
     assert.match(result.stderr, /container absence could not be confirmed/);
   } finally {
@@ -894,8 +896,8 @@ void test("failed sandbox creation preserves an existing dirty worktree", () => 
     assert.equal(fs.readFileSync(path.join(worktree, "tracked.txt"), "utf8"), "staged\nunstaged\n");
     assert.equal(fs.readFileSync(path.join(worktree, "untracked.txt"), "utf8"), "keep\n");
     const controlRoot = sandboxControlPaths({ base: path.join(tmpDir, ".agent-infra", "sandbox-control"), project: "demo", container: "demo-dev-feature..dirty", identity: { mode: "branch-only" } }).root;
-    assert.ok(fs.existsSync(controlRoot) && result.stderr.includes(`control directory retained at ${controlRoot}:`)
-      && result.stderr.includes("Command failed: docker"), result.stderr);
+    assert.ok(fs.existsSync(controlRoot) && result.stderr.includes(`control directory retained at ${controlRoot}:`), result.stderr);
+    assert.match(result.stderr, /Command failed: [^\r\n]*docker(?:\.cmd)?(?:\s|$)/i);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

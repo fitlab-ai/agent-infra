@@ -1119,7 +1119,7 @@ void test("WSL2 recreation snapshots use host Git before and after failure", asy
     await assert.rejects(() => ensureSandboxReady({
       config, engine: "wsl2", branch: "feature/demo", row: null,
       allowRecreate: true, forceRecreate: true,
-      recreate: async () => { throw new Error("replacement failed"); },
+      recreate: () => Promise.reject(new Error("replacement failed")),
       writeWarning: () => {},
       deps: { probe: (cmd, args, opts) => {
         calls.push({ cmd, args });
