@@ -2029,6 +2029,9 @@ export async function create(
     if (failedLease.current) {
       try { failedLease.current.release(); } catch { /* Preserve the original failure. */ }
     }
+    if (failureControlRootOwned && fs.existsSync(controlPaths.root)) {
+      residuals.push(`control directory retained at ${controlPaths.root}: safe cleanup was not completed`);
+    }
     if (!containerPublished && createdBranch) {
       residuals.push(`new branch '${branch}' retained: safe concurrent deletion could not be guaranteed`);
     }

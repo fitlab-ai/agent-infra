@@ -893,6 +893,9 @@ void test("failed sandbox creation preserves an existing dirty worktree", () => 
     assert.equal(execFileSync("git", ["-C", worktree, "rev-parse", "HEAD"], { encoding: "utf8", env: gitSafeEnv() }), head);
     assert.equal(fs.readFileSync(path.join(worktree, "tracked.txt"), "utf8"), "staged\nunstaged\n");
     assert.equal(fs.readFileSync(path.join(worktree, "untracked.txt"), "utf8"), "keep\n");
+    const controlRoot = sandboxControlPaths({ base: path.join(tmpDir, ".agent-infra", "sandbox-control"), project: "demo", container: "demo-dev-feature..dirty", identity: { mode: "branch-only" } }).root;
+    assert.ok(fs.existsSync(controlRoot) && result.stderr.includes(`control directory retained at ${controlRoot}:`)
+      && result.stderr.includes("Command failed: docker"), result.stderr);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
