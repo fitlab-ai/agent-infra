@@ -144,8 +144,6 @@ jobs:
             platform: arm64_golden_gate
           - os: macos-26
             platform: arm64_tahoe
-          - os: macos-15
-            platform: arm64_sequoia
     steps:
       - name: Configure brew tap
         run: |
@@ -213,12 +211,12 @@ jobs:
           path: ./bottles
           merge-multiple: true
 
-      - name: Require all three bottles
+      - name: Require both bottles
         run: |
           COUNT=$(find ./bottles -name '*.bottle.json' | wc -l | tr -d ' ')
-          echo "Found $COUNT bottle JSON files (expected 3)"
-          if [ "$COUNT" -ne 3 ]; then
-            echo "::error::Expected 3 bottle JSON files but found $COUNT"
+          echo "Found $COUNT bottle JSON files (expected 2)"
+          if [ "$COUNT" -ne 2 ]; then
+            echo "::error::Expected 2 bottle JSON files but found $COUNT"
             exit 1
           fi
 
