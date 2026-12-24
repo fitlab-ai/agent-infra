@@ -27,11 +27,11 @@ function validateBaseRef(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && !value.startsWith('refs/') && REF_RE.test(value);
 }
 
-function invalid(field: string, value: unknown): DeliveryTargetResult {
+function invalid(field: string, value: string | undefined): DeliveryTargetResult {
   return { ok: false, code: 'DELIVERY_TARGET_INVALID', message: `${field} is invalid: ${String(value ?? '')}` };
 }
 
-function selectDeliveryTarget(input: DeliveryTargetBindingInput): { remote: unknown; baseRef: unknown } {
+function selectDeliveryTarget(input: DeliveryTargetBindingInput): { remote: string | undefined; baseRef: string | undefined } {
   return {
     remote: input.existing?.remote ?? input.explicit?.remote ?? input.defaults?.remote,
     baseRef: input.existing?.baseRef ?? input.explicit?.baseRef ?? input.defaults?.baseRef
@@ -48,7 +48,7 @@ function deliveryTargetConflict(input: DeliveryTargetBindingInput): DeliveryTarg
   return null;
 }
 
-function validateSelectedDeliveryTarget(selected: { remote: unknown; baseRef: unknown }): DeliveryTargetResult {
+function validateSelectedDeliveryTarget(selected: { remote: string | undefined; baseRef: string | undefined }): DeliveryTargetResult {
   const { remote, baseRef } = selected;
   if (!validateRemote(remote)) return invalid('delivery remote', remote);
   if (!validateBaseRef(baseRef)) return invalid('delivery base ref', baseRef);

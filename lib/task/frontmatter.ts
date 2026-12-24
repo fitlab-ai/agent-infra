@@ -222,7 +222,7 @@ function updateTaskFrontmatter(
     throw new FrontmatterError('MUTATION_INVALID', 'frontmatter set must be an object');
   }
   const entries = Object.entries(set);
-  if (!Array.isArray(remove)) {
+  if (!(Array.isArray as (value: unknown) => boolean)(remove)) {
     throw new FrontmatterError('MUTATION_INVALID', 'frontmatter remove must be an array');
   }
   const removeSet = new Set(remove);

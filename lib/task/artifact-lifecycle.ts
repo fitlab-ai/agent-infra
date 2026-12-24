@@ -91,7 +91,7 @@ type ArtifactInventoryResult = {
   taskId: string | null;
   taskDir: string | null;
   taskState: TaskWorkspaceState | null;
-  family: ArtifactFamily | string;
+  family: string;
   artifacts: readonly ArtifactIdentity[];
   completed: readonly ArtifactIdentity[];
   latest: ArtifactIdentity | null;

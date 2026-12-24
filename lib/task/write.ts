@@ -210,23 +210,16 @@ function failure(
 }
 
 function errorDetails(error: unknown, fallback: TaskWriteErrorCode): TaskWriteError {
-  if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string') {
-    return {
-      code: error.code as TaskWriteErrorCode,
-      message: error instanceof Error ? error.message : String(error)
-    };
-  }
-  return {
-    code: fallback,
-    message: error instanceof Error ? error.message : String(error)
-  };
+  const code = error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+    ? error.code as TaskWriteErrorCode : fallback;
+  return { code, message: error instanceof Error ? error.message : String(error) };
 }
 
 function applyTaskMutations(original: string, request: TaskWriteRequest): { candidate: string; operations: TaskOperationSummary[] } {
   let candidate = original;
   const operations: TaskOperationSummary[] = [];
   parseTypedTaskFrontmatter(original);
-  if (!Array.isArray(request.mutations)) {
+  if (!(Array.isArray as (value: unknown) => boolean)(request.mutations)) {
     throw Object.assign(new Error('mutations must be an array'), { code: 'MUTATION_INVALID' });
   }
   for (const [index, mutation] of request.mutations.entries()) {
@@ -354,8 +347,7 @@ function resolveWriteTask(request: TaskWriteRequest, options: TaskWriteOptions) 
 }
 
 function validatedWriteMetadata(options: TaskWriteOptions): TaskWriteMetadata {
-  let metadata: TaskWriteMetadata;
-  metadata = (options.metadataProvider ?? captureTaskWriteMetadata)();
+  const metadata = (options.metadataProvider ?? captureTaskWriteMetadata)();
   if (
     !metadata ||
     typeof metadata.timestamp !== 'string' ||

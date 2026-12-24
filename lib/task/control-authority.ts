@@ -285,7 +285,7 @@ function parseFinalizationOperation(args: readonly string[]): TaskControlOperati
   const values = parseValues(args, 2, FINALIZATION_FLAGS);
   const agent = normalizeAgentToken(value(values, '--agent') ?? '');
   if (!agent) operationInvalid('finalization agent is invalid');
-  return { family: 'task-finalization', request: { taskRef: args[0]!, intent: 'complete', agent } };
+  return { family: 'task-finalization', request: { taskRef: args[0], intent: 'complete', agent } };
 }
 
 function buildLifecycleRequest(taskRef: string, intent: string, agent: string, values: Record<string, string | boolean>): TaskLifecycleControlRequest {

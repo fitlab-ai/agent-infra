@@ -6,9 +6,10 @@ export type ControlRecoveryOutcome = 'not-executed' | 'in-progress' | 'success' 
 export function parseControlOutput(output: string | null): Record<string, unknown> | null {
   if (output === null) return null;
   try {
-    const value = JSON.parse(output);
+    const value: unknown = JSON.parse(output);
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-    return value.result && typeof value.result === 'object' && !Array.isArray(value.result) ? value.result : value;
+    const record = value as Record<string, unknown>;
+    return record.result && typeof record.result === 'object' && !Array.isArray(record.result) ? record.result as Record<string, unknown> : record;
   } catch { return null; }
 }
 

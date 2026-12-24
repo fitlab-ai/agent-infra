@@ -7,6 +7,10 @@ import { parseArtifactName } from './artifact-name.ts';
 import type { ArtifactFamily } from './artifact-lifecycle.ts';
 import { resolveTaskRef } from './resolve-ref.ts';
 import type { TaskWorkspaceState } from './resolve-ref.ts';
+import type { VerificationCheckResult } from './verification-types.ts';
+
+type VerificationCheckView = Partial<VerificationCheckResult>;
+type VerificationPayload = VerificationCheckView & { gate?: string; checks?: VerificationCheckView[]; skill?: string; summary?: string };
 
 type VerificationEvent =
   | 'analyze.awaiting-input' | 'analyze.completed'
@@ -28,12 +32,12 @@ type VerificationSpec = {
 type VerificationInvocation = {
   status: 'pass' | 'fail' | 'blocked';
   exitCode: 0 | 1 | 2;
-  payload: Record<string, unknown>;
+  payload: VerificationPayload;
 };
 type TaskVerificationResult = {
   status: 'pass' | 'fail' | 'blocked' | 'failed';
   changed: false;
-  event: VerificationEvent | string;
+  event: string;
   requestRef: string;
   taskId: string | null;
   taskDir: string | null;
@@ -46,7 +50,7 @@ type TaskVerificationResult = {
 };
 type VerificationOptions = {
   repoRoot?: string;
-  engine?: (input: Parameters<typeof verifyInProcess>[0]) => Record<string, unknown> | Promise<Record<string, unknown>>;
+  engine?: (input: Parameters<typeof verifyInProcess>[0]) => VerificationPayload | Promise<VerificationPayload>;
 };
 
 const gate = (skill: string, expectedState: VerificationSpec['expectedState'], artifactFamily?: ArtifactFamily): VerificationSpec => ({
@@ -148,13 +152,13 @@ function isHumanExemptionNotice(id: unknown, message: unknown): boolean {
     && /\bPRC-\d+\s*:/.test(message);
 }
 
-function appendVerificationWarnings(lines: string[], check: Record<string, unknown>, id: unknown): void {
+function appendVerificationWarnings(lines: string[], check: VerificationCheckView, id: string | undefined): void {
   if (Array.isArray(check.warnings)) {
-    for (const warning of check.warnings) if (typeof warning === 'string') lines.push(`Warning: ${id} - ${warning}`);
+    for (const warning of check.warnings) if (typeof warning === 'string') lines.push(`Warning: ${String(id)} - ${warning}`);
   }
 }
 
-function appendVerificationCheck(lines: string[], check: Record<string, unknown>): void {
+function appendVerificationCheck(lines: string[], check: VerificationCheckView): void {
   const rawStatus = check.status;
   const effectiveStatus = check.effectiveStatus ?? rawStatus;
   const isSoftWarning = (rawStatus === 'fail' || rawStatus === 'blocked') && effectiveStatus === 'pass';
@@ -167,10 +171,10 @@ function appendVerificationCheck(lines: string[], check: Record<string, unknown>
   appendVerificationWarnings(lines, check, id);
   if (effectiveStatus === 'pass' && !isSoftWarning && !isHumanNotice) return;
   lines.push(isSoftWarning
-    ? `Warning: ${id} (${rawStatus === 'blocked' ? `raw BLOCKED; ` : ''}${reason}) - ${message}; ${action}`
+    ? `Warning: ${String(id)} (${rawStatus === 'blocked' ? `raw BLOCKED; ` : ''}${reason}) - ${message}; ${action}`
     : isHumanNotice
-      ? `Notice: ${id} - ${message}; ${action}`
-      : `  [${statusLabel(effectiveStatus)}] ${id} (${reason}) - ${message}; ${action}`);
+      ? `Notice: ${String(id)} - ${message}; ${action}`
+      : `  [${statusLabel(effectiveStatus)}] ${String(id)} (${reason}) - ${message}; ${action}`);
 }
 
 function renderTaskVerification(result: TaskVerificationResult): string {
@@ -178,7 +182,7 @@ function renderTaskVerification(result: TaskVerificationResult): string {
   const target = `${result.event}${result.artifact ? ` (${result.artifact})` : ''}`;
   const lines = [`Verification: ${result.status} | Target: ${target} | Skill: ${result.skill}`];
   const checks = result.invocations.flatMap(({ payload }) => {
-    if (Array.isArray(payload.checks)) return payload.checks as Array<Record<string, unknown>>;
+    if ((Array.isArray as (value: unknown) => boolean)(payload.checks)) return payload.checks!;
     return [payload];
   });
   const counts = {
@@ -194,4 +198,4 @@ function renderTaskVerification(result: TaskVerificationResult): string {
 }
 
 export { VERIFICATION_CATALOG, renderTaskVerification, verifyTaskEvent };
-export type { TaskVerificationResult, VerificationEvent, VerificationInvocation, VerificationOptions, VerificationSpec };
+export type { TaskVerificationResult, VerificationEvent, VerificationInvocation, VerificationOptions, VerificationSpec, VerificationCheckView };

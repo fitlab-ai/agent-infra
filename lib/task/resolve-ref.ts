@@ -64,7 +64,7 @@ function detectRepoRoot(): string {
 
 function readShortIdLength(repoRoot: string): number {
   try {
-    const cfg = JSON.parse(fs.readFileSync(path.join(repoRoot, '.agents', '.airc.json'), 'utf8'));
+    const cfg = JSON.parse(fs.readFileSync(path.join(repoRoot, '.agents', '.airc.json'), 'utf8')) as { task?: { shortIdLength?: unknown } | null } | null;
     const v = cfg?.task?.shortIdLength;
     if (typeof v === 'number' && Number.isFinite(v) && v >= 1) return v;
   } catch {

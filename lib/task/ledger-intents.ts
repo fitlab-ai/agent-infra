@@ -211,7 +211,6 @@ function applyReworkUpsert(intent: Extract<LedgerIntent, { kind: 'rework-intent-
 type RebuildPending = { entityId: string; rebuilt: ReworkIntent } | LedgerIntentResult;
 
 function rebuildPending(intent: Extract<LedgerIntent, { kind: 'rework-intent-rebuild' }>, { resolved, content, rows }: LedgerContext, next: ReworkIntent[], now: string): RebuildPending {
-  let entityId: string;
   const finding = rows.find((row) => row.id === intent.findingId);
   if (!finding || finding.severity === 'decision' || finding.evidence.split('#')[0] !== intent.sourceArtifact) return failed(intent, 'LEDGER_IDENTITY_CONFLICT', 'rebuild binding does not match a review finding', resolved.taskId);
   if (intent.classification === 'human-decision' && finding.status !== 'needs-human-decision') {
@@ -227,14 +226,14 @@ function rebuildPending(intent: Extract<LedgerIntent, { kind: 'rework-intent-reb
   const actualHash = createHash('sha256').update(fs.readFileSync(sourcePath)).digest('hex');
   if (actualHash !== intent.sourceSha256) return failed(intent, 'LEDGER_IDENTITY_CONFLICT', 'rebuild source artifact hash does not match', resolved.taskId);
   const max = next.reduce((value, row) => Math.max(value, Number(row.intentId.slice(3))), 0);
-  entityId = `RI-${max + 1}`;
+  const entityId = `RI-${max + 1}`;
   const reviewContent = fs.readFileSync(sourcePath, 'utf8');
   const classification = intent.classification!;
   if (!(classification in CLASSIFICATION_TARGET)) return failed(intent, 'LEDGER_PAYLOAD_INVALID', 'rebuild classification is invalid', resolved.taskId);
   const evidenceBlock = findingEvidence(reviewContent, finding.evidence);
   if (!evidenceBlock) return failed(intent, 'LEDGER_EVIDENCE_INVALID', `finding evidence anchor '${finding.evidence}' was not found`, resolved.taskId);
   const rebuilt: ReworkIntent = {
-    intentId: entityId, findingId: intent.findingId!, sourceArtifact: intent.sourceArtifact!, sourceSha256: intent.sourceSha256!,
+    intentId: entityId, findingId: intent.findingId!, sourceArtifact: intent.sourceArtifact!, sourceSha256: intent.sourceSha256,
     target: CLASSIFICATION_TARGET[classification], classification,
     evidenceDigest: semanticDigest(evidenceBlock),
     taskFactDigest: taskFactDigest(resolved.taskDir, content), status: 'pending', declaredAt: now, consumedAt: ''
@@ -294,7 +293,6 @@ type RowChange = { before: LedgerRow | null; after: LedgerRow };
 type RowResult = RowChange | LedgerIntentResult;
 
 function prepareFinding(intent: Extract<LedgerIntent, { kind: 'finding-upsert' }>, { resolved, rows }: LedgerContext): RowResult {
-  let before: LedgerRow | null;
   let after: LedgerRow;
   const identity = parseArtifactName(intent.reviewArtifact);
   if (identity?.family !== `review-${intent.stage}` || !Number.isInteger(intent.ordinal) || intent.ordinal < 1 || !['blocker', 'major', 'minor'].includes(intent.severity)) {
@@ -306,7 +304,7 @@ function prepareFinding(intent: Extract<LedgerIntent, { kind: 'finding-upsert' }
   }
   const artifactRows = rows.filter((row) => row.stage === intent.stage && row.id.startsWith(`${PREFIX[intent.stage]}-`) && row.evidence.startsWith(`${intent.reviewArtifact}#`));
   if (artifactRows.length < intent.ordinal - 1) return failed(intent, 'LEDGER_IDENTITY_CONFLICT', 'finding ordinals must be submitted in order', resolved.taskId);
-  before = artifactRows[intent.ordinal - 1] ?? null;
+  const before = artifactRows[intent.ordinal - 1] ?? null;
   if (before) {
     if (before.severity !== intent.severity || before.evidence !== evidence || before.status !== 'open') {
       return failed(intent, 'LEDGER_IDENTITY_CONFLICT', 'finding identity conflicts with the existing open row', resolved.taskId, before.id);
@@ -323,13 +321,12 @@ function prepareFinding(intent: Extract<LedgerIntent, { kind: 'finding-upsert' }
 }
 
 function prepareDecision(intent: Extract<LedgerIntent, { kind: 'decision-upsert' }>, { resolved, rows }: LedgerContext): RowResult {
-  let before: LedgerRow | null;
   let after: LedgerRow;
   if (!/^HD-[1-9]\d*$/.test(intent.id) || !['analysis', 'plan', 'code'].includes(intent.stage) || parseArtifactName(intent.artifact)?.family !== intent.stage) {
     return failed(intent, 'LEDGER_PAYLOAD_INVALID', 'decision id, stage, or artifact is invalid', resolved.taskId, intent.id);
   }
   const evidence = `${intent.artifact}#${intent.id}`;
-  before = rows.find((row) => row.id === intent.id) ?? null;
+  const before = rows.find((row) => row.id === intent.id) ?? null;
   if (before) {
     if (before.stage !== intent.stage || before.round !== '-' || before.severity !== 'decision' || before.status !== 'needs-human-decision' || before.evidence !== evidence) {
       return failed(intent, 'LEDGER_IDENTITY_CONFLICT', `decision id '${intent.id}' conflicts with an existing row`, resolved.taskId, intent.id);
@@ -372,8 +369,7 @@ function reviewFinding(intent: Extract<LedgerIntent, { kind: 'finding-review' }>
 }
 
 function prepareFindingChange(intent: Extract<LedgerIntent, { kind: 'finding-respond' | 'finding-review' }>, { resolved, rows }: LedgerContext): RowResult {
-  let before: LedgerRow | null;
-  before = rows.find((row) => row.id === intent.id) ?? null;
+  const before = rows.find((row) => row.id === intent.id) ?? null;
   if (!before || !/^(AN|PL|CD)-[1-9]\d*$/.test(before.id)) return failed(intent, 'LEDGER_NOT_FOUND', `finding '${intent.id}' was not found`, resolved.taskId, intent.id);
   const evidence = normalizedEvidence(intent.evidence);
   if (!evidence || /[\r\n]/.test(evidence)) return failed(intent, 'LEDGER_EVIDENCE_INVALID', 'evidence must be a non-empty single line', resolved.taskId, intent.id);

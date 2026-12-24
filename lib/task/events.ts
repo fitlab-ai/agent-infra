@@ -70,7 +70,7 @@ type TaskEventErrorCode =
   | 'MANUAL_VALIDATION_TRANSACTION_IDENTITY_MISMATCH' | 'MANUAL_VALIDATION_TRANSACTION_PHASE_INVALID'
   | ArtifactErrorCode | TaskWriteErrorCode;
 type TaskEventRequest = {
-  taskRef: string; event: TaskEventName | string; agent: string; dryRun?: boolean;
+  taskRef: string; event: string; agent: string; dryRun?: boolean;
   initiator?: TriggerInitiator; requestId?: string; reasonCode?: TriggerReason;
   sourceFinding?: string; sourceArtifact?: string; sourceSha256?: string;
   round?: number; question?: number; artifact?: string; fixFor?: string; implementationInput?: string;
@@ -568,14 +568,18 @@ function replayCompletionReceipts(
   if (!recordedFact) {
     return { ok: false, message: 'started lifecycle input context is missing and no matching completion fact exists for replay' };
   }
-  const expected = recordedFact.lifecycleInputs;
+  const expected: unknown = recordedFact.lifecycleInputs;
   if (!Array.isArray(expected)
-    || expected.some((input) => !input || typeof input.name !== 'string' || !parseArtifactName(input.name)
-      || typeof input.sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(input.sha256))) {
+    || (expected as unknown[]).some((input) => {
+      const row = input as { name?: unknown; sha256?: unknown } | null | undefined;
+      return !row || typeof row.name !== 'string' || !parseArtifactName(row.name)
+        || typeof row.sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(row.sha256);
+    })) {
     return { ok: false, message: 'matching completion fact does not record a valid lifecycle input set for replay' };
   }
+  const verified = expected as Array<{ name: string; sha256: string }>;
   const actual = existingReceipts.map((receipt) => ({ name: receipt.input, sha256: receipt.inputSha256 }));
-  if (expected.length !== actual.length || expected.some((input) => !actual.some((receipt) => receipt.name === input.name && receipt.sha256 === input.sha256))) {
+  if (verified.length !== actual.length || verified.some((input) => !actual.some((receipt) => receipt.name === input.name && receipt.sha256 === input.sha256))) {
     return { ok: false, message: 'existing input receipts do not match the complete input receipt set recorded at completion' };
   }
   for (const receipt of existingReceipts) {
@@ -589,12 +593,13 @@ function replayCompletionReceipts(
   return { ok: true, receipts: existingReceipts };
 }
 
-function validReceiptInput(input: { name: string; sha256: string }): boolean {
-  return typeof input?.name === 'string' && typeof input?.sha256 === 'string';
+function validReceiptInput(input: unknown): input is { name: string; sha256: string } {
+  const row = input as { name?: unknown; sha256?: unknown } | null | undefined;
+  return typeof row?.name === 'string' && typeof row?.sha256 === 'string';
 }
 
 function buildInputReceipts(
-  inputs: Array<{ name: string; sha256: string }>, taskDir: string, content: string,
+  inputs: unknown[], taskDir: string, content: string,
   artifact: ArtifactIdentity, completedAt: string, event: string
 ): { ok: true; receipts: readonly ArtifactReceipt[] } | { ok: false; message: string } {
   const receipts: ArtifactReceipt[] = [];
@@ -636,13 +641,13 @@ function buildCompletionReceipt(
       : family === 'code' ? 'code.completed'
         : `${family}.completed`;
   const existingReceipts = parseArtifactReceipts(content).rows.filter((row) => row.output === artifact.name);
-  let inputs: Array<{ name: string; sha256: string }>;
+  let inputs: unknown[];
   try {
     const raw = frontmatter.lifecycle_input_relations;
     if (typeof raw !== 'string') {
       return replayCompletionReceipts(request, artifact, frontmatter, existingReceipts, taskDir);
     }
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) throw new Error('started lifecycle input context is invalid');
     inputs = parsed;
   } catch (error) { return { ok: false, message: `invalid lifecycle input context: ${error instanceof Error ? error.message : String(error)}` }; }

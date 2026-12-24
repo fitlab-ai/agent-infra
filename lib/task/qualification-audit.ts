@@ -202,7 +202,7 @@ function taskInputSection(content: string, aliases: readonly string[]): string |
 }
 
 function stripTaskInputSection(content: string, aliases: readonly string[]): string {
-  let result = stripSectionAtLevel(content, aliases, 3);
+  const result = stripSectionAtLevel(content, aliases, 3);
   return stripSectionAtLevel(result, aliases, 2);
 }
 
@@ -336,7 +336,7 @@ function parseQualificationAudit(content: string): { ok: true; audit: Qualificat
     }
     const constraintDependencies = dependencies.map((row) => {
       if (!/^C-[1-9]\d*$/.test(row.constraint_id ?? '') || !/^[a-f0-9]{64}$/i.test(row.constraint_digest ?? '') || !ROLES.includes(row.role as QualificationRole) || !row.evidence?.trim()) throw new Error(`invalid qualification constraint dependency '${row.constraint_id ?? ''}'`);
-      return { constraintId: row.constraint_id!, constraintDigest: row.constraint_digest!, role: row.role as QualificationRole, evidence: row.evidence! };
+      return { constraintId: row.constraint_id!, constraintDigest: row.constraint_digest!, role: row.role as QualificationRole, evidence: row.evidence };
     });
     const candidateQualifications = qualifications.map((row) => {
       const parsed: CandidateQualification = { candidateId: row.candidate_id ?? '', status: row.status as CandidateStatus, impact: row.impact ?? '', constraintIds: canonicalList(row.constraint_ids ?? ''), evidence: row.evidence ?? '' };

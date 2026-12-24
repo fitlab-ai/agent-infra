@@ -42,7 +42,7 @@ function parseDecisionDetailBlocks(content: string): DecisionDetailBlock[] {
     ));
     const end = next?.start ?? content.length;
     return {
-      id: heading.text.match(DECISION_ID)![0]!,
+      id: heading.text.match(DECISION_ID)![0],
       heading: heading.text,
       canonical: /\[needs-human-decision\]/i.test(heading.text),
       start: heading.start,

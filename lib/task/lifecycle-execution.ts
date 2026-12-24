@@ -18,7 +18,7 @@ export function lifecycleExecutions(content: string): LifecycleExecution[] {
     const state: unknown = JSON.parse(value);
     if (!state || typeof state !== 'object' || !('version' in state) || state.version !== 1 || !('open' in state) || !Array.isArray(state.open)) throw new Error('invalid lifecycle execution state');
     return state.open.map((item: unknown) => {
-      if (!item || typeof item !== 'object' || !('family' in item) || typeof item.family !== 'string' || ![...Object.values(labels), 'manual-validation', 'other'].includes(item.family as ExecutionFamily) || !('agent' in item) || typeof item.agent !== 'string' || !('startedAt' in item) || typeof item.startedAt !== 'string') throw new Error('invalid lifecycle execution identity');
+      if (!item || typeof item !== 'object' || !('family' in item) || typeof item.family !== 'string' || ![...Object.values(labels), 'manual-validation', 'other'].includes(item.family) || !('agent' in item) || typeof item.agent !== 'string' || !('startedAt' in item) || typeof item.startedAt !== 'string') throw new Error('invalid lifecycle execution identity');
       return item as LifecycleExecution;
     });
   }
@@ -30,12 +30,15 @@ export function prReviewExecution(content: string): PrReviewExecution {
   const value = parseTypedTaskFrontmatter(content).lifecycle_execution;
   if (value === undefined) return { open: null, terminals: [] };
   if (typeof value !== 'string') throw new Error('invalid lifecycle execution state');
-  const state = JSON.parse(value);
+  const state = JSON.parse(value) as { version: unknown; open: unknown; prReview?: unknown };
   if (state.version !== 1 || !Array.isArray(state.open)) throw new Error('invalid lifecycle execution state');
-  const pr = state.prReview ?? { open: null, terminals: [] };
-  const valid = (item: any) => item && typeof item.artifact === 'string' && typeof item.head === 'string' && typeof item.agent === 'string';
-  if (!Array.isArray(pr.terminals) || (pr.open !== null && (!valid(pr.open) || typeof pr.open.startedAt !== 'string')) || !pr.terminals.every((item: any) => valid(item) && typeof item.note === 'string')) throw new Error('invalid PR review execution state');
-  return pr;
+  const pr = (state.prReview ?? { open: null, terminals: [] }) as { open: unknown; terminals: unknown };
+  const valid = (item: unknown): item is { artifact: string; head: string; agent: string } => {
+    const candidate = item as { artifact?: unknown; head?: unknown; agent?: unknown } | null | undefined;
+    return Boolean(candidate && typeof candidate.artifact === 'string' && typeof candidate.head === 'string' && typeof candidate.agent === 'string');
+  };
+  if (!Array.isArray(pr.terminals) || (pr.open !== null && (!valid(pr.open) || typeof (pr.open as { startedAt?: unknown }).startedAt !== 'string')) || !pr.terminals.every((item: unknown) => valid(item) && typeof (item as { note?: unknown }).note === 'string')) throw new Error('invalid PR review execution state');
+  return pr as PrReviewExecution;
 }
 export function serializeLifecycleExecution(open: readonly LifecycleExecution[], content?: string, prReview?: PrReviewExecution): string {
   const pr = prReview ?? (content ? prReviewExecution(content) : { open: null, terminals: [] });

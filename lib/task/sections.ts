@@ -83,7 +83,7 @@ function parseTable(
 ): ParsedTable | null {
   validateAliases(input.sectionAliases, 'table section aliases');
   if (
-    !Array.isArray(input.columns) || input.columns.length === 0 ||
+    !(Array.isArray as (value: unknown) => boolean)(input.columns) || input.columns.length === 0 ||
     input.columns.some((column) => !column || /[\r\n|]/.test(column)) ||
     new Set(input.columns).size !== input.columns.length
   ) {
@@ -194,7 +194,7 @@ function findSectionRange(content: string, aliases: readonly string[], level: 2 
 }
 
 function validateAliases(aliases: readonly string[], name: string): void {
-  if (!Array.isArray(aliases) || aliases.length === 0 || aliases.some((alias) => !alias || /[\r\n]/.test(alias))) {
+  if (!(Array.isArray as (value: unknown) => boolean)(aliases) || aliases.length === 0 || aliases.some((alias) => !alias || /[\r\n]/.test(alias))) {
     throw new DocumentMutationError('MUTATION_INVALID', `${name} must contain headings`);
   }
   if (new Set(aliases).size !== aliases.length) {
@@ -345,7 +345,7 @@ function replaceCellToken(raw: string, value: string): string {
 function validateTableMutationShape(mutation: TableRowMutation): string {
   validateAliases(mutation.sectionAliases, 'table section aliases');
   if (
-    !Array.isArray(mutation.columns) ||
+    !(Array.isArray as (value: unknown) => boolean)(mutation.columns) ||
     mutation.columns.length === 0 ||
     mutation.columns.some((column) => !column || /[\r\n|]/.test(column)) ||
     new Set(mutation.columns).size !== mutation.columns.length ||

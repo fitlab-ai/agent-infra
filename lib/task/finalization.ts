@@ -25,7 +25,7 @@ import {
 import { enumerateAllTaskDirs, resolveTaskRef } from './resolve-ref.ts';
 import { inspectShortIdRegistry } from './short-id.ts';
 import { verifyTaskEvent } from './verification.ts';
-import type { TaskVerificationResult } from './verification.ts';
+import type { TaskVerificationResult, VerificationCheckView } from './verification.ts';
 import { projectFinalizationWarning } from './workflow-warning-intents.ts';
 import {
   mergeOperationWarnings,
@@ -241,7 +241,7 @@ function validWarning(value: unknown): value is FinalizationWarning {
 
 function validReceiptError(value: unknown): boolean {
   return value === null || (typeof value === 'object' && !Array.isArray(value)
-    && Object.keys(value as object).sort().join('\0') === ['code', 'message', 'retryable'].join('\0')
+    && Object.keys(value).sort().join('\0') === ['code', 'message', 'retryable'].join('\0')
     && typeof (value as Record<string, unknown>).code === 'string'
     && typeof (value as Record<string, unknown>).message === 'string'
     && typeof (value as Record<string, unknown>).retryable === 'boolean');
@@ -372,10 +372,12 @@ function verificationStep(result: TaskVerificationResult): TaskFinalizationStep 
     changed: false,
     error: result.status === 'pass' ? null : verificationFailure(result),
     warnings: result.invocations.flatMap(({ payload }) => {
-      const checks = Array.isArray(payload.checks) ? payload.checks : [payload];
-      return checks.flatMap((check) => {
-        if (!check || typeof check !== 'object' || !Array.isArray(check.warnings)) return [];
-        return check.warnings.filter((message: unknown): message is string => typeof message === 'string').map((message: string) => ({
+      const checks: VerificationCheckView[] = (Array.isArray as (value: unknown) => boolean)(payload.checks) ? payload.checks! : [payload];
+      return checks.flatMap((item) => {
+        if (!item || typeof item !== 'object') return [];
+        const check = item;
+        if (!Array.isArray(check.warnings)) return [];
+        return (check.warnings as unknown[]).filter((message: unknown): message is string => typeof message === 'string').map((message: string) => ({
           code: 'VERIFICATION_DIAGNOSTIC', message, retryable: true, step: 'verification',
           target: typeof check.checkId === 'string' ? check.checkId : String(check.type ?? 'check'), severity: 'IMPORTANT' as const
         }));
@@ -1223,7 +1225,7 @@ async function finishPreparation(taskId: string, request: TaskFinalizationReques
   const currentProjection = (): TaskCompletionProjection | undefined => projection
     ? previewTaskCompletion(taskId, request.agent, {
       repoRoot,
-      metadataProvider: () => ({ timestamp: projection!.timestamp, agentInfraVersion: projection!.agentInfraVersion })
+      metadataProvider: () => ({ timestamp: projection.timestamp, agentInfraVersion: projection.agentInfraVersion })
     })
     : undefined;
 
@@ -1231,7 +1233,7 @@ async function finishPreparation(taskId: string, request: TaskFinalizationReques
     ? { status: 'no-op', changed: false, error: null }
     : { status: 'skipped', changed: false, error: null };
 
-  let summary = receipt.summary === 'pending'
+  const summary = receipt.summary === 'pending'
     ? await syncPendingSummary({ repoRoot, taskId, agent: request.agent, receipt, commentSync })
     : { receipt, step: { status: 'no-op', changed: false, error: null }, changed: false, error: null };
   receipt = summary.receipt;

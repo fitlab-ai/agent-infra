@@ -82,7 +82,7 @@ function markerEntries(content: string, scanned: VisibleMarkdown): Array<{ marke
     const match = line.text.match(/<!--\s*(artifact-section:[^\s>]+)\s*-->/g);
     if (!match) continue;
     for (const raw of match) {
-      const marker = raw.match(/artifact-section:[^\s>]+/)![0]!;
+      const marker = raw.match(/artifact-section:[^\s>]+/)![0];
       const offset = line.text.indexOf(raw);
       entries.push({
         marker,

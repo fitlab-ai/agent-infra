@@ -58,7 +58,7 @@ function assertProposalKeys(value: unknown, keys: readonly string[], label: stri
 function parseConstraintProposal(value: unknown): QualificationConstraintProposal {
   const row = assertProposalKeys(value, ['constraintId', 'statement', 'status', 'authority', 'source', 'evidence', 'derivedFrom', 'approvalEvidence'], 'constraint proposal');
   for (const key of ['constraintId', 'statement', 'status', 'authority', 'source', 'evidence', 'approvalEvidence']) {
-    if (typeof row[key] !== 'string' || /[\r\n]/.test(row[key] as string)) throw new Error(`constraint proposal '${key}' must be a single-line string`);
+    if (typeof row[key] !== 'string' || /[\r\n]/.test(row[key])) throw new Error(`constraint proposal '${key}' must be a single-line string`);
   }
   if (!/^C-[1-9]\d*$/.test(row.constraintId as string)) throw new Error(`constraint proposal id '${row.constraintId as string}' is invalid`);
   if (row.status === 'confirmed' || !['derived', 'assumption', 'open', 'conflicted', 'superseded'].includes(row.status as string)) throw new Error('proposal cannot write confirmed constraint status');
