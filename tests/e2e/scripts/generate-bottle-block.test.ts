@@ -8,7 +8,7 @@ import { createTempDir, filePath } from "../../helpers.ts";
 
 const scriptPath = filePath(".github/scripts/generate-bottle-block.mjs");
 const rootUrl = "https://github.com/fitlab-ai/agent-infra/releases/download/v0.6.2";
-const platforms = ["arm64_golden_gate", "arm64_tahoe", "arm64_sequoia"];
+const platforms = ["arm64_golden_gate", "arm64_tahoe"];
 
 function bottleJson(platform: string, sha256: string, options: { rootUrl?: string; cellar?: string } = {}) {
   return {
@@ -113,10 +113,9 @@ void test("generate-bottle-block fails when root URLs disagree", () => {
   withTempDir((dir) => {
     writeBottles(dir, ["arm64_tahoe"]);
     fs.writeFileSync(
-      path.join(dir, "agent-infra--0.6.2.arm64_sequoia.bottle.json"),
-      JSON.stringify(bottleJson("arm64_sequoia", "2".repeat(64), { rootUrl: `${rootUrl}-other` }), null, 2),
+      path.join(dir, "agent-infra--0.6.2.arm64_golden_gate.bottle.json"),
+      JSON.stringify(bottleJson("arm64_golden_gate", "2".repeat(64), { rootUrl: `${rootUrl}-other` }), null, 2),
     );
-    writeBottles(dir, ["arm64_golden_gate"]);
 
     const result = runScript(["--bottles", dir]);
 

@@ -117,8 +117,6 @@ jobs:
             platform: arm64_golden_gate
           - os: macos-26
             platform: arm64_tahoe
-          - os: macos-15
-            platform: arm64_sequoia
     steps:
       - name: Wait for Homebrew tap formula bottle block
         shell: bash

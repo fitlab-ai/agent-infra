@@ -265,8 +265,7 @@ void test("project release skill runs local entropy-check without distributing i
 
 const homebrewPlatforms = [
   { os: "xcode-27", platform: "arm64_golden_gate" },
-  { os: "macos-26", platform: "arm64_tahoe" },
-  { os: "macos-15", platform: "arm64_sequoia" }
+  { os: "macos-26", platform: "arm64_tahoe" }
 ];
 
 void test("post-release-smoke workflow verifies npm and brew install channels", () => {
