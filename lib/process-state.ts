@@ -112,6 +112,7 @@ export function getProcessStartTime(
   try {
     const output = execNoInput(query.command, query.args, {
       encoding: 'utf8',
+      windowsHide: true,
       env: platform === 'darwin' ? { ...process.env, LC_ALL: 'C', LANG: 'C', TZ: 'UTC' } : process.env
     }).trim();
     return parseQueriedStartTime(output, platform);
@@ -159,6 +160,7 @@ export function getProcessIdentityState(
   try {
     const output = (runtime.execFileSync ?? execNoInput)(query.command, query.args, {
       encoding: 'utf8',
+      windowsHide: true,
       env: platform === 'darwin' ? { ...process.env, LC_ALL: 'C', LANG: 'C', TZ: 'UTC' } : process.env
     }).trim();
     const startTime = parseQueriedStartTime(output, platform);

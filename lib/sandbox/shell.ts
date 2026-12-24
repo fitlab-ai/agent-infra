@@ -192,8 +192,8 @@ export function runInteractiveEngine(engine: string, cmd: string, args: string[]
 export function runProbe(cmd: string, args: string[], opts: RunProbeOptions = {}): SpawnSyncReturns<string | Buffer> {
   const { spawnFn = spawnSync, ...commandOpts } = opts;
   const resolved = resolveCommand(cmd);
-  return spawnFn(resolved, args, commandOptions(resolved, normalizeOptions(
-    { encoding: 'utf8', ...commandOpts },
-    commandOpts.stdio ?? ['pipe', 'pipe', 'pipe']
-  )));
+  return spawnFn(resolved, args, commandOptions(resolved, {
+    ...normalizeOptions({ encoding: 'utf8', ...commandOpts }, commandOpts.stdio ?? ['pipe', 'pipe', 'pipe']),
+    windowsHide: true
+  }));
 }

@@ -124,6 +124,7 @@ export async function prepareSandboxControlExecution(params: {
     {
       cwd: params.manifest.repoRoot,
       detached: process.platform !== 'win32',
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       env: {
         ...safeEnv(process.env),

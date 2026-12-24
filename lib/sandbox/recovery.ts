@@ -350,7 +350,7 @@ export async function startSandboxControlBroker(repoRoot: string, manifestPath: 
     child = spawn(
       process.execPath,
       nodeEntryArgs(internalCli, ['sandbox-control', 'serve', '--manifest', manifestPath]),
-      { cwd: repoRoot, detached: true, stdio: 'ignore' }
+      { cwd: repoRoot, detached: true, stdio: 'ignore', windowsHide: true }
     );
   } finally {
     releaseStartup();
