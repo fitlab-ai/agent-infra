@@ -164,19 +164,19 @@ export function getProcessIdentityState(
       env: platform === 'darwin' ? { ...process.env, LC_ALL: 'C', LANG: 'C', TZ: 'UTC' } : process.env
     }).trim();
     const startTime = parseQueriedStartTime(output, platform);
-    if (startTime === null) return recheckDarwinProcessExit(identity.pid, platform, probePid);
+    if (startTime === null) return recheckProcessExit(identity.pid, platform, probePid);
     return startTime === identity.startTime ? 'alive' : 'dead';
   } catch {
-    return recheckDarwinProcessExit(identity.pid, platform, probePid);
+    return recheckProcessExit(identity.pid, platform, probePid);
   }
 }
 
-function recheckDarwinProcessExit(
+function recheckProcessExit(
   pid: number,
   platform: NodeJS.Platform,
   probePid: (pid: number) => void
 ): ProcessIdentityState {
-  if (platform !== 'darwin') return 'unknown';
+  if (platform !== 'darwin' && platform !== 'win32') return 'unknown';
   try {
     probePid(pid);
     return 'unknown';
