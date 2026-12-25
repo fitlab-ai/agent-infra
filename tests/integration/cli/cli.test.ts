@@ -9,6 +9,24 @@ import { pathToFileURL } from "node:url";
 import { createTempDir, CLI_PATH, INTERNAL_CLI_PATH, cliArgs, envWithPrependedPath, escapeRegExp, exists, filePath, read, supportsPosixModeBits, writeNodeCommandShim } from "../../helpers.ts";
 import { AGENT_CLIENT_IDS } from "../../../lib/agent-clients/types.ts";
 
+type InitConfig = {
+  project: string;
+  org: string;
+  platform: { type: string };
+  templateVersion: string;
+  skills: { sources: { type: string; path: string }[]; registrations: { name: string; type: "project" | "local"; path: string }[] };
+  templates?: { sources: { type: string; path: string }[] };
+  branchPrefix?: string;
+  source?: string;
+  sandbox: { engine: unknown };
+  labels: unknown;
+  files: { managed: string[]; merged: string[]; ejected: string[] };
+};
+type UpdatedConfig = { platform: { type: string }; sandbox: unknown; labels: unknown; files: { managed: string[]; merged: string[] } };
+type SyncedConfig = { files: { managedBaselines: Record<string, string> } };
+type SyncReport = { error?: undefined; templateRoot: string } | { error: string; templateRoot?: never };
+type SyncModule = { syncTemplates: (projectRoot: string, templateRootOverride?: string) => unknown };
+
 const PLATFORM_DEFAULT_ENGINES: Partial<Record<NodeJS.Platform, string>> = {
   linux: "native",
   darwin: "colima",
@@ -51,7 +69,7 @@ void test("bootstrap CLI files exist", () => {
 });
 
 void test("cli version output stays in sync with package.json", () => {
-  const pkg = JSON.parse(read("package.json"));
+  const pkg = JSON.parse(read("package.json")) as { version: string };
   const output = execFileSync(process.execPath, cliArgs("version"), {
     encoding: "utf8"
   });
@@ -60,7 +78,7 @@ void test("cli version output stays in sync with package.json", () => {
 });
 
 void test("cli version raw output returns the bare version string", () => {
-  const pkg = JSON.parse(read("package.json"));
+  const pkg = JSON.parse(read("package.json")) as { version: string };
   const output = execFileSync(process.execPath, cliArgs("version", "--raw"), {
     encoding: "utf8"
   });
@@ -69,7 +87,7 @@ void test("cli version raw output returns the bare version string", () => {
 });
 
 void test("cli usage header includes version (help and bare)", () => {
-  const pkg = JSON.parse(read("package.json"));
+  const pkg = JSON.parse(read("package.json")) as { version: string };
   const expected = new RegExp(`^agent-infra v${escapeRegExp(pkg.version)} - bootstrap`);
 
   for (const args of [["help"], []]) {
@@ -112,7 +130,7 @@ void test("cli usage keeps alias command descriptions aligned", () => {
 });
 
 void test("cli unknown command prints versioned usage and exits 1", () => {
-  const pkg = JSON.parse(read("package.json"));
+  const pkg = JSON.parse(read("package.json")) as { version: string };
   const result = spawnSync(process.execPath, cliArgs("definitely-not-a-real-command"), {
     encoding: "utf8"
   });
@@ -171,7 +189,7 @@ void test("cli --version and -v match the default version command output", () =>
 });
 
 void test("cli does not intercept --version after a subcommand", () => {
-  const pkg = JSON.parse(read("package.json"));
+  const pkg = JSON.parse(read("package.json")) as { version: string };
   const result = spawnSync(process.execPath, cliArgs("sandbox", "--version"), {
     encoding: "utf8"
   });
@@ -191,11 +209,11 @@ void test("agent-infra init generates seed files in a temp directory", () => {
 
     const config = JSON.parse(
       fs.readFileSync(path.join(tmpDir, ".agents", ".airc.json"), "utf8")
-    );
+    ) as InitConfig;
     assert.equal(config.project, "testproj");
     assert.equal(config.org, "testorg");
     assert.deepEqual(config.platform, { type: "github" });
-    assert.equal(config.templateVersion, `v${JSON.parse(read("package.json")).version}`);
+    assert.equal(config.templateVersion, `v${(JSON.parse(read("package.json")) as { version: string }).version}`);
     assert.ok(!("templateSource" in config), "init should not generate templateSource");
     assert.ok(!("templates" in config), "blank template sources should not generate templates config");
     assert.deepEqual(config.skills, { sources: [], registrations: [] });
@@ -204,7 +222,7 @@ void test("agent-infra init generates seed files in a temp directory", () => {
     assert.match(output, /npm install -g @fitlab-ai\/agent-infra/);
     assert.ok(fs.existsSync(path.join(tmpDir, ".agents/scripts/lib/agent-infra-package.js")));
     assert.equal(
-      JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/scripts/package.json"), "utf8")).type,
+      (JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/scripts/package.json"), "utf8")) as { type: string }).type,
       "module",
       ".agents/scripts should be an ESM package boundary"
     );
@@ -306,7 +324,7 @@ void test("agent-infra init accepts the canonical demo platform context at the C
       encoding: "utf8",
       env: { ...process.env, AGENT_INFRA_DEMO_PLATFORM: "linux" }
     });
-    const config = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents", ".airc.json"), "utf8"));
+    const config = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents", ".airc.json"), "utf8")) as InitConfig;
     assert.deepEqual(config.sandbox.engine, { linux: "native" });
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -326,7 +344,7 @@ void test("agent-infra init accepts a custom platform selected from the menu", (
 
     const config = JSON.parse(
       fs.readFileSync(path.join(tmpDir, ".agents", ".airc.json"), "utf8")
-    );
+    ) as InitConfig;
     assert.deepEqual(config.platform, { type: "my-platform" });
     assert.match(
       output,
@@ -350,7 +368,7 @@ void test("agent-infra init supports a first-class platform-free strategy", () =
 
     const config = JSON.parse(
       fs.readFileSync(path.join(tmpDir, ".agents", ".airc.json"), "utf8")
-    );
+    ) as InitConfig;
     assert.deepEqual(config.platform, { type: "none" });
     assert.ok(!fs.existsSync(path.join(tmpDir, ".github")));
   } finally {
@@ -370,7 +388,7 @@ void test("agent-infra init remains compatible with direct platform input", () =
 
     const config = JSON.parse(
       fs.readFileSync(path.join(tmpDir, ".agents", ".airc.json"), "utf8")
-    );
+    ) as InitConfig;
     assert.deepEqual(config.platform, { type: "github" });
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -390,7 +408,7 @@ void test("agent-infra init warns when a custom platform is entered directly", (
 
     const config = JSON.parse(
       fs.readFileSync(path.join(tmpDir, ".agents", ".airc.json"), "utf8")
-    );
+    ) as InitConfig;
     assert.deepEqual(config.platform, { type: "gitea" });
     assert.match(
       output,
@@ -414,7 +432,7 @@ void test("agent-infra init records an optional external template source for any
 
     const config = JSON.parse(
       fs.readFileSync(path.join(tmpDir, ".agents", ".airc.json"), "utf8")
-    );
+    ) as InitConfig;
 
     assert.deepEqual(config.platform, { type: "github" });
     assert.deepEqual(config.templates, {
@@ -438,7 +456,7 @@ void test("agent-infra init omits optional source config when source prompts are
 
     const config = JSON.parse(
       fs.readFileSync(path.join(tmpDir, ".agents", ".airc.json"), "utf8")
-    );
+    ) as InitConfig;
 
     assert.deepEqual(config.platform, { type: "gitea" });
     assert.ok(!("templates" in config), "blank template source should not generate templates config");
@@ -460,7 +478,7 @@ void test("agent-infra init records optional external skill sources", () => {
 
     const config = JSON.parse(
       fs.readFileSync(path.join(tmpDir, ".agents", ".airc.json"), "utf8")
-    );
+    ) as InitConfig;
 
     assert.deepEqual(config.skills, {
       sources: [
@@ -491,7 +509,7 @@ void test("installed sync-templates.js executes inside a type=module project", (
       stdio: "pipe"
     });
     assert.equal(
-      JSON.parse(fs.readFileSync(path.join(tmpDir, "package.json"), "utf8")).type,
+      (JSON.parse(fs.readFileSync(path.join(tmpDir, "package.json"), "utf8")) as { type: string }).type,
       "module",
       "package.json should remain an ESM package after init"
     );
@@ -524,7 +542,7 @@ void test("installed sync-templates.js executes inside a type=module project", (
     fs.writeFileSync(
       path.join(tmpDir, ".agents", ".airc.json"),
       JSON.stringify({
-        ...JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents", ".airc.json"), "utf8")),
+        ...(JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents", ".airc.json"), "utf8")) as Record<string, unknown>),
         files: {
           managed: ["README.md"],
           merged: [],
@@ -543,10 +561,10 @@ void test("installed sync-templates.js executes inside a type=module project", (
         env: envWithPrependedPath(process.env, pathBinDir)
       }
     );
-    const report = JSON.parse(output);
+    const report = JSON.parse(output) as SyncReport;
 
     assert.ok(!report.error, "sync-templates.js should run without ESM loader errors");
-    assert.equal(report.templateRoot.replace(/\\/g, "/"), fs.realpathSync(localTemplateRoot).replace(/\\/g, "/"));
+    assert.equal(report.templateRoot!.replace(/\\/g, "/"), fs.realpathSync(localTemplateRoot).replace(/\\/g, "/"));
     assert.equal(fs.readFileSync(path.join(tmpDir, "README.md"), "utf8"), "Hello esmproj\n");
     assert.ok(
       fs.existsSync(
@@ -598,7 +616,7 @@ void test("GitHub init full sync installs lifecycle workflows in the downstream 
     });
 
     const syncPath = path.join(tmpDir, ".agents/skills/update-agent-infra/scripts/sync-templates.js");
-    const syncModule = await import(`${pathToFileURL(syncPath).href}?v=${Date.now()}`);
+    const syncModule = await import(`${pathToFileURL(syncPath).href}?v=${Date.now()}`) as SyncModule;
     syncModule.syncTemplates(tmpDir, filePath("templates"));
 
     const lifecycleWorkflows = ["metadata-sync.yml", "pr-label.yml", "status-label.yml"];
@@ -610,7 +628,7 @@ void test("GitHub init full sync installs lifecycle workflows in the downstream 
     }
     assert.ok(fs.existsSync(path.join(tmpDir, ".github/scripts/sync-labels-to-set.sh")));
 
-    const config = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8"));
+    const config = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8")) as SyncedConfig;
     const baselineTargets = Object.keys(config.files.managedBaselines);
     for (const workflow of lifecycleWorkflows) {
       assert.ok(baselineTargets.includes(`.github/workflows/${workflow}`));
@@ -633,11 +651,11 @@ void test("non-GitHub init full sync excludes GitHub lifecycle workflows", async
     });
 
     const syncPath = path.join(tmpDir, ".agents/skills/update-agent-infra/scripts/sync-templates.js");
-    const syncModule = await import(`${pathToFileURL(syncPath).href}?v=${Date.now()}`);
+    const syncModule = await import(`${pathToFileURL(syncPath).href}?v=${Date.now()}`) as SyncModule;
     syncModule.syncTemplates(tmpDir, filePath("templates"));
 
     assert.ok(!fs.existsSync(path.join(tmpDir, ".github")));
-    const config = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8"));
+    const config = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8")) as SyncedConfig;
     const baselineTargets = Object.keys(config.files.managedBaselines);
     assert.ok(baselineTargets.some((target) => target.startsWith(".claude/commands/")));
     assert.ok(baselineTargets.includes(".codex/hooks.json"));
@@ -732,7 +750,7 @@ void test("agent-infra sync refreshes seed files and syncs file registry", async
 
     const updated = JSON.parse(
       fs.readFileSync(path.join(tmpDir, ".agents", ".airc.json"), "utf8")
-    );
+    ) as UpdatedConfig;
     assert.deepEqual(updated.platform, { type: "github" }, "update should backfill default platform config");
     assert.deepEqual(updated.sandbox, {
       engine: null,
@@ -760,7 +778,7 @@ void test("agent-infra sync refreshes seed files and syncs file registry", async
       fs.existsSync(path.join(tmpDir, ".agents", "skills", "update-agent-infra", "scripts", "sync-templates.js"))
     );
     assert.equal(
-      JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents", "scripts", "package.json"), "utf8")).type,
+      (JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents", "scripts", "package.json"), "utf8")) as { type: string }).type,
       "module",
       ".agents/scripts should be refreshed as an ESM package boundary"
     );
@@ -776,12 +794,12 @@ void test("agent-infra sync refreshes seed files and syncs file registry", async
     );
 
     const syncPath = path.join(tmpDir, ".agents/skills/update-agent-infra/scripts/sync-templates.js");
-    const syncModule = await import(`${pathToFileURL(syncPath).href}?v=${Date.now()}`);
+    const syncModule = await import(`${pathToFileURL(syncPath).href}?v=${Date.now()}`) as SyncModule;
     syncModule.syncTemplates(tmpDir, filePath("templates"));
     for (const workflow of ["metadata-sync.yml", "pr-label.yml", "status-label.yml"]) {
       assert.ok(fs.existsSync(path.join(tmpDir, ".github/workflows", workflow)));
     }
-    const synced = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8"));
+    const synced = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8")) as SyncedConfig;
     const baselineTargets = Object.keys(synced.files.managedBaselines);
     assert.ok(baselineTargets.includes(".github/workflows/metadata-sync.yml"));
     assert.ok(baselineTargets.includes(".codex/hooks.json"));

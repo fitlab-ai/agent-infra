@@ -6,6 +6,9 @@ import path from "node:path";
 
 import { createTempDir, cliArgs } from "../../helpers.ts";
 import { AGENT_CLIENT_IDS } from "../../../lib/agent-clients/types.ts";
+import type { AgentClientsConfig } from "../../../lib/agent-clients/types.ts";
+
+type ClientConfig = { agentClients: AgentClientsConfig; files: { managed: string[] } };
 
 function canonical(enabled: readonly string[]) {
   return AGENT_CLIENT_IDS.map((id) => ({
@@ -51,7 +54,7 @@ void test("agent-infra sync with canonical state refreshes all built-in client s
     assert.ok(fs.existsSync(path.join(tmpDir, ".claude/commands/update-agent-infra.md")));
     assert.ok(fs.existsSync(path.join(tmpDir, ".opencode/commands/update-agent-infra.md")));
 
-    const updated = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8"));
+    const updated = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8")) as ClientConfig;
     assert.deepEqual(updated.agentClients, canonical(AGENT_CLIENT_IDS));
     // All built-in TUI owned paths still get registered.
     assert.ok(updated.files.managed.includes(".claude/commands/"));
@@ -83,7 +86,7 @@ void test("agent-infra sync with canonical subset only refreshes enabled client 
     assert.ok(fs.existsSync(path.join(tmpDir, ".claude/commands/update-agent-infra.md")));
     assert.ok(!fs.existsSync(path.join(tmpDir, ".opencode/commands/update-agent-infra.md")));
 
-    const updated = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8"));
+    const updated = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8")) as ClientConfig;
     assert.deepEqual(updated.agentClients, canonical(["claude-code"]));
     // Disabled-TUI owned default paths are NOT added to managed registry.
     assert.ok(!updated.files.managed.includes(".opencode/commands/"));
@@ -117,7 +120,7 @@ void test("agent-infra sync with empty canonical state installs no built-in seed
     assert.ok(!fs.existsSync(path.join(tmpDir, ".claude/commands/update-agent-infra.md")));
     assert.ok(!fs.existsSync(path.join(tmpDir, ".opencode/commands/update-agent-infra.md")));
 
-    const updated = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8"));
+    const updated = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8")) as ClientConfig;
     assert.deepEqual(updated.agentClients, canonical([]));
     // No built-in TUI owned default paths registered.
     assert.ok(!updated.files.managed.includes(".claude/commands/"));
@@ -150,7 +153,7 @@ void test("agent-infra sync is idempotent: second run does not change canonical 
     const afterSecond = fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8");
 
     assert.equal(afterFirst, afterSecond, "second update must be a no-op");
-    const cfg = JSON.parse(afterSecond);
+    const cfg = JSON.parse(afterSecond) as ClientConfig;
     assert.deepEqual(cfg.agentClients, canonical(["claude-code", "opencode"]));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

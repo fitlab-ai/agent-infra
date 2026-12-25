@@ -8,6 +8,13 @@ import { spawnSync } from 'node:child_process';
 import { createTempDir, CLI_PATH } from '../../helpers.ts';
 import { createObjectStore, publishSnapshot } from '../../../lib/process-data/store.ts';
 import { resolveTaskWorkspaceLayout } from '../../../lib/task/workspace-root.ts';
+import type { VerificationResult } from '../../../lib/process-data/store.ts';
+import type { ProcessDataError, SnapshotManifestV2 } from '../../../lib/process-data/types.ts';
+
+type DataErrorOutput = { ok: false; error: ProcessDataError };
+type AuditOutput = { ok: true; findings: unknown[] };
+type RepairOutput = { ok: true; applied: boolean };
+type CaptureOutput = { ok: true; scope: 'github' };
 
 function fixture(project?: unknown, createTask = true) {
   const root = createTempDir('process-data-cli-');
@@ -53,16 +60,16 @@ void test('historical v1 snapshots remain readable through explicit roots while 
 
   const verify = run(root, home, ['verify', snapshotId, '--root', dataRoot]);
   assert.equal(verify.status, 0, verify.stderr);
-  assert.equal(JSON.parse(verify.stdout).ok, true);
+  assert.equal((JSON.parse(verify.stdout) as VerificationResult).ok, true);
 
   const audit = run(root, home, ['audit', snapshotId, '--format', 'json', '--root', dataRoot]);
   assert.equal(audit.status, 0, audit.stderr);
-  assert.ok(Array.isArray(JSON.parse(audit.stdout).findings));
+  assert.ok(Array.isArray((JSON.parse(audit.stdout) as AuditOutput).findings));
 
   const before = fs.readdirSync(path.join(dataRoot, 'repairs')).length;
   const repair = run(root, home, ['repair', snapshotId, '--root', dataRoot]);
   assert.equal(repair.status, 0, repair.stderr);
-  assert.equal(JSON.parse(repair.stdout).applied, false);
+  assert.equal((JSON.parse(repair.stdout) as RepairOutput).applied, false);
   const after = fs.readdirSync(path.join(dataRoot, 'repairs')).length;
   assert.equal(after, before);
 
@@ -74,26 +81,26 @@ void test('historical v1 snapshots remain readable through explicit roots while 
   assert.equal(relativeRoot.status, 0, relativeRoot.stderr);
   const outsideRoot = run(root, home, ['verify', snapshotId, '--root', home]);
   assert.equal(outsideRoot.status, 1);
-  assert.match(JSON.parse(outsideRoot.stdout).error.message, /inside the repository/);
+  assert.match((JSON.parse(outsideRoot.stdout) as DataErrorOutput).error.message, /inside the repository/);
 
   const taskRoot = path.join(resolveTaskWorkspaceLayout({ project: project as string, boundary: 'host', home }).root, 'active', 'TASK-20260101-000001');
   const taskData = run(root, home, ['verify', snapshotId, '--root', taskRoot]);
   assert.equal(taskData.status, 1);
-  assert.match(JSON.parse(taskData.stdout).error.message, /task directory/);
+  assert.match((JSON.parse(taskData.stdout) as DataErrorOutput).error.message, /task directory/);
 
   const linkedRoot = path.join(root, '.historical-data-link');
   try {
     fs.symlinkSync(dataRoot, linkedRoot, 'dir');
     const linked = run(root, home, ['verify', snapshotId, '--root', linkedRoot]);
     assert.equal(linked.status, 1);
-    assert.match(JSON.parse(linked.stdout).error.message, /symlink/);
+    assert.match((JSON.parse(linked.stdout) as DataErrorOutput).error.message, /symlink/);
   } catch (error) {
     if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
   }
 
   const exportOutside = run(root, home, ['export', snapshotId, '--repairs', 'none', '--output', path.join(home, 'export.json'), '--root', dataRoot]);
   assert.equal(exportOutside.status, 1);
-  assert.match(JSON.parse(exportOutside.stdout).error.message, /export output must be inside the repository/);
+  assert.match((JSON.parse(exportOutside.stdout) as DataErrorOutput).error.message, /export output must be inside the repository/);
   assert.equal(fs.existsSync(path.join(home, 'export.json')), false);
 });
 
@@ -150,7 +157,7 @@ process.exit(1);
     AGENT_INFRA_PLATFORM_RETRY_DELAYS_MS: '0'
   });
   assert.equal(result.status, 0, `${result.stderr}\n${result.stdout}`);
-  const output = JSON.parse(result.stdout);
+  const output = JSON.parse(result.stdout) as CaptureOutput;
   assert.equal(output.scope, 'github');
   const manifestFiles: string[] = [];
   const visit = (directory: string) => {
@@ -162,7 +169,7 @@ process.exit(1);
   };
   const defaultRoot = path.join(home, '.agent-infra', 'data-store', project as string);
   visit(path.join(defaultRoot, 'snapshots'));
-  const manifest = JSON.parse(fs.readFileSync(manifestFiles[0]!, 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(manifestFiles[0]!, 'utf8')) as SnapshotManifestV2;
   assert.equal(manifest.schema, 'raw-manifest/v2');
   assert.equal(manifest.endpoints.length, 4);
   assert.equal(manifest.endpoints.every((endpoint: { pages: unknown[] }) => endpoint.pages.length === 1), true);
@@ -170,13 +177,13 @@ process.exit(1);
   const snapshotId = path.basename(path.dirname(manifestFiles[0]!));
   const verify = run(root, home, ['verify', snapshotId]);
   assert.equal(verify.status, 0, verify.stderr);
-  assert.equal(JSON.parse(verify.stdout).ok, true);
+  assert.equal((JSON.parse(verify.stdout) as VerificationResult).ok, true);
   const audit = run(root, home, ['audit', snapshotId, '--format', 'json']);
   assert.equal(audit.status, 0, audit.stderr);
-  assert.equal(JSON.parse(audit.stdout).ok, true);
+  assert.equal((JSON.parse(audit.stdout) as AuditOutput).ok, true);
   const repair = run(root, home, ['repair', snapshotId]);
   assert.equal(repair.status, 0, repair.stderr);
-  assert.equal(JSON.parse(repair.stdout).applied, false);
+  assert.equal((JSON.parse(repair.stdout) as RepairOutput).applied, false);
   const exported = run(root, home, ['export', snapshotId, '--output', '-']);
   assert.equal(exported.status, 0, exported.stderr);
   assert.match(exported.stdout, /"schema":"normalized\/v2"/);
@@ -187,13 +194,13 @@ void test('invalid project configuration fails before creating the default root'
   fs.rmSync(path.join(missing.root, '.agents', '.airc.json'));
   const missingConfig = run(missing.root, missing.home, ['verify', 'missing-snapshot']);
   assert.equal(missingConfig.status, 1);
-  assert.equal(JSON.parse(missingConfig.stdout).error.code, 'DATA_COMMAND_FAILED');
+  assert.equal((JSON.parse(missingConfig.stdout) as DataErrorOutput).error.code, 'DATA_COMMAND_FAILED');
   assert.equal(fs.existsSync(path.join(missing.home, '.agent-infra', 'data-store')), false);
 
   const invalid = fixture('../escape', false);
   const invalidConfig = run(invalid.root, invalid.home, ['verify', 'missing-snapshot']);
   assert.equal(invalidConfig.status, 1);
-  assert.equal(JSON.parse(invalidConfig.stdout).error.code, 'DATA_COMMAND_FAILED');
+  assert.equal((JSON.parse(invalidConfig.stdout) as DataErrorOutput).error.code, 'DATA_COMMAND_FAILED');
   assert.equal(fs.existsSync(path.join(invalid.home, '.agent-infra', 'data-store')), false);
 });
 
@@ -206,7 +213,7 @@ void test('default root rejects symlink components inside the home boundary', ()
     fs.symlinkSync(target, linked, 'dir');
     const result = run(root, home, ['verify', 'missing-snapshot']);
     assert.equal(result.status, 1);
-    assert.match(JSON.parse(result.stdout).error.message, /symlink/);
+    assert.match((JSON.parse(result.stdout) as DataErrorOutput).error.message, /symlink/);
   } catch (error) {
     if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
   }
