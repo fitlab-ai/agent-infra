@@ -1,5 +1,5 @@
 import type { VerificationCheckResult, VerificationShared } from "../task/verification-types.ts";
-import { normalizeVerificationRecord, platformAuditPolicy, type PlatformAuditId } from "../task/gate-policy.ts";
+import { normalizeVerificationRecord, platformAuditPolicy, type PlatformAuditId, type PlatformAuditPolicy } from "../task/gate-policy.ts";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -7,7 +7,9 @@ import { execFileSync } from "node:child_process";
 
 import { resolveBranchWorktree } from "../git/branch-worktree.ts";
 
-import { resolvePlatformProviderContext } from "./context.ts";
+import { resolvePlatformProviderContext, type LoadedContext } from "./context.ts";
+import type { IssueSnapshot, ProviderOperationContext, ResourceIdentity } from "./provider-contract.ts";
+import type { PlatformResult } from "./types.ts";
 import { hasCheckedRequirement, resolveRequirementSection } from "./issue-metadata.ts";
 import { requirementSectionAnchors } from "./issues.ts";
 import { taskTypeLabel } from "./metadata-labels.ts";
@@ -35,7 +37,45 @@ const OPTION_LOCALIZATION: Record<string, string> = {
   "低": "Low"
 };
 
-export function getDefaults(): any {
+type CheckInput = { taskDir: string; config: Record<string, unknown> & { skillName?: string; expected_pr_comment_required_patterns?: string[] }; artifactFile?: string; skillName?: string };
+type SyncContext = CheckInput & {
+  skillName: string;
+  task: Extract<ReturnType<VerificationShared["loadTask"]>, { ok: true }>;
+  issueIdentity: ResourceIdentity;
+  issueNumber: number | null;
+  prIdentity: ResourceIdentity | null;
+  prNumber: number | null;
+  isUserOwned: boolean;
+  hasTriage: boolean;
+  hasPush: boolean;
+  provider: LoadedContext["provider"] | null;
+  providerType: string | null;
+  loadedContext: LoadedContext | null;
+  expectedStatusLabel: string | null;
+  marker: string | null;
+  prMarker: string | null;
+  artifactPath: string | null;
+};
+type AuditContext = SyncContext & { audit: PlatformAuditPolicy };
+type IssueFields = { pinnedNames: Set<string>; values: Map<string, { kind: string; value: string | number | null }> };
+type IssueComment = { id: string; body: string; createdSequence: number | null };
+type PrComment = { id: string; body: string };
+type RemoteData = {
+  issue: { state: string; labels: { name: string }[]; body: string; milestone: { title: string } | null } | null;
+  comments: IssueComment[];
+  prComments: PrComment[] | null;
+  prLabels: string[] | null;
+  issueType: string | null | undefined;
+  issueFields: IssueFields | undefined;
+  prMilestone: { title: string } | null | undefined;
+  prAssignees: string[] | undefined;
+  prHeadSha: string | undefined;
+  inLabelMapping: Record<string, string[]>;
+  repositoryLabels: string[];
+};
+type EarlyReturn = { earlyReturn: VerificationCheckResult };
+
+export function getDefaults() {
   return {
     statusLabels: {
       pendingDesignWork: "status: pending-design-work",
@@ -55,7 +95,7 @@ export function getDefaults(): any {
   };
 }
 
-function infoResult(message: string): any {
+function infoResult(message: string): VerificationCheckResult {
   return {
     type: CHECK_TYPE,
     status: 'pass',
@@ -66,18 +106,18 @@ function infoResult(message: string): any {
   };
 }
 
-function hardResult(result: any): any {
+function hardResult(result: VerificationCheckResult): VerificationCheckResult {
   return { ...result, classification: 'hard' };
 }
 
-export async function check({ taskDir, config, artifactFile, skillName }: { taskDir: string; config: Record<string, unknown>; artifactFile?: string; skillName?: string }, shared: VerificationShared): Promise<VerificationCheckResult> {
+export async function check({ taskDir, config, artifactFile, skillName }: CheckInput, shared: VerificationShared): Promise<VerificationCheckResult> {
   const context = await buildSyncContext({ taskDir, config, artifactFile, skillName }, shared);
-  if (context.earlyReturn) {
+  if ("earlyReturn" in context) {
     return context.earlyReturn;
   }
 
   const remoteData = await fetchRemoteData(context, shared);
-  if ("earlyReturn" in remoteData && remoteData.earlyReturn) {
+  if ("earlyReturn" in remoteData) {
     return remoteData.earlyReturn;
   }
 
@@ -92,7 +132,7 @@ export async function check({ taskDir, config, artifactFile, skillName }: { task
     ['issue-fields', checkIssueFields], ['milestone', checkMilestone]
   ] as const;
   const results = subChecks.map(([id, subCheck]) => {
-    const audit = platformAuditPolicy(id as PlatformAuditId, context);
+    const audit = platformAuditPolicy(id, context);
     const result = subCheck({ ...context, audit }, remoteData, shared) ?? infoResult(`Platform audit '${id}' was not evaluated`);
     return { ...result, checkId: `platform.${id}`, classification: result.classification ?? audit.classification };
   });
@@ -112,7 +152,7 @@ export async function check({ taskDir, config, artifactFile, skillName }: { task
   };
 }
 
-async function buildSyncContext({ taskDir, config, artifactFile, skillName }: any, shared: VerificationShared) {
+async function buildSyncContext({ taskDir, config, artifactFile, skillName }: CheckInput, shared: VerificationShared): Promise<SyncContext | EarlyReturn> {
   const taskContext = loadSyncTaskContext(taskDir, config, shared);
   if (taskContext.earlyReturn) return taskContext;
 
@@ -121,9 +161,6 @@ async function buildSyncContext({ taskDir, config, artifactFile, skillName }: an
 
   const effectiveSkillName = skillName || config.skillName || "code-task";
   const expectedValues = resolveExpectedValues(effectiveSkillName, artifactFile);
-  if (!expectedValues.ok) {
-    return { earlyReturn: shared.failResult(CHECK_TYPE, expectedValues.message, "check_failed") };
-  }
 
   const marker = expectedValues.commentMarker
     ? interpolate(expectedValues.commentMarker, taskDir, artifactFile)
@@ -147,7 +184,7 @@ async function buildSyncContext({ taskDir, config, artifactFile, skillName }: an
   };
 }
 
-function loadSyncTaskContext(taskDir: string, config: any, shared: VerificationShared) {
+function loadSyncTaskContext(taskDir: string, config: Record<string, unknown>, shared: VerificationShared) {
   const task = shared.loadTask(taskDir);
   if (!task.ok) return { earlyReturn: shared.failResult(CHECK_TYPE, task.message) };
 
@@ -176,7 +213,7 @@ async function loadSyncProviderContext(repoRoot: string, shared: VerificationSha
   if (earlyReturn) return { earlyReturn };
 
   return {
-    repoOwnerType: String(loaded.ok ? loaded.value.snapshot.metadata?.ownerType || "unknown" : "unknown"),
+    isUserOwned: loaded.ok && loaded.value.snapshot.metadata?.ownerType == "User",
     hasTriage: platformContext.capabilities.triage,
     hasPush: platformContext.capabilities.push,
     provider: loaded.ok ? loaded.value.provider : null,
@@ -185,7 +222,7 @@ async function loadSyncProviderContext(repoRoot: string, shared: VerificationSha
   };
 }
 
-function syncPlatformEarlyReturn(platformContext: any, shared: VerificationShared): VerificationCheckResult | null {
+function syncPlatformEarlyReturn(platformContext: PlatformResult, shared: VerificationShared): VerificationCheckResult | null {
   if (platformContext.status === "failed") {
     return shared.failResult(CHECK_TYPE, platformContext.error?.message || "Platform context failed", "check_failed");
   }
@@ -201,12 +238,12 @@ function syncPlatformEarlyReturn(platformContext: any, shared: VerificationShare
   return null;
 }
 
-function resolveExpectedValues(skillName: string, artifactFile: string | undefined): any {
+function resolveExpectedValues(skillName: string, artifactFile: string | undefined) {
   const defaults = getDefaults();
   const statusPolicy = platformAuditPolicy('status-label', { skillName, artifactFile });
   const commentPolicy = platformAuditPolicy('comment-marker', { skillName, artifactFile });
-  const prCommentPolicy = ['pr-comment-marker', 'pr-comment-last-commit', 'pr-comment-content']
-    .map((id) => platformAuditPolicy(id as PlatformAuditId, { skillName, artifactFile }))
+  const prCommentPolicy = (['pr-comment-marker', 'pr-comment-last-commit', 'pr-comment-content'] as const)
+    .map((id) => platformAuditPolicy(id, { skillName, artifactFile }))
     .find((policy) => policy.enabled && policy.expectedPrCommentMarkerKey);
   return {
     ok: true,
@@ -216,8 +253,8 @@ function resolveExpectedValues(skillName: string, artifactFile: string | undefin
   };
 }
 
-async function fetchRemoteData(context: any, shared: VerificationShared) {
-  const operationContext = providerOperationContext(context.loadedContext, context.taskDir);
+async function fetchRemoteData(context: SyncContext, shared: VerificationShared): Promise<RemoteData | EarlyReturn> {
+  const operationContext = providerOperationContext(context.loadedContext!, context.taskDir);
   const facts = await fetchRemoteFacts(context, operationContext, shared);
   if (facts.earlyReturn) return facts;
 
@@ -246,18 +283,18 @@ async function fetchRemoteData(context: any, shared: VerificationShared) {
   };
 }
 
-async function fetchRemoteFacts(context: any, operationContext: any, shared: VerificationShared) {
+async function fetchRemoteFacts(context: SyncContext, operationContext: ProviderOperationContext, shared: VerificationShared) {
   const provider = context.provider;
   const facts = provider?.verification?.fetchRemoteFacts
     ? await provider.verification.fetchRemoteFacts({
       context: operationContext,
-      taskId: context.task?.metadata?.id || context.task?.id || "",
+      taskId: context.task.metadata.id || "",
       ...(context.issueIdentity ? { issue: context.issueIdentity } : {}),
       ...(context.prIdentity ? { changeRequest: context.prIdentity } : {}),
       includeComments: shouldFetchIssueComments(context),
       includeFields: true
     })
-    : unsupportedProviderOperation(provider, "verification.fetchRemoteFacts");
+    : unsupportedProviderOperation(provider!, "verification.fetchRemoteFacts");
   if (!facts.ok) {
     return {
       earlyReturn: facts.error.retryable
@@ -268,7 +305,7 @@ async function fetchRemoteFacts(context: any, operationContext: any, shared: Ver
   return { value: facts.value };
 }
 
-function normalizeRemoteIssue(issueSnapshot: any): any {
+function normalizeRemoteIssue(issueSnapshot: IssueSnapshot | null | undefined) {
   const issue = issueSnapshot
     ? {
       state: issueSnapshot.state.toUpperCase(),
@@ -277,7 +314,7 @@ function normalizeRemoteIssue(issueSnapshot: any): any {
       milestone: issueSnapshot.milestone ? { title: issueSnapshot.milestone } : null
     }
     : null;
-  let issueFields: any;
+  let issueFields: IssueFields | undefined;
   if (issueSnapshot?.issueType) {
     const fieldKinds = new Map(issueSnapshot.issueType.fields.map((field: { name: string; kind: string }) => [field.name, field.kind]));
     issueFields = {
@@ -288,7 +325,7 @@ function normalizeRemoteIssue(issueSnapshot: any): any {
   return { issue, issueFields, issueType: issueSnapshot ? (issueSnapshot.issueType ? issueSnapshot.issueType.name : null) : undefined };
 }
 
-async function fetchRemotePrComments(context: any, operationContext: any, shared: VerificationShared) {
+async function fetchRemotePrComments(context: SyncContext, operationContext: ProviderOperationContext, shared: VerificationShared) {
   const provider = context.provider;
   if (!(context.prMarker && context.prIdentity && shouldFetchPrComments(context) && provider?.comments?.list)) {
     return { value: null };
@@ -304,7 +341,7 @@ async function fetchRemotePrComments(context: any, operationContext: any, shared
   return { value: listed.value.map((comment: { id: string; body: string }) => ({ id: comment.id, body: comment.body })) };
 }
 
-async function fetchRepositoryLabels(context: any, operationContext: any, shared: VerificationShared) {
+async function fetchRepositoryLabels(context: SyncContext, operationContext: ProviderOperationContext, shared: VerificationShared) {
   let mapping: Record<string, string[]> = {};
   let labels: string[] = [];
   if (platformAuditPolicy('in-labels-computed', context).enabled && context.hasTriage) {
@@ -314,7 +351,7 @@ async function fetchRepositoryLabels(context: any, operationContext: any, shared
     if (Object.keys(mapping).length > 0) {
       const result = context.provider?.issues?.listLabels
         ? await context.provider.issues.listLabels({ context: operationContext })
-        : unsupportedProviderOperation(context.provider, "issues.listLabels");
+        : unsupportedProviderOperation(context.provider!, "issues.listLabels");
       if (!result.ok) {
         const error = providerError(result.error, "PLATFORM_PROVIDER_OPERATION_FAILED");
         return {
@@ -329,33 +366,33 @@ async function fetchRepositoryLabels(context: any, operationContext: any, shared
   return { mapping, labels };
 }
 
-function mapTaskTypeToLabel(taskType: any): any {
-  return taskTypeLabel(taskType);
+function mapTaskTypeToLabel(taskType: string | undefined) {
+  return taskTypeLabel(taskType === undefined ? "undefined" : taskType);
 }
 
-function hasEnabledAudit(context: any, auditIds: PlatformAuditId[]): boolean {
+function hasEnabledAudit(context: SyncContext, auditIds: PlatformAuditId[]): boolean {
   return auditIds
-    .some((id) => platformAuditPolicy(id as PlatformAuditId, context).enabled);
+    .some((id) => platformAuditPolicy(id, context).enabled);
 }
 
-function shouldFetchIssueComments(context: any): boolean {
+function shouldFetchIssueComments(context: SyncContext): boolean {
   return hasEnabledAudit(context, ['comment-marker', 'comment-content', 'task-comment-content']);
 }
 
-function shouldFetchPrComments(context: any): boolean {
+function shouldFetchPrComments(context: SyncContext): boolean {
   return hasEnabledAudit(context, ['pr-comment-marker', 'pr-comment-last-commit', 'pr-comment-content']);
 }
 
-function checkStatusLabel(context: any, remoteData: any, shared: VerificationShared): any {
+function checkStatusLabel(context: AuditContext, remoteData: RemoteData, shared: VerificationShared): VerificationCheckResult {
   if (!context.expectedStatusLabel || !context.hasTriage) {
     return infoResult('Status label audit is not applicable because no expected label or triage capability is available');
   }
 
-  if (String(remoteData.issue.state || "").toUpperCase() !== "OPEN") {
+  if (String(remoteData.issue!.state || "").toUpperCase() !== "OPEN") {
     return infoResult('Status label audit is not applicable because the Issue is closed');
   }
 
-  const labels = extractLabelNames(remoteData.issue.labels);
+  const labels = extractLabelNames(remoteData.issue!.labels);
   if (labels.includes(context.expectedStatusLabel)) {
     return shared.passResult(CHECK_TYPE, `Issue #${context.issueNumber} has expected status label '${context.expectedStatusLabel}'`);
   }
@@ -366,17 +403,17 @@ function checkStatusLabel(context: any, remoteData: any, shared: VerificationSha
   );
 }
 
-function checkClosedIssueStatusLabels(context: any, remoteData: any, shared: VerificationShared): any {
+function checkClosedIssueStatusLabels(context: AuditContext, remoteData: RemoteData, shared: VerificationShared): VerificationCheckResult {
   if (!context.audit.enabled) {
     return infoResult('Closed Issue status-label audit is not enabled for this workflow');
   }
 
-  if (String(remoteData.issue.state || "").toUpperCase() !== "CLOSED") {
+  if (String(remoteData.issue!.state || "").toUpperCase() !== "CLOSED") {
     return infoResult('Closed Issue status-label audit is not applicable because the Issue is open');
   }
 
-  const statusLabels = extractLabelNames(remoteData.issue.labels)
-    .filter((label: any) => label.startsWith("status:"));
+  const statusLabels = extractLabelNames(remoteData.issue!.labels)
+    .filter((label: string) => label.startsWith("status:"));
   if (statusLabels.length === 0) {
     return shared.passResult(CHECK_TYPE, `Closed Issue #${context.issueNumber} has no status labels`);
   }
@@ -387,25 +424,25 @@ function checkClosedIssueStatusLabels(context: any, remoteData: any, shared: Ver
   );
 }
 
-function checkCommentMarker(context: any, remoteData: any, shared: VerificationShared): any {
+function checkCommentMarker(context: AuditContext, remoteData: RemoteData, shared: VerificationShared): VerificationCheckResult {
   if (!context.audit.enabled || !context.marker) {
     return infoResult('Issue comment-marker audit is not applicable because no marker is configured');
   }
 
   const comment = findCommentByMarker(remoteData.comments, context.marker);
   if (comment) {
-    if (context.marker === MARKERS.summary(context.task.metadata.id)) {
-      const managed = remoteData.comments.filter((candidate: any) => {
+    if (context.marker === MARKERS.summary(context.task.metadata.id!)) {
+      const managed = remoteData.comments.filter((candidate: IssueComment) => {
         const first = String(candidate.body || '').replace(/\r\n/g, '\n').split('\n', 1)[0] || '';
-        return first === MARKERS.task(context.task.metadata.id)
-          || first === MARKERS.summary(context.task.metadata.id)
+        return first === MARKERS.task(context.task.metadata.id!)
+          || first === MARKERS.summary(context.task.metadata.id!)
           || first.startsWith(`<!-- sync-issue:${context.task.metadata.id}:`);
       });
-      if (managed.some((candidate: any) => !Number.isSafeInteger(candidate.createdSequence) || candidate.createdSequence < 1)) {
+      if (managed.some((candidate: IssueComment) => !Number.isSafeInteger(candidate.createdSequence) || candidate.createdSequence! < 1)) {
         return shared.failResult(CHECK_TYPE, `Issue #${context.issueNumber} summary comment ordering is not provable`, "check_failed");
       }
       const summarySequence = comment.createdSequence;
-      if (!managed.every((candidate: any) => summarySequence >= candidate.createdSequence)) {
+      if (!managed.every((candidate: IssueComment) => Number(summarySequence) >= candidate.createdSequence!)) {
         return shared.failResult(CHECK_TYPE, `Issue #${context.issueNumber} summary comment is not last among task-managed comments`, "check_failed");
       }
     }
@@ -418,7 +455,7 @@ function checkCommentMarker(context: any, remoteData: any, shared: VerificationS
   );
 }
 
-function checkPrCommentMarker(context: any, remoteData: any, shared: VerificationShared): any {
+function checkPrCommentMarker(context: AuditContext, remoteData: RemoteData, shared: VerificationShared): VerificationCheckResult {
   if (!context.audit.enabled || !context.prMarker) {
     return infoResult('PR comment-marker audit is not applicable because no marker is configured');
   }
@@ -434,7 +471,7 @@ function checkPrCommentMarker(context: any, remoteData: any, shared: Verificatio
   );
 }
 
-function checkPrCommentLastCommit(context: any, remoteData: any, shared: VerificationShared): any {
+function checkPrCommentLastCommit(context: AuditContext, remoteData: RemoteData, shared: VerificationShared): VerificationCheckResult {
   if (!context.audit.enabled) {
     return infoResult('PR last-commit audit is not enabled for this workflow');
   }
@@ -475,7 +512,7 @@ function checkPrCommentLastCommit(context: any, remoteData: any, shared: Verific
   ));
 }
 
-function checkPrCommentRequiredPatterns(context: any, remoteData: any, shared: VerificationShared): any {
+function checkPrCommentRequiredPatterns(context: AuditContext, remoteData: RemoteData, shared: VerificationShared): VerificationCheckResult {
   const patterns = context.audit.enabled ? context.config.expected_pr_comment_required_patterns || [] : [];
   if (!Array.isArray(patterns) || patterns.length === 0) {
     return infoResult('PR comment-content audit is not enabled for this workflow');
@@ -510,7 +547,7 @@ function checkPrCommentRequiredPatterns(context: any, remoteData: any, shared: V
   return shared.passResult(CHECK_TYPE, `PR #${context.prNumber} summary comment has all required patterns`);
 }
 
-function checkCommentContent(context: any, remoteData: any, shared: VerificationShared): any {
+function checkCommentContent(context: AuditContext, remoteData: RemoteData, shared: VerificationShared): VerificationCheckResult {
   if (!context.audit.enabled) {
     return infoResult('Artifact comment-content audit is not enabled for this workflow');
   }
@@ -568,7 +605,7 @@ function checkCommentContent(context: any, remoteData: any, shared: Verification
   );
 }
 
-function checkTaskCommentContent(context: any, remoteData: any, shared: VerificationShared): any {
+function checkTaskCommentContent(context: AuditContext, remoteData: RemoteData, shared: VerificationShared): VerificationCheckResult {
   if (!context.audit.enabled) {
     return infoResult('Task comment-content audit is not enabled for this workflow');
   }
@@ -585,7 +622,7 @@ function checkTaskCommentContent(context: any, remoteData: any, shared: Verifica
   try {
     renderedTask = renderTaskCommentResult(
       context.task.content,
-      context.task.metadata.id,
+      context.task.metadata.id!,
       loadProjectLanguage(shared)
     );
   } catch {
@@ -607,7 +644,7 @@ function checkTaskCommentContent(context: any, remoteData: any, shared: Verifica
   );
 }
 
-function checkPrTypeLabel(context: any, remoteData: any, shared: VerificationShared): any {
+function checkPrTypeLabel(context: AuditContext, remoteData: RemoteData, shared: VerificationShared): VerificationCheckResult {
   if (!context.audit.enabled || !context.hasTriage || !context.prIdentity || remoteData.prLabels === undefined || remoteData.prLabels === null) {
     return infoResult('PR type-label audit is not applicable because the required PR metadata or capability is unavailable');
   }
@@ -627,16 +664,16 @@ function checkPrTypeLabel(context: any, remoteData: any, shared: VerificationSha
   );
 }
 
-function checkInLabelsMatchPr(context: any, remoteData: any, shared: VerificationShared): any {
+function checkInLabelsMatchPr(context: AuditContext, remoteData: RemoteData, shared: VerificationShared): VerificationCheckResult {
   if (!context.audit.enabled || !context.hasTriage || !context.prIdentity || remoteData.prLabels === undefined || remoteData.prLabels === null) {
     return infoResult('PR in: label audit is not applicable because the required PR metadata or capability is unavailable');
   }
 
-  const issueInLabels = extractLabelNames(remoteData.issue.labels)
-    .filter((label: any) => label.startsWith("in:"))
+  const issueInLabels = extractLabelNames(remoteData.issue!.labels)
+    .filter((label: string) => label.startsWith("in:"))
     .sort();
   const prInLabels = remoteData.prLabels
-    .filter((label: any) => label.startsWith("in:"))
+    .filter((label: string) => label.startsWith("in:"))
     .sort();
 
   if (arraysEqual(issueInLabels, prInLabels)) {
@@ -649,11 +686,11 @@ function checkInLabelsMatchPr(context: any, remoteData: any, shared: Verificatio
   );
 }
 
-function pullRequestLabel(context: any): string {
+function pullRequestLabel(context: SyncContext): string {
   return context.prNumber ? `PR #${context.prNumber}` : 'Pull request';
 }
 
-function checkInLabelsComputed(context: any, remoteData: any, shared: VerificationShared): any {
+function checkInLabelsComputed(context: AuditContext, remoteData: RemoteData, shared: VerificationShared): VerificationCheckResult {
   if (!context.audit.enabled || !context.hasTriage) {
     return infoResult('Computed in: label audit is not applicable because it is disabled or triage capability is unavailable');
   }
@@ -669,8 +706,8 @@ function checkInLabelsComputed(context: any, remoteData: any, shared: Verificati
     return infoResult('Computed in: label audit is not applicable because no mapped changed path exists');
   }
 
-  const actualInLabels = extractLabelNames(remoteData.issue.labels)
-    .filter((label: any) => label.startsWith("in:"))
+  const actualInLabels = extractLabelNames(remoteData.issue!.labels)
+    .filter((label: string) => label.startsWith("in:"))
     .sort();
 
   if (arraysEqual(expectedInLabels.labels, actualInLabels)) {
@@ -684,7 +721,7 @@ function checkInLabelsComputed(context: any, remoteData: any, shared: Verificati
   );
 }
 
-function checkSyncedRequirements(context: any, remoteData: any, shared: VerificationShared): any {
+function checkSyncedRequirements(context: AuditContext, remoteData: RemoteData, shared: VerificationShared): VerificationCheckResult {
   if (!context.audit.enabled || !context.hasTriage) {
     return infoResult('Requirements audit is not applicable because it is disabled or triage capability is unavailable');
   }
@@ -694,7 +731,7 @@ function checkSyncedRequirements(context: any, remoteData: any, shared: Verifica
     return infoResult('Requirements audit is not applicable because the task has no checked requirements');
   }
 
-  const issueBody = remoteData.issue.body || "";
+  const issueBody = remoteData.issue!.body || "";
   const resolution = resolveRequirementSection(
     issueBody,
     requirementSectionAnchors(shared.repoRoot, context.task.metadata.type || "task")
@@ -710,7 +747,7 @@ function checkSyncedRequirements(context: any, remoteData: any, shared: Verifica
   }
   const requirementBody = issueBody.slice(resolution.bodyStart, resolution.bodyEnd);
   const missingRequirements = checkedRequirements.filter(
-    (item: any) => !hasCheckedRequirement(requirementBody, item)
+    (item: string) => !hasCheckedRequirement(requirementBody, item)
   );
   if (missingRequirements.length === 0) {
     return shared.passResult(CHECK_TYPE, `Issue #${context.issueNumber} contains all checked requirements`);
@@ -722,7 +759,7 @@ function checkSyncedRequirements(context: any, remoteData: any, shared: Verifica
   );
 }
 
-function checkIssueType(context: any, remoteData: any, shared: VerificationShared): any {
+function checkIssueType(context: AuditContext, remoteData: RemoteData, shared: VerificationShared): VerificationCheckResult {
   if (!context.hasPush) {
     return infoResult('Issue Type audit is not applicable because push capability is unavailable');
   }
@@ -732,7 +769,7 @@ function checkIssueType(context: any, remoteData: any, shared: VerificationShare
   }
 
   if (!remoteData.issueType) {
-    if (context.repoOwnerType === "User") {
+    if (context.isUserOwned) {
       return infoResult('Issue Type audit is not applicable for a user-owned repository');
     }
 
@@ -753,7 +790,7 @@ function checkIssueType(context: any, remoteData: any, shared: VerificationShare
   return shared.passResult(CHECK_TYPE, `Issue #${context.issueNumber} has the expected Issue Type`);
 }
 
-function checkIssueFields(context: any, remoteData: any, shared: VerificationShared): any {
+function checkIssueFields(context: AuditContext, remoteData: RemoteData, shared: VerificationShared): VerificationCheckResult {
   if (!context.hasPush) {
     return infoResult('Issue field audit is not applicable because push capability is unavailable');
   }
@@ -792,7 +829,7 @@ function checkIssueFields(context: any, remoteData: any, shared: VerificationSha
   return shared.passResult(CHECK_TYPE, `Issue #${context.issueNumber} fields match task metadata`);
 }
 
-function checkPrAssignee(context: any, remoteData: any, shared: VerificationShared): any {
+function checkPrAssignee(context: AuditContext, remoteData: RemoteData, shared: VerificationShared): VerificationCheckResult {
   if (!context.audit.enabled || !context.hasPush || !context.prIdentity || remoteData.prAssignees === undefined || remoteData.prAssignees === null) {
     return infoResult('PR assignee audit is not applicable because it is disabled or required PR metadata/capability is unavailable');
   }
@@ -807,7 +844,7 @@ function checkPrAssignee(context: any, remoteData: any, shared: VerificationShar
   return shared.passResult(CHECK_TYPE, `${pullRequestLabel(context)} has an assignee`);
 }
 
-function checkMilestone(context: any, remoteData: any, shared: VerificationShared): any {
+function checkMilestone(context: AuditContext, remoteData: RemoteData, shared: VerificationShared): VerificationCheckResult {
   if (!context.hasTriage) {
     return infoResult('Milestone audit is not applicable because triage capability is unavailable');
   }
@@ -845,11 +882,11 @@ function checkMilestone(context: any, remoteData: any, shared: VerificationShare
   return shared.passResult(CHECK_TYPE, `Issue #${context.issueNumber} milestone satisfies the configured policy`);
 }
 
-function findCommentByMarker(comments: any, marker: any): any {
-  return (comments || []).find((comment: any) => typeof comment.body === "string" && comment.body.includes(marker)) || null;
+function findCommentByMarker<T extends PrComment>(comments: T[] | null, marker: string): T | null {
+  return (comments || []).find((comment: T) => typeof comment.body === "string" && comment.body.includes(marker)) || null;
 }
 
-function isGeneratedMarkerLine(line: any): any {
+function isGeneratedMarkerLine(line: string): boolean {
   return line.startsWith("<!--") && line.endsWith("-->");
 }
 
@@ -878,7 +915,7 @@ function skipCommentBodyPrefix(lines: string[]): number {
   return start;
 }
 
-function extractCommentBody(commentBody: any): any {
+function extractCommentBody(commentBody: string): string {
   const lines = String(commentBody || "").split(/\r?\n/);
   let start = skipCommentBodyPrefix(lines);
 
@@ -911,7 +948,7 @@ function extractCommentBody(commentBody: any): any {
   return lines.slice(start, end).join("\n");
 }
 
-function loadProjectLanguage(shared: VerificationShared): any {
+function loadProjectLanguage(shared: VerificationShared): string {
   const override = process.env.VALIDATE_ARTIFACT_LANGUAGE;
   if (!shared.isBlank(override)) {
     return String(override).trim();
@@ -923,21 +960,22 @@ function loadProjectLanguage(shared: VerificationShared): any {
   }
 
   try {
-    const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-    return String(config.language || "").trim();
+    const config: unknown = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    const language = config && typeof config === "object" && "language" in config ? config.language : undefined;
+    return typeof language === "string" ? language.trim() : "";
   } catch {
     return "";
   }
 }
 
-function buildCommentContentMismatchMessage(fileStem: any, issueNumber: any, localContent: any, commentContent: any): any {
+function buildCommentContentMismatchMessage(fileStem: string, issueNumber: number | null, localContent: string, commentContent: string): string {
   const diffIndex = firstDifferenceIndex(localContent, commentContent);
   const position = indexToLineColumn(localContent, diffIndex);
 
   return `Comment content mismatch for '${fileStem}' on Issue #${issueNumber}: local file has ${localContent.length} chars, comment body has ${commentContent.length} chars (first difference near char ${diffIndex + 1}, line ${position.line}, column ${position.column})`;
 }
 
-function firstDifferenceIndex(left: any, right: any): any {
+function firstDifferenceIndex(left: string, right: string): number {
   const limit = Math.max(left.length, right.length);
   for (let index = 0; index < limit; index += 1) {
     if (left[index] !== right[index]) {
@@ -948,7 +986,7 @@ function firstDifferenceIndex(left: any, right: any): any {
   return limit;
 }
 
-function indexToLineColumn(text: any, index: any): any {
+function indexToLineColumn(text: string, index: number) {
   const prefix = text.slice(0, Math.min(index, text.length));
   const lines = prefix.split("\n");
   return {
@@ -957,13 +995,13 @@ function indexToLineColumn(text: any, index: any): any {
   };
 }
 
-function extractLabelNames(labels: any): any {
+function extractLabelNames(labels: { name: string }[]): string[] {
   return (labels || [])
-    .map((label: any) => typeof label === "string" ? label : label?.name)
-    .filter((label: any) => typeof label === "string" && label.length > 0);
+    .map((label) => typeof label === "string" ? label : label?.name)
+    .filter((label: string) => typeof label === "string" && label.length > 0);
 }
 
-function mapTaskTypeToIssueType(taskType: any): any {
+function mapTaskTypeToIssueType(taskType: string | undefined): string {
   const mapping: Record<string, string> = {
     bug: "Bug",
     bugfix: "Bug",
@@ -978,10 +1016,10 @@ function mapTaskTypeToIssueType(taskType: any): any {
     refactoring: "Task"
   };
 
-  return mapping[taskType] || "Task";
+  return (taskType && mapping[taskType]) || "Task";
 }
 
-function normalizeExpectedIssueField(metadataKey: any, rawValue: any): any {
+function normalizeExpectedIssueField(metadataKey: string, rawValue: string | undefined) {
   const value = String(rawValue || "").trim();
   if (!value) {
     return null;
@@ -994,30 +1032,30 @@ function normalizeExpectedIssueField(metadataKey: any, rawValue: any): any {
   return { kind: "single-select", value: normalizeOptionName(value) };
 }
 
-function normalizeOptionName(value: any): any {
+function normalizeOptionName(value: string): string {
   const normalized = String(value || "").trim();
   return OPTION_LOCALIZATION[normalized] || normalized;
 }
 
-function normalizeDateValue(value: any): any {
+function normalizeDateValue(value: string): string {
   const normalized = String(value || "").trim();
   const match = normalized.match(/^\d{4}-\d{2}-\d{2}/);
   return match ? match[0] : normalized;
 }
 
-function arraysEqual(left: any, right: any): any {
+function arraysEqual(left: string[], right: string[]): boolean {
   if (left.length !== right.length) {
     return false;
   }
 
-  return left.every((value: any, index: any) => value === right[index]);
+  return left.every((value: string, index: number) => value === right[index]);
 }
 
-function formatLabelList(labels: any): any {
+function formatLabelList(labels: string[]): string {
   return labels.length > 0 ? labels.join(", ") : "none";
 }
 
-function computeExpectedInLabels(taskDir: any, repositoryLabels: string[], mappingOverride: Record<string, string[]> | undefined, shared: VerificationShared): any {
+function computeExpectedInLabels(taskDir: string, repositoryLabels: string[], mappingOverride: Record<string, string[]> | undefined, shared: VerificationShared): { ok: true; labels: string[]; mode: "mapped" | "skipped" } | { ok: false; type?: string; message: string } {
   const task = shared.loadTask(taskDir);
   if (!task.ok) {
     return task;
@@ -1058,31 +1096,34 @@ function computeExpectedInLabels(taskDir: any, repositoryLabels: string[], mappi
   return { ok: true, labels: planned.target, mode: "mapped" };
 }
 
-function loadInLabelMapping(shared: VerificationShared): any {
+function loadInLabelMapping(shared: VerificationShared): { ok: true; value: Record<string, string[]> } | { ok: false; type: string; message: string } {
   const configPath = path.join(shared.repoRoot, ".agents", ".airc.json");
   if (!fs.existsSync(configPath)) {
     return { ok: true, value: {} };
   }
 
   try {
-    const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-    const mapping = validateInLabelMapping(config?.labels?.in);
+    const config: unknown = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    const labels = config && typeof config === "object" && "labels" in config ? config.labels : undefined;
+    const mapping = validateInLabelMapping(labels && typeof labels === "object" && "in" in labels ? labels.in : undefined);
     return mapping.ok
       ? { ok: true, value: mapping.value }
       : { ok: false, type: "check_failed", message: mapping.error.message };
-  } catch (error: any) {
+  } catch (error: unknown) {
+    if (!(error instanceof Error)) throw error;
     return { ok: false, type: "check_failed", message: `Unable to parse .agents/.airc.json: ${error.message}` };
   }
 }
 
 // === Git working tree ===
 
-function gitText(args: any, cwd: any): any {
+function gitText(args: string[], cwd: string): { ok: true; value: string } | { ok: false; type: string; message: string } {
   try {
     const value = execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     return { ok: true, value: String(value || "").trim() };
-  } catch (error: any) {
-    const stderr = `${error?.stderr || ""}${error?.stdout || ""}`.trim();
+  } catch (error: unknown) {
+    const failure = error as { stderr?: string | null; stdout?: string | null } | null | undefined;
+    const stderr = `${failure?.stderr || ""}${failure?.stdout || ""}`.trim();
     return {
       ok: false,
       type: "check_failed",
@@ -1091,7 +1132,7 @@ function gitText(args: any, cwd: any): any {
   }
 }
 
-function interpolate(template: any, taskDir: any, artifactFile: any): any {
+function interpolate(template: string, taskDir: string, artifactFile: string | undefined): string {
   const artifactStem = artifactFile ? path.basename(artifactFile, path.extname(artifactFile)) : "";
   return template
     .replace(/\{task-id\}/g, path.basename(taskDir))
