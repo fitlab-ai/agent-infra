@@ -50,6 +50,7 @@ type RemoteComment = {
   id: number | string;
   body: string;
   user?: { login?: string };
+  authorAssociation?: string;
   createdSequence?: number | null;
 };
 type RenderedChunk = { marker: string; body: string; content: string; part: number; total: number };
@@ -527,21 +528,6 @@ function markerSetError(strategy: CommentPlanStrategy, context: PlatformResult, 
   } });
 }
 
-function taskCommentOwnerError(
-  strategy: CommentPlanStrategy,
-  context: PlatformResult,
-  resource: PlatformResult['resource'],
-  existing: RemoteComment[]
-): PlatformResult | null {
-  if (strategy.kind !== 'task' || existing.length !== 1) return null;
-  const owner = existing[0]!.user?.login;
-  return owner && context.platform.currentUser && owner.toLowerCase() === context.platform.currentUser.toLowerCase() ? null : platformResult('blocked', {
-    ...contextFields(context), resource, error: {
-      code: 'COMMENT_OWNER_CONFLICT', message: owner ? `Task comment is owned by '${owner}'` : 'Task comment owner is unavailable', retryable: false
-    }
-  });
-}
-
 async function strategyValidationError(
   strategy: CommentPlanStrategy,
   context: PlatformResult,
@@ -579,6 +565,11 @@ function artifactBackfillResult(
   });
 }
 
+function changedForeignSummary(strategy: CommentPlanStrategy, current: RemoteComment | undefined, item: RenderedChunk | undefined, currentUser: string | null): boolean {
+  return Boolean(strategy.summaryPosition && current && item && current.user?.login && currentUser
+    && current.user.login.toLowerCase() !== currentUser.toLowerCase() && !sameCommentContent(strategy, current, item));
+}
+
 function repositionAuthorizationError(
   strategy: CommentPlanStrategy,
   context: PlatformResult,
@@ -598,7 +589,8 @@ function repositionAuthorizationError(
     } }),
     reposition: false
   };
-  const reposition = Boolean(strategy.summaryPosition && current && !position);
+  const foreignChanged = changedForeignSummary(strategy, current, desired[0], context.platform.currentUser ?? null);
+  const reposition = Boolean(strategy.summaryPosition && (!position || foreignChanged));
   if (!reposition || !current) return { error: null, reposition: false };
   const error = strategy.authorizeReposition
     ? strategy.authorizeReposition(current, context.platform.currentUser ?? null)
@@ -656,13 +648,19 @@ async function inspectCommentPlan(
   const { existing, handoff } = selected;
   const markerError = markerSetError(strategy, context, resource, existing);
   if (markerError) return { ok: false, result: markerError };
-  const ownerError = taskCommentOwnerError(strategy, context, resource, existing);
-  if (ownerError) return { ok: false, result: ownerError };
   const validationError = await strategyValidationError(strategy, context, resource);
   if (validationError) return { ok: false, result: validationError };
   const backfill = artifactBackfillResult(strategy, context, resource, existing, desired);
   if (backfill) return { ok: true, value: { existing, byMarker: new Map(), reposition: false, handoff }, result: backfill };
   const byMarker = new Map(existing.map((comment) => [normalizeCommentContent(comment.body).split('\n', 1)[0]!, comment]));
+  if (strategy.kind === 'artifact') {
+    const markers = new Set(desired.map((item) => item.marker));
+    if (existing.some((comment) => !markers.has(normalizeCommentContent(comment.body).split('\n', 1)[0]!) && artifactOwnerConflict(strategy, comment, context))) {
+      return { ok: false, result: platformResult('blocked', { ...contextFields(context), resource, error: {
+        code: 'COMMENT_OWNER_CONFLICT', message: 'Stale comment belongs to another author', retryable: false
+      } }) };
+    }
+  }
   const reposition = repositionAuthorizationError(strategy, context, resource, comments, byMarker, desired);
   if (reposition.error) return { ok: false, result: reposition.error };
   return { ok: true, value: { existing, byMarker, reposition: reposition.reposition, handoff } };
@@ -864,10 +862,6 @@ function artifactOwnerConflict(strategy: CommentPlanStrategy, current: RemoteCom
   return !author || !user || author.toLowerCase() !== user.toLowerCase();
 }
 
-function currentComment(selection: CommentPlanSelection, item: RenderedChunk, first: RenderedChunk | undefined): RemoteComment | undefined {
-  return selection.reposition && item === first ? undefined : selection.byMarker.get(item.marker);
-}
-
 async function writeDesiredComments(
   strategy: CommentPlanStrategy,
   loaded: LoadedContext,
@@ -880,7 +874,7 @@ async function writeDesiredComments(
 ): Promise<{ ok: true; ids: Array<number | string> } | { ok: false; result: PlatformResult }> {
   const ids: Array<number | string> = [];
   for (const item of desired) {
-    const current = currentComment(selection, item, desired[0]);
+    const current = selection.byMarker.get(item.marker);
     if (current && sameCommentContent(strategy, current, item)) {
       ids.push(current.id);
       operations.push({ name: `comment:${item.marker}`, status: 'no-op', reasonCode: null });
@@ -963,7 +957,7 @@ async function prepareCommentExecution(
   try { ({ parent, items: desired } = await strategy.prepare()); }
   catch (error) {
     const value = error as { code?: string; message?: string };
-    return { ok: false, result: platformResult('failed', { ...contextFields(context), error: {
+    return { ok: false, result: platformResult('failed', { ...contextFields(context), operations: [{ name: 'comment:prepare', status: 'skipped', reasonCode: 'PREWRITE_REJECTED' }], error: {
       code: value.code || 'COMMENT_PAYLOAD_INVALID', message: value.message || String(error), retryable: false
     } }) };
   }
@@ -1051,6 +1045,7 @@ async function executeCommentPlan(
   if (selection.reposition) {
     const repositioned = await repositionSummaryComment(strategy, loaded, context, parent, resource, currentSummary, operations);
     if (repositioned) return repositioned;
+    if (desired[0]) selection.byMarker.delete(desired[0].marker);
   }
   const written = await writeDesiredComments(strategy, loaded, context, parent, resource, desired, selection, operations);
   if (!written.ok) return written.result;
@@ -1212,7 +1207,7 @@ async function listPlatformComments(issue: string | number, cwd = process.cwd(),
   if (!loaded.ok || !identity) return context;
   const listed = loaded.value.provider.comments?.list
       ? await loaded.value.provider.comments.list({ context: providerOperationContext(loaded.value), parent: identity }).then((response) => response.ok
-        ? { ok: true as const, value: response.value.map((comment) => ({ id: comment.id, body: comment.body, user: comment.author?.name ? { login: comment.author.name } : undefined })) }
+        ? { ok: true as const, value: response.value.map((comment) => ({ id: comment.id, body: comment.body, user: comment.author?.name ? { login: comment.author.name } : undefined, authorAssociation: comment.authorAssociation })) }
         : response)
       : unsupportedProviderOperation(loaded.value.provider, 'comments.list');
   if (!listed.ok) {

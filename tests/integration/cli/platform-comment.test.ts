@@ -112,7 +112,7 @@ void test('platform-comment recover keeps another author activity before their t
     assert.equal(first.status, 0, first.stderr || first.stdout);
     const comments = JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as Array<Record<string, unknown>>;
     const metadata = renderActivityRecoveryMetadata(recordForArtifact(f.taskId, fs.readFileSync(taskPath, 'utf8'), 'code.md'));
-    comments.push({ id: 2, body: `<!-- sync-issue:${f.taskId}:code -->\n## Code\n\n${metadata}# Code\n`, user: { login: 'antigravity' } });
+    comments.push({ id: 2, body: `<!-- sync-issue:${f.taskId}:code -->\n## Code\n\n${metadata}# Code\n`, user: { login: 'antigravity' }, author_association: 'MEMBER' });
     fs.writeFileSync(f.commentsPath, JSON.stringify(comments));
     const staging = path.join(taskWorkspaceRoot(f.root), '.restore-staging-cross-author');
     fs.mkdirSync(staging);

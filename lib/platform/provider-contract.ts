@@ -78,6 +78,7 @@ type IssueSnapshot = {
 type RemoteCommentSnapshot = {
   id: string;
   author: { id?: string; name?: string } | null;
+  authorAssociation?: string;
   body: string;
   createdAt: string;
   updatedAt: string;

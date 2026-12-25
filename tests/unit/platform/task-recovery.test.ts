@@ -32,7 +32,7 @@ void test('restore rebuilds an activity log from metadata distributed to task, c
     taskId, issue: { kind: 'number', value: 7 },
     comments: [
       { id: 1, body: taskComment, user: { login: 'codex' } },
-      { id: 2, body: artifactComment, user: { login: 'antigravity' } },
+      { id: 2, body: artifactComment, user: { login: 'antigravity' }, authorAssociation: 'MEMBER' },
       { id: 3, body: summaryComment, user: { login: 'codex' } }
     ]
   });
@@ -105,4 +105,15 @@ void test('restore rejects incomplete artifact chunks that carry activity metada
     { id: 1, body: renderTaskComment(task, taskId, 'codex'), user: { login: 'author-a' } },
     { id: 2, body: `<!-- sync-issue:${taskId}:code:1/2 -->\n${metadata}`, user: { login: 'author-b' } }
   ] }), /RECOVERY_EVIDENCE_MISSING/);
+});
+
+void test('restore requires repository association for another author activity', () => {
+  const taskId = 'TASK-20260101-000001';
+  const task = ['---', `id: ${taskId}`, `platform_issue_identity: '{"kind":"number","value":7}'`, '---', '', '# Task', '', '## 活动日志', '', '- 2026-01-01 10:01:00+08:00 — **Code Task (Round 1)** by codex — Implementation completed → code.md'].join('\n');
+  const metadata = renderActivityRecoveryMetadata(recordForArtifact(taskId, task, 'code.md'));
+  const snapshot = { id: 1, body: renderTaskComment(task, taskId, 'codex'), user: { login: 'author-a' } };
+  const activity = { id: 2, body: `<!-- sync-issue:${taskId}:code -->\n${metadata}`, user: { login: 'author-b' } };
+  assert.throws(() => recoverTaskFromComments({ taskId, issue: { kind: 'number', value: 7 }, comments: [snapshot, activity] }), /RECOVERY_EVIDENCE_MISSING/);
+  const restored = recoverTaskFromComments({ taskId, issue: { kind: 'number', value: 7 }, comments: [snapshot, { ...activity, authorAssociation: 'MEMBER' }] });
+  assert.match(restored, /Implementation completed → code\.md/);
 });

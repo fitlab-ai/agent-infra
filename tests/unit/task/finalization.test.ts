@@ -1032,6 +1032,11 @@ void test('finalization places the summary after a newly created cross-author ta
   const kinds: string[] = [];
   const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
     kinds.push(received.kind);
+    if (kinds.length === 3) {
+      const receipt = readTaskFinalizationReceipt(f.repoRoot, TASK_ID);
+      assert.equal(receipt?.taskComment, 'done');
+      assert.equal(receipt?.summary, 'pending');
+    }
     return Promise.resolve(received.kind === 'task'
       ? platformResult('applied', { operations: [{ name: 'task', status: 'applied', reasonCode: 'TASK_COMMENT_HANDOFF' }] })
       : platformResult('applied'));
@@ -1040,6 +1045,35 @@ void test('finalization places the summary after a newly created cross-author ta
     const result = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))));
     assert.equal(result.status, 'prepared');
     assert.deepEqual(kinds, ['summary', 'task', 'summary']);
+  } finally {
+    fs.rmSync(f.repoRoot, { recursive: true, force: true });
+  }
+});
+
+void test('finalization resumes a pending summary after a handoff', async () => {
+  const f = fixture();
+  fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify(deliveryStage)}\n`);
+  const kinds: string[] = [];
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
+    kinds.push(received.kind);
+    if (kinds.length === 3) {
+      const receipt = readTaskFinalizationReceipt(f.repoRoot, TASK_ID);
+      assert.equal(receipt?.taskComment, 'done');
+      assert.equal(receipt?.summary, 'pending');
+    }
+    if (kinds.length === 3) return Promise.resolve(platformResult('blocked', { error: { code: 'NETWORK_TIMEOUT', message: 'retry', retryable: true } }));
+    return Promise.resolve(received.kind === 'task'
+      ? (kinds.filter((kind) => kind === 'task').length === 1
+        ? platformResult('applied', { operations: [{ name: 'task', status: 'applied', reasonCode: 'TASK_COMMENT_HANDOFF' }] })
+        : platformResult('no-op'))
+      : platformResult('applied'));
+  };
+  try {
+    const result = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))));
+    assert.equal(result.status, 'blocked');
+    const resumed = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))));
+    assert.equal(resumed.status, 'prepared');
+    assert.deepEqual(kinds, ['summary', 'task', 'summary', 'summary', 'task']);
   } finally {
     fs.rmSync(f.repoRoot, { recursive: true, force: true });
   }
