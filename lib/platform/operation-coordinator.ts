@@ -15,15 +15,13 @@ function queuePlatformWrite<T extends OperationResult>(input: CoordinateInput<T>
 
 async function drainPreviousOperations<T extends OperationResult>(input: CoordinateInput<T>, operationId: string) {
   const boundedPr = input.operation.kind === 'pull-request' && input.operation.dependency === 'required';
-  const requiredTask = input.operation.kind === 'task-comment' && input.operation.dependency === 'required';
   const selection = boundedPr || input.operation.kind === 'issue-metadata' && input.operation.issueMetadata?.state === 'closed'
     ? 'all' : input.operation.dependency;
   const drained = input.drain
     ? await input.drain(input.operation.taskRef, operationId, input.agent, input.operation.cwd)
     : await recoverPlatformOperations(input.operation.taskRef, selection, {
       agent: input.agent, client: input.client, cwd: input.operation.cwd, excludeId: operationId,
-      ...(boundedPr || requiredTask ? { beforeId: operationId } : {}),
-      ...(requiredTask ? { allowDeferredTask: true } : {})
+      ...(boundedPr ? { beforeId: operationId } : {})
     });
   return { drained, boundedPr };
 }

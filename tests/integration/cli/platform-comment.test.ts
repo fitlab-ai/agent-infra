@@ -59,6 +59,8 @@ void test('platform internal commands expose stable JSON and idempotent task com
   assert.equal(context.status, 0, context.stderr || context.stdout);
   assert.equal(JSON.parse(context.stdout).platform.repository, 'fitlab-ai/agent-infra');
 
+  const taskPath = path.join(taskWorkspaceRoot(f.root), 'active', f.taskId, 'task.md');
+  fs.appendFileSync(taskPath, '\n## 活动日志\n\n- 2026-01-01 10:00:00+08:00 — **Code Task (Round 1)** by codex — Implementation completed → code.md\n');
   const command = [INTERNAL_CLI_PATH, 'platform-comment', 'sync', f.taskId, '--kind', 'task', '--agent', 'codex'];
   const first = spawnSync(process.execPath, command, { cwd: f.root, env: f.env, encoding: 'utf8' });
   assert.equal(first.status, 0, first.stderr);
@@ -92,39 +94,20 @@ void test('platform internal commands expose stable JSON and idempotent task com
   const stagingDir = path.join(taskWorkspaceRoot(f.root),  '.restore-staging-cli-test');
   const outputPath = path.join(stagingDir, 'task.md');
   fs.mkdirSync(stagingDir, { recursive: true });
-  const recovered = runComment([
-    'recover', '--issue', '7', '--task-id', f.taskId, '--output', outputPath
-  ], f);
+  const comments = JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as Array<Record<string, unknown>>;
+  const metadata = renderActivityRecoveryMetadata(recordForArtifact(f.taskId, fs.readFileSync(taskPath, 'utf8'), 'code.md'));
+  comments.push({ id: 2, body: `<!-- sync-issue:${f.taskId}:code -->\n## Code\n\n${metadata}# Code\n`, user: { login: 'codex' } });
+  comments.push({ ...comments[0], id: 3, user: { login: 'antigravity' } });
+  fs.writeFileSync(f.commentsPath, JSON.stringify(comments));
+  const recovered = spawnSync(process.execPath, ['--experimental-strip-types', filePath('bin/internal-cli.ts'), 'platform-comment',
+    'recover', '--issue', '7', '--task-id', f.taskId, '--output', outputPath], { cwd: f.root, env: f.env, encoding: 'utf8' });
   assert.equal(recovered.status, 0, `${recovered.stderr}\n${recovered.stdout}`);
   assert.equal(JSON.parse(recovered.stdout).status, 'applied');
   const restored = fs.readFileSync(outputPath, 'utf8');
   assert.match(restored, new RegExp(`^id: ${f.taskId}$`, 'm'));
   assert.match(restored, /# Task/);
-});
-
-void test('platform-comment recover keeps earlier author activity after a task handoff', () => {
-  const f = fixture();
-  try {
-    const runSource = (args: string[]) => spawnSync(process.execPath, ['--experimental-strip-types', filePath('bin/internal-cli.ts'), 'platform-comment', ...args], { cwd: f.root, env: f.env, encoding: 'utf8' });
-    const taskPath = path.join(taskWorkspaceRoot(f.root), 'active', f.taskId, 'task.md');
-    fs.appendFileSync(taskPath, '\n## 活动日志\n\n- 2026-01-01 10:00:00+08:00 — **Code Task (Round 1)** by codex — Implementation completed → code.md\n');
-    const first = runSource(['sync', f.taskId, '--kind', 'task', '--agent', 'codex']);
-    assert.equal(first.status, 0, first.stderr || first.stdout);
-    const comments = JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as Array<Record<string, unknown>>;
-    const metadata = renderActivityRecoveryMetadata(recordForArtifact(f.taskId, fs.readFileSync(taskPath, 'utf8'), 'code.md'));
-    comments.push({ id: 2, body: `<!-- sync-issue:${f.taskId}:code -->\n## Code\n\n${metadata}# Code\n`, user: { login: 'codex' } });
-    comments.push({ ...comments[0], id: 3, user: { login: 'antigravity' } });
-    fs.writeFileSync(f.commentsPath, JSON.stringify(comments));
-    const staging = path.join(taskWorkspaceRoot(f.root), '.restore-staging-cross-author');
-    fs.mkdirSync(staging);
-    const output = path.join(staging, 'task.md');
-    const recovered = runSource(['recover', '--issue', '7', '--task-id', f.taskId, '--output', output]);
-    assert.equal(recovered.status, 0, recovered.stderr || recovered.stdout);
-    assert.match(fs.readFileSync(output, 'utf8'), /Implementation completed → code\.md/);
-    assert.equal(JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')).length, 3);
-  } finally {
-    fs.rmSync(f.root, { recursive: true, force: true });
-  }
+  assert.match(restored, /Implementation completed → code\.md/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')), comments);
 });
 
 void test('platform-comment owner permits authorized handoff and rejects duplicate task markers', () => {

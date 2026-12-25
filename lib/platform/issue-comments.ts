@@ -513,7 +513,6 @@ type CommentPlanSelection = Readonly<{
   existing: RemoteComment[];
   byMarker: Map<string, RemoteComment>;
   reposition: boolean;
-  handoff: boolean;
 }>;
 
 function markerSetError(strategy: CommentPlanStrategy, context: PlatformResult, resource: PlatformResult['resource'], existing: RemoteComment[]): PlatformResult | null {
@@ -561,9 +560,10 @@ function artifactBackfillResult(
   });
 }
 
-function changedForeignSummary(strategy: CommentPlanStrategy, current: RemoteComment | undefined, item: RenderedChunk | undefined, currentUser: string | null): boolean {
-  return Boolean(strategy.summaryPosition && current && item && current.user?.login && currentUser
-    && current.user.login.toLowerCase() !== currentUser.toLowerCase() && !sameCommentContent(strategy, current, item, currentUser));
+function changedForeignSummary(current: RemoteComment | undefined, item: RenderedChunk | undefined, user: string | null): boolean {
+  return Boolean(current?.user?.login && user && item
+    && current.user.login.toLowerCase() !== user.toLowerCase()
+    && normalizeCommentContent(current.body) !== normalizeCommentContent(item.body));
 }
 
 function repositionAuthorizationError(
@@ -585,8 +585,8 @@ function repositionAuthorizationError(
     } }),
     reposition: false
   };
-  const foreignChanged = changedForeignSummary(strategy, current, desired[0], context.platform.currentUser ?? null);
-  const reposition = Boolean(strategy.summaryPosition && (!position || foreignChanged));
+  const changed = changedForeignSummary(current, desired[0], context.platform.currentUser ?? null);
+  const reposition = Boolean(strategy.summaryPosition && (!position || changed));
   if (!reposition || !current) return { error: null, reposition: false };
   const error = strategy.authorizeReposition
     ? strategy.authorizeReposition(current, context.platform.currentUser ?? null)
@@ -597,9 +597,8 @@ function repositionAuthorizationError(
   };
 }
 
-function selectExistingTask(strategy: CommentPlanStrategy, context: PlatformResult, resource: PlatformResult['resource'], comments: RemoteComment[]): { ok: true; existing: RemoteComment[]; handoff: boolean } | { ok: false; result: PlatformResult } {
+function selectExistingTask(strategy: CommentPlanStrategy, context: PlatformResult, resource: PlatformResult['resource'], comments: RemoteComment[]): { ok: true; existing: RemoteComment[] } | { ok: false; result: PlatformResult } {
   let existing = comments;
-  let handoff = false;
   if (!resource.identity) return { ok: false, result: platformResult('failed', { ...contextFields(context), resource, error: {
     code: 'COMMENT_IDENTITY_UNVERIFIED', message: 'Task Issue identity is unavailable', retryable: false
   } }) };
@@ -608,18 +607,17 @@ function selectExistingTask(strategy: CommentPlanStrategy, context: PlatformResu
   existing = selected.comment ? [selected.comment] : [];
   const currentUser = context.platform.currentUser;
   if (selected.comment && currentUser && selected.comment.user?.login?.toLowerCase() !== currentUser.toLowerCase()) {
-    handoff = true;
     existing = [];
   }
   if (!currentUser) return { ok: false, result: platformResult('blocked', { ...contextFields(context), resource, error: {
     code: 'COMMENT_IDENTITY_UNVERIFIED', message: 'Current comment author is unavailable', retryable: false
   } }) };
-  return { ok: true, existing, handoff };
+  return { ok: true, existing };
 }
 function selectExistingComments(
   strategy: CommentPlanStrategy, context: PlatformResult, resource: PlatformResult['resource'],
   comments: RemoteComment[], desired: RenderedChunk[]
-): { ok: true; existing: RemoteComment[]; handoff: boolean } | { ok: false; result: PlatformResult } {
+): { ok: true; existing: RemoteComment[] } | { ok: false; result: PlatformResult } {
   let existing = relatedComments(comments, strategy.markerPrefix);
   if (strategy.kind === 'task') return selectExistingTask(strategy, context, resource, existing);
   if (strategy.kind === 'summary' && strategy.parentKind === 'issue' && existing.length > 1) {
@@ -629,7 +627,7 @@ function selectExistingComments(
     } }) };
     existing = ordered.comment ? [ordered.comment] : [];
   }
-  return { ok: true, existing, handoff: false };
+  return { ok: true, existing };
 }
 
 async function inspectCommentPlan(
@@ -641,13 +639,13 @@ async function inspectCommentPlan(
 ): Promise<{ ok: true; value: CommentPlanSelection; result?: PlatformResult } | { ok: false; result: PlatformResult }> {
   const selected = selectExistingComments(strategy, context, resource, comments, desired);
   if (!selected.ok) return selected;
-  const { existing, handoff } = selected;
+  const { existing } = selected;
   const markerError = markerSetError(strategy, context, resource, existing);
   if (markerError) return { ok: false, result: markerError };
   const validationError = await strategyValidationError(strategy, context, resource);
   if (validationError) return { ok: false, result: validationError };
   const backfill = artifactBackfillResult(strategy, context, resource, existing, desired);
-  if (backfill) return { ok: true, value: { existing, byMarker: new Map(), reposition: false, handoff }, result: backfill };
+  if (backfill) return { ok: true, value: { existing, byMarker: new Map(), reposition: false }, result: backfill };
   const byMarker = new Map(existing.map((comment) => [normalizeCommentContent(comment.body).split('\n', 1)[0]!, comment]));
   if (strategy.kind === 'artifact') {
     const markers = new Set(desired.map((item) => item.marker));
@@ -659,7 +657,7 @@ async function inspectCommentPlan(
   }
   const reposition = repositionAuthorizationError(strategy, context, resource, comments, byMarker, desired);
   if (reposition.error) return { ok: false, result: reposition.error };
-  return { ok: true, value: { existing, byMarker, reposition: reposition.reposition, handoff } };
+  return { ok: true, value: { existing, byMarker, reposition: reposition.reposition } };
 }
 
 async function repositionSummaryComment(
@@ -813,45 +811,6 @@ async function verifyCommentWrite(
   return observed.error;
 }
 
-function artifactContentStart(lines: string[]): number | null {
-  let index = 1;
-  if (!lines[index]?.startsWith('## ')) return null;
-  index += 1;
-  while (lines[index] === '') index += 1;
-  if (lines[index] === '> 历史产物补发') {
-    index += 1;
-    while (lines[index] === '') index += 1;
-  }
-  if (!/^> \*\*.+\*\* · .+$/.test(lines[index] ?? '')) return null;
-  index += 1;
-  while (lines[index] === '') index += 1;
-  if (lines[index] === '<details><summary>恢复元数据</summary>') {
-    const end = lines.indexOf('</details>', index + 1);
-    if (end < 0) return null;
-    index = end + 1;
-    while (lines[index] === '') index += 1;
-  }
-  return index;
-}
-
-function artifactBodyContent(body: string): string | null {
-  const lines = normalizeCommentContent(body).split('\n');
-  const start = artifactContentStart(lines);
-  if (start === null) return null;
-  let end = lines.length - 1;
-  while (end >= start && lines[end] === '') end -= 1;
-  if (!/^\*由 .+ 自动生成 · 内部追踪：.+\*$/.test(lines[end] ?? '') || lines[end - 1] !== '---') return null;
-  return normalizeCommentContent(lines.slice(start, end - 1).join('\n'));
-}
-
-function sameCommentContent(strategy: CommentPlanStrategy, current: RemoteComment, item: RenderedChunk, user: string | null): boolean {
-  if (normalizeCommentContent(current.body) === normalizeCommentContent(item.body)) return true;
-  const author = current.user?.login;
-  if (strategy.kind !== 'artifact' || !author || !user || author.toLowerCase() === user.toLowerCase()) return false;
-  const actual = artifactBodyContent(current.body);
-  return actual !== null && actual === artifactBodyContent(item.body);
-}
-
 function artifactOwnerConflict(strategy: CommentPlanStrategy, current: RemoteComment, context: PlatformResult): boolean {
   if (strategy.kind !== 'artifact') return false;
   const author = current.user?.login;
@@ -872,7 +831,7 @@ async function writeDesiredComments(
   const ids: Array<number | string> = [];
   for (const item of desired) {
     const current = selection.byMarker.get(item.marker);
-    if (current && sameCommentContent(strategy, current, item, context.platform.currentUser)) {
+    if (current && normalizeCommentContent(current.body) === normalizeCommentContent(item.body)) {
       ids.push(current.id);
       operations.push({ name: `comment:${item.marker}`, status: 'no-op', reasonCode: null });
       continue;
@@ -892,7 +851,7 @@ async function writeDesiredComments(
     }) };
     const id = providerCommentId(written.value.remoteId, loaded.provider);
     ids.push(id);
-    operations.push({ name: `comment:${item.marker}`, status: 'applied', reasonCode: selection.handoff ? 'TASK_COMMENT_HANDOFF' : null });
+    operations.push({ name: `comment:${item.marker}`, status: 'applied', reasonCode: null });
     const error = await verifyCommentWrite(strategy, loaded, parent, item, current, id);
     if (error) return { ok: false, result: platformResult(error.retryable ? 'blocked' : 'failed', {
       ...contextFields(context), resource, operations, error

@@ -363,10 +363,15 @@ void test('final task comment uses the warning projection after summary recovery
     ...deliveryStage
   })}\n`);
   let summaryCalls = 0;
+  const kinds: string[] = [];
   const taskProjections: string[] = [];
   const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
+    kinds.push(received.kind);
     if (received.kind === 'task' && received.taskProjection) taskProjections.push(received.taskProjection.content);
     if (received.kind === 'summary') {
+      const receipt = readTaskFinalizationReceipt(f.repoRoot, TASK_ID);
+      assert.equal(receipt?.taskComment, 'done');
+      assert.equal(receipt?.summary, 'pending');
       summaryCalls += 1;
       return Promise.resolve(summaryCalls === 1
         ? platformResult('blocked', { error: { code: 'NETWORK_TIMEOUT', message: 'retry summary', retryable: true } })
@@ -377,8 +382,16 @@ void test('final task comment uses the warning projection after summary recovery
   try {
     const first = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))));
     assert.equal(first.status, 'blocked');
+    assert.equal(readTaskFinalizationReceipt(f.repoRoot, TASK_ID)?.summary, 'pending');
     const second = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))));
     assert.equal(second.status, 'prepared');
+    assert.deepEqual(kinds, ['task', 'summary', 'task', 'summary', 'task', 'summary']);
+    const receipt = readTaskFinalizationReceipt(f.repoRoot, TASK_ID);
+    assert.equal(receipt?.taskComment, 'done');
+    assert.equal(receipt?.summary, 'done');
+    const calls = kinds.length;
+    assert.equal((await prepareTaskFinalization(request, options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))))).status, 'prepared');
+    assert.equal(kinds.length, calls);
     assert.ok(taskProjections.length > 0);
     assert.match(taskProjections.at(-1)!, /NETWORK_TIMEOUT \| resolved/u);
   } finally {
@@ -1026,59 +1039,6 @@ void test('host finalization keeps a blocked terminal gate pending for a complet
   }
 });
 
-void test('finalization places the summary after a newly created cross-author task comment', async () => {
-  const f = fixture();
-  fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify(deliveryStage)}\n`);
-  const kinds: string[] = [];
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
-    kinds.push(received.kind);
-    if (received.kind === 'summary') {
-      const receipt = readTaskFinalizationReceipt(f.repoRoot, TASK_ID);
-      assert.equal(receipt?.taskComment, 'done');
-      assert.equal(receipt?.summary, 'pending');
-    }
-    return Promise.resolve(received.kind === 'task'
-      ? platformResult('applied', { operations: [{ name: 'task', status: 'applied', reasonCode: 'TASK_COMMENT_HANDOFF' }] })
-      : platformResult('applied'));
-  };
-  try {
-    const result = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))));
-    assert.equal(result.status, 'prepared');
-    assert.deepEqual(kinds, ['task', 'summary']);
-  } finally {
-    fs.rmSync(f.repoRoot, { recursive: true, force: true });
-  }
-});
-
-void test('finalization resumes a pending summary after a handoff', async () => {
-  const f = fixture();
-  fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify(deliveryStage)}\n`);
-  const kinds: string[] = [];
-  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
-    kinds.push(received.kind);
-    if (received.kind === 'summary' && !kinds.slice(0, -1).includes('summary')) {
-      const receipt = readTaskFinalizationReceipt(f.repoRoot, TASK_ID);
-      assert.equal(receipt?.taskComment, 'done');
-      assert.equal(receipt?.summary, 'pending');
-      return Promise.resolve(platformResult('blocked', { error: { code: 'NETWORK_TIMEOUT', message: 'retry', retryable: true } }));
-    }
-    return Promise.resolve(received.kind === 'task'
-      ? (kinds.filter((kind) => kind === 'task').length === 1
-        ? platformResult('applied', { operations: [{ name: 'task', status: 'applied', reasonCode: 'TASK_COMMENT_HANDOFF' }] })
-        : platformResult('no-op'))
-      : platformResult('applied'));
-  };
-  try {
-    const result = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))));
-    assert.equal(result.status, 'blocked');
-    const resumed = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))));
-    assert.equal(resumed.status, 'prepared');
-    assert.deepEqual(kinds, ['task', 'summary', 'task', 'summary', 'task', 'summary']);
-  } finally {
-    fs.rmSync(f.repoRoot, { recursive: true, force: true });
-  }
-});
-
 void test('finalization resumes after an already persisted task handoff before its receipt update', async () => {
   const f = fixture();
   fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify(deliveryStage)}\n`);
@@ -1136,6 +1096,11 @@ void test('host finalization seals a staged summary after core verification and 
   const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
     kinds.push(received.kind);
     timeline.push(received.kind);
+    if (received.kind === 'summary') {
+      const receipt = readTaskFinalizationReceipt(f.repoRoot, TASK_ID);
+      assert.equal(receipt?.taskComment, 'done');
+      assert.equal(receipt?.summary, 'pending');
+    }
     return Promise.resolve(platformResult('applied'));
   };
   const verify: NonNullable<TaskFinalizationOptions['verify']> = () => {

@@ -330,21 +330,12 @@ void test('fresh handoff creates a PR and finalizes with idempotent replay', asy
     for (const author of ['author-a', 'author-b']) {
       const result = source(['platform-comment', 'sync', f.taskId, '--kind', 'task', '--agent', 'codex'], author);
       assert.equal(result.status, 0, result.stderr || result.stdout);
-      if (author === 'author-a') {
-        const oldSummary = { taskId: f.taskId, title: 'Previous delivery', summary: 'Previous summary.', artifacts: [], verification: { state: 'not-run', detail: 'Not yet verified.' } };
-        fs.writeFileSync(path.join(f.root, 'old-summary.json'), JSON.stringify(oldSummary));
-        const summary = source(['platform-comment', 'sync', f.taskId, '--kind', 'summary', '--agent', 'codex', '--body-file', 'old-summary.json'], author);
-        assert.equal(summary.status, 0, summary.stderr || summary.stdout);
-      }
     }
-    const [original, originalSummary] = JSON.parse(fs.readFileSync(commentsPath, 'utf8'));
+    const [original] = JSON.parse(fs.readFileSync(commentsPath, 'utf8'));
     const createArgs = ['platform-pr', 'create', f.taskId, '--agent', 'codex', '--base', 'main', '--head', 'feature', '--title-file', 'title.txt', '--body-file', 'body.md'];
-    let commentWrites = 0;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const result = source(createArgs, 'author-b');
-      assert.equal(result.status, 0, result.stderr || result.stdout);
-      assert.equal(JSON.parse(result.stdout).creation.kind, attempt === 0 ? 'created' : 'no-op');
-    }
+    const created = source(createArgs, 'author-b');
+    assert.equal(created.status, 0, created.stderr || created.stdout);
+    assert.equal(JSON.parse(created.stdout).creation.kind, 'created');
     const content = { taskId: f.taskId, title: 'Task delivery', summary: 'Delivered summary.', artifacts: [], verification: { state: 'not-run', detail: 'Final verification has not run yet.' } };
     fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), JSON.stringify({ taskId: f.taskId, content, contentSha256: createHash('sha256').update(JSON.stringify(content)).digest('hex') }));
     const client = createGitHubClient({ retryDelaysMs: [], runner(args, options) {
@@ -361,20 +352,15 @@ void test('fresh handoff creates a PR and finalizes with idempotent replay', asy
       issueSync: () => Promise.resolve(platformResult('no-op', { capabilities: { authenticated: true, comment: true, triage: true, push: true, admin: false }, issue: { identity: { kind: 'number', value: 7 }, body: 'Issue requirements', issueType: 'Task', fields: {} }, operations: ['requirements', 'issue-type', 'fields'].map((name) => ({ name, status: 'no-op' as const, reasonCode: null })) } as any) as any),
       issueInspect: () => Promise.resolve(platformResult('no-op', { issue: { identity: { kind: 'number', value: 7 }, body: 'Issue requirements', issueType: 'Task', fields: {} } } as any) as any)
     };
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const result = await applyTaskFinalization({ taskRef: f.taskId, intent: 'complete', agent: 'codex' }, opts);
-      assert.equal(result.status, 'completed', JSON.stringify(result));
-      const comments = JSON.parse(fs.readFileSync(commentsPath, 'utf8'));
-      assert.deepEqual(comments[0], original);
-      assert.deepEqual(comments[1], originalSummary);
-      assert.equal(comments.at(-1).body.split('\n')[0], `<!-- sync-issue:${f.taskId}:summary -->`);
-      assert.equal(readTaskFinalizationReceipt(f.root, f.taskId)?.summary, 'done');
-      assert.equal(readTaskFinalizationReceipt(f.root, f.taskId)?.taskComment, 'done');
-      const writes = fs.readFileSync(f.calls, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as string[])
-        .filter((args) => args.some((arg) => /\/comments(?:\/\d+)?$/.test(arg)) && args.some((arg) => ['POST', 'PATCH', 'DELETE'].includes(arg))).length;
-      if (attempt === 0) commentWrites = writes;
-      else assert.equal(writes, commentWrites);
-    }
+    const result = await applyTaskFinalization({ taskRef: f.taskId, intent: 'complete', agent: 'codex' }, opts);
+    assert.equal(result.status, 'completed', JSON.stringify(result));
+    const comments = JSON.parse(fs.readFileSync(commentsPath, 'utf8'));
+    assert.deepEqual(comments[0], original);
+    assert.equal(comments.at(-1).body.split('\n')[0], `<!-- sync-issue:${f.taskId}:summary -->`);
+    assert.equal(readTaskFinalizationReceipt(f.root, f.taskId)?.summary, 'done');
+    assert.equal(readTaskFinalizationReceipt(f.root, f.taskId)?.taskComment, 'done');
+    const commentWrites = fs.readFileSync(f.calls, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as string[])
+      .filter((args) => args.some((arg) => /\/comments(?:\/\d+)?$/.test(arg)) && args.some((arg) => ['POST', 'PATCH', 'DELETE'].includes(arg))).length;
     const commentsBeforeRecovery = fs.readFileSync(commentsPath, 'utf8');
     const journalBeforeRecovery = readPlatformOperationJournal(f.taskId, f.root);
     const receiptBeforeRecovery = readTaskFinalizationReceipt(f.root, f.taskId);
