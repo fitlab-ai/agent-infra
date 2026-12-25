@@ -52,7 +52,8 @@ function assertSoftAudit(result: Awaited<ReturnType<typeof runValidator>>, check
   assert.match(String(check.message), message);
 }
 import { CONTROL_MARKER_PATTERN, sanitizeMarkdownDocument } from "../../../lib/platform/comment-safety.ts";
-import { COMMENT_BYTE_LIMIT, renderTaskComment } from "../../../lib/platform/issue-comments.ts";
+import { COMMENT_BYTE_LIMIT, chunkArtifactComment, renderTaskComment } from "../../../lib/platform/issue-comments.ts";
+import { recordForArtifact, renderActivityRecoveryMetadata } from "../../../lib/platform/activity-recovery.ts";
 import { buildBoundFact, encodePrDeliveryFact } from "../../../lib/task/pr-delivery-fact.ts";
 
 const taskId = "TASK-20260328-000001";
@@ -309,7 +310,7 @@ void test("platform-sync compares artifact comments after the same sanitization 
     writeJson(ctx.issuePath, buildIssuePayload());
     writeJson(ctx.commentsPath, [
       { body: buildArtifactComment(taskId, "code.md", "实现报告", artifactContent) },
-      { body: buildTaskComment(taskId, taskContent) }
+      { body: buildTaskComment(taskId, taskContent), user: { login: "fixture-user" } }
     ]);
 
     const result = await runValidatorWithFakeGh(["check", "platform-sync", ctx.taskDir, "code.md", "--skill", "code-task"], ctx, {
@@ -318,6 +319,67 @@ void test("platform-sync compares artifact comments after the same sanitization 
     });
     assert.equal(result.status, 0, `${result.stderr}\n${result.stdout}`);
     assertPayloadStatus(result, { type: "platform-sync", status: "pass" });
+    const sameLanguage = parseValidatorPayload(result.stdout).checks;
+    assert.equal(sameLanguage.find((item) => item.checkId === "platform.task-comment-content")!.status, "pass");
+    assert.equal(sameLanguage.find((item) => item.checkId === "platform.comment-content")!.status, "pass");
+
+    const body = "# Report\n\nPlain body\n\n> User quote\n\n<details><summary>User details</summary>\n\nUser content\n\n</details>\n\n*Final emphasis*\n\n---";
+    const task = taskContent.replace("## 活动日志", `${body}\n\n## 活动日志\n\n- 2026-01-01 10:00:00+00:00 — **Analyze Task** by codex — started`);
+    write(path.join(ctx.taskDir, "task.md"), task);
+    write(path.join(ctx.taskDir, "code.md"), body);
+    const metadata = renderActivityRecoveryMetadata(recordForArtifact(taskId, task, "code.md"));
+    const artifact = chunkArtifactComment({ taskId, artifact: "code.md", agent: "codex", body, recoveryMetadata: metadata })[0]!.body
+      .replace(/^## [^\n]+/m, "## Report display title")
+      .replace("<summary>恢复元数据</summary>", "<summary>Recovery display</summary>")
+      .replace("- 动作：", "- Action: ");
+    const remoteTask = renderTaskComment(task, taskId, "codex", "zh-CN")
+      .replace("## 任务文件", "## Task display title")
+      .replace(`> 任务同步 · ${taskId}`, `> Task sync · ${taskId}`)
+      .replace("<summary>恢复元数据</summary>", "<summary>Activity display</summary>")
+      .replace("- 动作：", "- Action: ");
+    const env = { GH_FAKE_ISSUE_PATH: ctx.issuePath, GH_FAKE_COMMENTS_PATH: ctx.commentsPath, VALIDATE_ARTIFACT_LANGUAGE: "en" };
+    const audit = async (taskBody: string, artifactBody: string) => {
+      writeJson(ctx.commentsPath, [{ body: artifactBody }, { body: taskBody, user: { login: "fixture-user" } }]);
+      const checked = await runValidatorWithFakeGh(["check", "platform-sync", ctx.taskDir, "code.md", "--skill", "code-task"], ctx, env);
+      assert.equal(checked.status, 0, checked.stderr || checked.stdout);
+      return parseValidatorPayload(checked.stdout).checks;
+    };
+    const matched = await audit(remoteTask, artifact);
+    assert.equal(matched.find((item) => item.checkId === "platform.task-comment-content")!.status, "pass");
+    assert.equal(matched.find((item) => item.checkId === "platform.comment-content")!.status, "pass");
+    for (const changed of [
+      remoteTask.replace("type: refactor", "type: bug"),
+      remoteTask.replace("Plain body", "Changed body"),
+      remoteTask.replace("User quote", "Changed quote"),
+      remoteTask.replace("User content", "Changed content"),
+      remoteTask.replace("Final emphasis", "Changed emphasis")
+    ]) {
+      const checks = await audit(changed, artifact);
+      assert.equal(checks.find((item) => item.checkId === "platform.task-comment-content")!.status, "fail");
+    }
+    const noFooter = artifact.replace(/\n\n---\n\*[^\n]*\*\n?$/, "");
+    const footerless = await audit(remoteTask, noFooter);
+    assert.equal(footerless.find((item) => item.checkId === "platform.comment-content")!.status, "pass");
+    const footerlessChanged = await audit(remoteTask, noFooter.replace("Final emphasis", "Changed emphasis"));
+    assert.equal(footerlessChanged.find((item) => item.checkId === "platform.comment-content")!.status, "fail");
+    const badTaskMetadata = await audit(remoteTask.replace("activity-recovery:v1:", "activity-recovery:v1:Z"), artifact);
+    const badTaskCheck = badTaskMetadata.find((item) => item.checkId === "platform.task-comment-content");
+    assert.equal(badTaskCheck!.status, "fail");
+    assert.equal(badTaskCheck!.classification, "soft");
+    const invalidMetadata = await audit(remoteTask, artifact.replace("activity-recovery:v1:", "activity-recovery:v1:Z"));
+    const invalidCheck = invalidMetadata.find((item) => item.checkId === "platform.comment-content");
+    assert.equal(invalidCheck!.status, "fail");
+    assert.equal(invalidCheck!.classification, "soft");
+    for (const foreignMetadata of [
+      renderActivityRecoveryMetadata(recordForArtifact("TASK-20260328-000002", task, "code.md")),
+      renderActivityRecoveryMetadata(recordForArtifact(taskId, task.replace("→ code.md", "→ plan.md"), "plan.md"))
+    ]) {
+      const foreign = artifact.replace(/<details><summary>Recovery display<\/summary>[\s\S]*?<\/details>/, foreignMetadata.trim());
+      const checks = await audit(remoteTask, foreign);
+      assert.equal(checks.find((item) => item.checkId === "platform.comment-content")!.status, "fail");
+    }
+    const changedArtifact = await audit(remoteTask, artifact.replace("Final emphasis", "Changed emphasis"));
+    assert.equal(changedArtifact.find((item) => item.checkId === "platform.comment-content")!.status, "fail");
   });
 });
 
