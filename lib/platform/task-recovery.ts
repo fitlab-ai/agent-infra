@@ -5,7 +5,7 @@ import { parseTaskFrontmatter, updateTaskFrontmatter } from '../task/frontmatter
 import { parseArtifactName } from '../task/artifact-name.ts';
 import { validateRelatedMarkerSet } from './issue-comments.ts';
 
-type RecoveryRemoteComment = { id: number | string; body: string; user?: { login?: string }; authorAssociation?: string };
+type RecoveryRemoteComment = { id: number | string; body: string; user?: { login?: string }; createdSequence?: number | null };
 
 function normalized(body: string): string {
   return body.replace(/\r\n/g, '\n').replace(/\n+$/, '\n');
@@ -52,30 +52,31 @@ function validateActivityArtifact(artifact: string, taskId: string, identity: st
   }
 }
 
-function validateActivitySource(comment: RecoveryRemoteComment, trustedAuthor: string, platform: string): void {
-  if (comment.user?.login?.toLowerCase() !== trustedAuthor.toLowerCase()
-    && (platform !== 'github' || !['MEMBER', 'OWNER', 'COLLABORATOR'].includes(comment.authorAssociation ?? ''))) {
-    throw new Error('RECOVERY_EVIDENCE_MISSING: activity author association is unavailable');
-  }
+function hasVerifiedTaskSnapshot(author: string, taskId: string, issue: ResourceIdentity, comments: readonly RecoveryRemoteComment[]): boolean {
+  const marker = `<!-- sync-issue:${taskId}:task -->`;
+  return comments.some((snapshot) => {
+    if (snapshot.user?.login?.toLowerCase() !== author || normalized(snapshot.body).split('\n', 1)[0] !== marker) return false;
+    return selectTaskComment([snapshot], taskId, issue).ok;
+  });
 }
 
-function collectActivity(comment: RecoveryRemoteComment, taskId: string, comments: readonly RecoveryRemoteComment[], entries: Map<string, { time: string; step: string; agent: string; note: string }>, trustedAuthor: string, platform: string): void {
+function collectActivity(comment: RecoveryRemoteComment, taskId: string, issue: ResourceIdentity, comments: readonly RecoveryRemoteComment[], entries: Map<string, { time: string; step: string; agent: string; note: string }>): void {
   const firstLine = normalized(comment.body).split('\n', 1)[0] ?? '';
   const prefix = `<!-- sync-issue:${taskId}:`;
   if (!firstLine.startsWith(prefix) || !firstLine.endsWith(' -->')) return;
   const record = parseActivityRecoveryMetadata(comment.body);
   if (!record) return;
-  validateActivitySource(comment, trustedAuthor, platform);
-  if (!comment.user?.login || !Number.isSafeInteger(Number(comment.id)) || Number(comment.id) < 1 || record.taskId !== taskId) {
+  const author = comment.user?.login?.toLowerCase();
+  if (!author || !hasVerifiedTaskSnapshot(author, taskId, issue, comments) || comment.id == null || !String(comment.id).trim() || record.taskId !== taskId) {
     throw new Error('RECOVERY_EVIDENCE_MISSING: activity metadata identity is invalid');
   }
   const identity = firstLine.slice(prefix.length, -4);
-  if (record.artifact) validateActivityArtifact(record.artifact, taskId, identity, comment.user.login, comments);
+  if (record.artifact) validateActivityArtifact(record.artifact, taskId, identity, author, comments);
   else if (!['task', 'summary', 'cancel'].includes(identity)) throw new Error('RECOVERY_EVIDENCE_MISSING: activity marker is invalid');
   for (const entry of record.entries) entries.set(JSON.stringify(entry), entry);
 }
 
-function recoverTaskFromComments(input: { taskId: string; issue: ResourceIdentity; comments: readonly RecoveryRemoteComment[]; platform?: string }): string {
+function recoverTaskFromComments(input: { taskId: string; issue: ResourceIdentity; comments: readonly RecoveryRemoteComment[] }): string {
   const selected = selectTaskComment(input.comments, input.taskId, input.issue);
   if (!selected.ok) throw new Error(`RECOVERY_EVIDENCE_MISSING: ${selected.message}`);
   if (!selected.comment) throw new Error('RECOVERY_EVIDENCE_MISSING: task snapshot comment is unavailable');
@@ -84,10 +85,7 @@ function recoverTaskFromComments(input: { taskId: string; issue: ResourceIdentit
     content = updateTaskFrontmatter(content, { platform_issue_identity: JSON.stringify(input.issue) });
   }
   const entries = new Map<string, { time: string; step: string; agent: string; note: string }>();
-  const marker = `<!-- sync-issue:${input.taskId}:task -->`;
-  const first = input.comments.filter((comment) => normalized(comment.body).split('\n', 1)[0] === marker)
-    .sort((a, b) => Number(a.id) - Number(b.id))[0]!;
-  for (const comment of input.comments) collectActivity(comment, input.taskId, input.comments, entries, first.user!.login!, input.platform ?? 'github');
+  for (const comment of input.comments) collectActivity(comment, input.taskId, input.issue, input.comments, entries);
   const restored = [...entries.values()].sort((left, right) => left.time.localeCompare(right.time));
   return `${content.replace(/\n+$/, '')}\n\n## 活动日志\n\n${restored.map(activityLine).join('\n')}\n`;
 }

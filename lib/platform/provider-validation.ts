@@ -233,11 +233,10 @@ function issueType(value: unknown, label: string): NonNullable<IssueSnapshot['is
 
 function validateComment(value: unknown): RemoteCommentSnapshot {
   const item = record(value, 'comment');
-  exactKeys(item, ['id', 'author', 'authorAssociation', 'body', 'createdAt', 'updatedAt', 'createdSequence'], 'comment');
+  exactKeys(item, ['id', 'author', 'body', 'createdAt', 'updatedAt', 'createdSequence'], 'comment');
   return {
     id: stringValue(item.id, 'comment.id'),
     author: author(item.author, 'comment.author'),
-    ...(item.authorAssociation === undefined ? {} : { authorAssociation: stringValue(item.authorAssociation, 'comment.authorAssociation') }),
     body: stringValue(item.body, 'comment.body', true),
     createdAt: utcTimestamp(item.createdAt, 'comment.createdAt'),
     updatedAt: utcTimestamp(item.updatedAt, 'comment.updatedAt'),

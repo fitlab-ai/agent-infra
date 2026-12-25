@@ -102,7 +102,7 @@ void test('platform internal commands expose stable JSON and idempotent task com
   assert.match(restored, /# Task/);
 });
 
-void test('platform-comment recover keeps another author activity before their task handoff', () => {
+void test('platform-comment recover keeps earlier author activity after a task handoff', () => {
   const f = fixture();
   try {
     const runSource = (args: string[]) => spawnSync(process.execPath, ['--experimental-strip-types', filePath('bin/internal-cli.ts'), 'platform-comment', ...args], { cwd: f.root, env: f.env, encoding: 'utf8' });
@@ -112,7 +112,8 @@ void test('platform-comment recover keeps another author activity before their t
     assert.equal(first.status, 0, first.stderr || first.stdout);
     const comments = JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as Array<Record<string, unknown>>;
     const metadata = renderActivityRecoveryMetadata(recordForArtifact(f.taskId, fs.readFileSync(taskPath, 'utf8'), 'code.md'));
-    comments.push({ id: 2, body: `<!-- sync-issue:${f.taskId}:code -->\n## Code\n\n${metadata}# Code\n`, user: { login: 'antigravity' }, author_association: 'MEMBER' });
+    comments.push({ id: 2, body: `<!-- sync-issue:${f.taskId}:code -->\n## Code\n\n${metadata}# Code\n`, user: { login: 'codex' } });
+    comments.push({ ...comments[0], id: 3, user: { login: 'antigravity' } });
     fs.writeFileSync(f.commentsPath, JSON.stringify(comments));
     const staging = path.join(taskWorkspaceRoot(f.root), '.restore-staging-cross-author');
     fs.mkdirSync(staging);
@@ -120,7 +121,7 @@ void test('platform-comment recover keeps another author activity before their t
     const recovered = runSource(['recover', '--issue', '7', '--task-id', f.taskId, '--output', output]);
     assert.equal(recovered.status, 0, recovered.stderr || recovered.stdout);
     assert.match(fs.readFileSync(output, 'utf8'), /Implementation completed → code\.md/);
-    assert.equal(JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')).length, 2);
+    assert.equal(JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')).length, 3);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }

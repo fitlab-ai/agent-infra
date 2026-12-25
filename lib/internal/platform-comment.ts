@@ -94,7 +94,7 @@ async function writeRecoveredTask(issue: string, taskId: string, outputPath: str
   const listed = await listPlatformComments(issue, cwd);
   if (listed.status === 'failed' || listed.status === 'blocked' || !listed.comments || !listed.resource.identity) { finish(listed); return; }
   try {
-    const taskContent = recoverTaskFromComments({ taskId, issue: listed.resource.identity, comments: listed.comments, platform: listed.platform.type ?? '' });
+    const taskContent = recoverTaskFromComments({ taskId, issue: listed.resource.identity, comments: listed.comments });
     fs.writeFileSync(outputPath, taskContent, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
     finish({ ...listed, status: 'applied', changed: true,
       operations: [{ name: `recovery:task:${taskId}`, status: 'applied', reasonCode: null }], error: null });

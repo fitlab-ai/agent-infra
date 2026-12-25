@@ -15,6 +15,9 @@ import { inspectPlatformCommentOperation } from '../../../lib/platform/issue-com
 import { createPlatformPullRequest } from '../../../lib/platform/pull-requests.ts';
 import { createGitHubClient } from '../../../lib/platform/providers/github-client.ts';
 import type { GitHubClient } from '../../../lib/platform/providers/github-client.ts';
+import { syncPlatformComment } from '../../../lib/platform/coordinated-writes.ts';
+import { applyTaskFinalization, readTaskFinalizationReceipt, type TaskFinalizationOptions } from '../../../lib/task/finalization.ts';
+import { platformResult } from '../../../lib/platform/types.ts';
 
 function factLine(fact: ReturnType<typeof buildUnboundFact> | ReturnType<typeof buildBoundFact>): string {
   return `pr_delivery_fact: ${JSON.stringify(encodePrDeliveryFact(fact))}`;
@@ -313,6 +316,69 @@ function createFixture(fact: ReturnType<typeof buildUnboundFact> | ReturnType<ty
   };
   return { root, taskId, taskDir, headSha, pr, calls, counter, env };
 }
+
+void test('fresh handoff creates a PR and finalizes with idempotent replay', async () => {
+  const f = createFixture();
+  const commentsPath = path.join(f.root, 'comments.json');
+  fs.writeFileSync(commentsPath, '[]');
+  fs.writeFileSync(path.join(taskWorkspaceRoot(f.root), 'active', '.short-ids.json'), JSON.stringify({ version: 1, ids: { '01': f.taskId } }));
+  const env = { ...f.env, GH_FAKE_COMMENTS_PATH: commentsPath, GH_FAKE_ISSUE_NUMBER: '7', GH_FAKE_CREATED_HEAD_SHA: f.headSha };
+  const source = (args: string[], author: string) => spawnSync(process.execPath, ['--experimental-strip-types', filePath('bin/internal-cli.ts'), ...args], {
+    cwd: f.root, env: gitSafeEnv({ ...env, GH_FAKE_USER: author, GH_FAKE_COMMENT_USER: author }), encoding: 'utf8'
+  });
+  try {
+    for (const author of ['author-a', 'author-b']) {
+      const result = source(['platform-comment', 'sync', f.taskId, '--kind', 'task', '--agent', 'codex'], author);
+      assert.equal(result.status, 0, result.stderr || result.stdout);
+      if (author === 'author-a') {
+        const oldSummary = { taskId: f.taskId, title: 'Previous delivery', summary: 'Previous summary.', artifacts: [], verification: { state: 'not-run', detail: 'Not yet verified.' } };
+        fs.writeFileSync(path.join(f.root, 'old-summary.json'), JSON.stringify(oldSummary));
+        const summary = source(['platform-comment', 'sync', f.taskId, '--kind', 'summary', '--agent', 'codex', '--body-file', 'old-summary.json'], author);
+        assert.equal(summary.status, 0, summary.stderr || summary.stdout);
+      }
+    }
+    const [original, originalSummary] = JSON.parse(fs.readFileSync(commentsPath, 'utf8'));
+    const createArgs = ['platform-pr', 'create', f.taskId, '--agent', 'codex', '--base', 'main', '--head', 'feature', '--title-file', 'title.txt', '--body-file', 'body.md'];
+    let commentWrites = 0;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const result = source(createArgs, 'author-b');
+      assert.equal(result.status, 0, result.stderr || result.stdout);
+      assert.equal(JSON.parse(result.stdout).creation.kind, attempt === 0 ? 'created' : 'no-op');
+    }
+    const content = { taskId: f.taskId, title: 'Task delivery', summary: 'Delivered summary.', artifacts: [], verification: { state: 'not-run', detail: 'Final verification has not run yet.' } };
+    fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), JSON.stringify({ taskId: f.taskId, content, contentSha256: createHash('sha256').update(JSON.stringify(content)).digest('hex') }));
+    const client = createGitHubClient({ retryDelaysMs: [], runner(args, options) {
+      const child = spawnSync(process.execPath, [JSON.parse(f.env.AGENT_INFRA_GH_ARGS_JSON)[0], ...args], {
+        cwd: options.cwd, input: options.input, encoding: 'utf8', env: gitSafeEnv({ ...env, GH_FAKE_USER: 'author-b', GH_FAKE_COMMENT_USER: 'author-b' })
+      });
+      return { status: child.status, stdout: child.stdout || '', stderr: child.stderr || '', error: child.error };
+    } });
+    const opts: TaskFinalizationOptions = {
+      repoRoot: f.root,
+      backfill: () => Promise.resolve(platformResult('no-op') as any),
+      verify: () => Promise.resolve({ status: 'pass' as const, changed: false, event: 'complete-task.completed' as const, requestRef: f.taskId, taskId: f.taskId, taskDir: f.taskDir, taskState: 'completed' as const, skill: 'complete-task', mode: 'gate', artifact: null, invocations: [], error: null }),
+      commentSync: (taskRef: string, options: Parameters<typeof syncPlatformComment>[1]) => syncPlatformComment(taskRef, { ...options, client }),
+      issueSync: () => Promise.resolve(platformResult('no-op', { capabilities: { authenticated: true, comment: true, triage: true, push: true, admin: false }, issue: { identity: { kind: 'number', value: 7 }, body: 'Issue requirements', issueType: 'Task', fields: {} }, operations: ['requirements', 'issue-type', 'fields'].map((name) => ({ name, status: 'no-op' as const, reasonCode: null })) } as any) as any),
+      issueInspect: () => Promise.resolve(platformResult('no-op', { issue: { identity: { kind: 'number', value: 7 }, body: 'Issue requirements', issueType: 'Task', fields: {} } } as any) as any)
+    };
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const result = await applyTaskFinalization({ taskRef: f.taskId, intent: 'complete', agent: 'codex' }, opts);
+      assert.equal(result.status, 'completed', JSON.stringify(result));
+      const comments = JSON.parse(fs.readFileSync(commentsPath, 'utf8'));
+      assert.deepEqual(comments[0], original);
+      assert.deepEqual(comments[1], originalSummary);
+      assert.equal(comments.at(-1).body.split('\n')[0], `<!-- sync-issue:${f.taskId}:summary -->`);
+      assert.equal(readTaskFinalizationReceipt(f.root, f.taskId)?.summary, 'done');
+      assert.equal(readTaskFinalizationReceipt(f.root, f.taskId)?.taskComment, 'done');
+      const writes = fs.readFileSync(f.calls, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as string[])
+        .filter((args) => args.some((arg) => /\/comments(?:\/\d+)?$/.test(arg)) && args.some((arg) => ['POST', 'PATCH', 'DELETE'].includes(arg))).length;
+      if (attempt === 0) commentWrites = writes;
+      else assert.equal(writes, commentWrites);
+    }
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
 
 void test('platform-pr create reports accepted, replay, and uncertain POST outcomes', () => {
   const createdFixture = createFixture();

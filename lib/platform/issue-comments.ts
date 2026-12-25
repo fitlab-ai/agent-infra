@@ -4,8 +4,6 @@ import { createHash } from 'node:crypto';
 
 import { parseTaskFrontmatter } from '../task/frontmatter.ts';
 import { resolveTaskRef } from '../task/resolve-ref.ts';
-import { readPlatformOperationJournal } from '../task/platform-operation-journal.ts';
-import { applyWorkflowWarningIntent } from '../task/workflow-warning-intents.ts';
 import type { CoordinatePlatformWrite, CoordinatedWrite } from './operation-coordination-types.ts';
 import type { PlatformOperation as JournalOperation, RecordOperationInput } from '../task/platform-operation-journal.ts';
 import { resolvePlatformProviderContext } from './context.ts';
@@ -23,7 +21,7 @@ import {
   providerResourceToken,
   unsupportedProviderOperation
 } from './provider-bridge.ts';
-import { resourceIdentityEquals, resourceIdentityNumber } from './resource-identity.ts';
+import { resourceIdentityNumber } from './resource-identity.ts';
 import { taskIssueIdentity, taskIssueIdentityError } from './task-identities.ts';
 import { selectTaskComment } from './task-comment-selection.ts';
 import {
@@ -50,7 +48,6 @@ type RemoteComment = {
   id: number | string;
   body: string;
   user?: { login?: string };
-  authorAssociation?: string;
   createdSequence?: number | null;
 };
 type RenderedChunk = { marker: string; body: string; content: string; part: number; total: number };
@@ -92,8 +89,7 @@ async function syncCommentPlan(
   strategy: CommentPlanStrategy,
   operation: Omit<RecordOperationInput, 'state' | 'lastCode'>,
   queuedOperation?: JournalOperation,
-  coordinate?: CoordinatePlatformWrite,
-  verifiedNoWriteOperationId?: string
+  coordinate?: CoordinatePlatformWrite
 ): Promise<PlatformResult> {
   const execute = () => executeCommentPlan(strategy, strategy.client);
   if (strategy.dryRun) return execute();
@@ -101,7 +97,7 @@ async function syncCommentPlan(
   if (typeof coordinate !== 'function') return platformResult('failed', {
     error: { code: 'PLATFORM_COORDINATOR_REQUIRED', message: 'Platform write coordinator is required', retryable: false }
   });
-  return coordinate({ operation, agent: strategy.agent, client: strategy.client, execute, verifiedNoWriteOperationId,
+  return coordinate({ operation, agent: strategy.agent, client: strategy.client, execute,
     block: (error) => platformResult('blocked', { error }),
     persistenceFailure: (error) => platformResult('failed', { error }) });
 }
@@ -1066,41 +1062,6 @@ async function executeCommentPlan(
   });
 }
 
-function isPrewriteConflict(operation: JournalOperation): boolean {
-  return operation.kind === 'task-comment' && operation.target === 'task' && operation.state === 'unknown'
-    && operation.lastCode === 'COMMENT_OWNER_CONFLICT' && operation.attempts === 1;
-}
-
-function isCrossAuthorSnapshot(listed: PlatformResult & { comments?: RemoteComment[] }, taskId: string, identity: ResourceIdentity): boolean {
-  if (!listed.comments || listed.error || !listed.platform.currentUser || !listed.capabilities.comment
-    || !listed.resource.identity || !resourceIdentityEquals(listed.resource.identity, identity)) return false;
-  const selected = selectTaskComment(listed.comments, taskId, identity);
-  return Boolean(selected.ok && selected.comment?.user?.login
-    && selected.comment.user.login.toLowerCase() !== listed.platform.currentUser.toLowerCase());
-}
-
-function auditPrewriteConflict(taskId: string, operation: JournalOperation, cwd: string): { operationId: string; warningId: string } | null {
-  const existing = applyWorkflowWarningIntent({ kind: 'list', taskRef: taskId }, { repoRoot: cwd });
-  if (existing.status === 'failed') return null;
-  const found = existing.warnings.find((warning) => warning.code === 'COMMENT_SYNC_FAILED'
-    && warning.message.includes('COMMENT_OWNER_CONFLICT') && (warning.target === operation.id || warning.message.includes(operation.id)));
-  if (found && found.status === 'open') return { operationId: operation.id, warningId: found.id };
-  const added = applyWorkflowWarningIntent({ kind: 'add', taskRef: taskId, step: 'issue-sync', severity: 'ACTION_REQUIRED',
-    code: 'COMMENT_SYNC_FAILED', target: operation.id,
-    message: `COMMENT_OWNER_CONFLICT before task comment write; operation ${operation.id}`, action: 'Retry the verified task comment handoff' }, { repoRoot: cwd });
-  return added.status === 'failed' || !added.entityId ? null : { operationId: operation.id, warningId: added.entityId };
-}
-
-async function verifyPrewriteOwnerConflict(taskId: string, operation: JournalOperation, options: { cwd: string; client?: PlatformClient }): Promise<{ operationId: string; warningId: string } | null> {
-  if (!isPrewriteConflict(operation)) return null;
-  const resolved = resolveTaskRef(taskId, { repoRoot: options.cwd });
-  if (!resolved.ok || resolved.state !== 'active') return null;
-  const identity = taskIssueIdentity(parseTaskFrontmatter(fs.readFileSync(resolved.taskMdPath, 'utf8')));
-  if (!identity) return null;
-  const listed = await listPlatformComments(String(identity.value), options.cwd, options.client);
-  if (!isCrossAuthorSnapshot(listed, taskId, identity)) return null;
-  return auditPrewriteConflict(taskId, operation, options.cwd);
-}
 function taskCommentStrategy(resolved: Extract<ReturnType<typeof resolveTaskRef>, { ok: true }>, options: SyncOptions): CommentPlanStrategy {
     const prefix = markerPrefix(resolved.taskId, options);
     return {
@@ -1128,39 +1089,13 @@ function taskCommentStrategy(resolved: Extract<ReturnType<typeof resolveTaskRef>
     };
   }
 
-async function priorPrewriteConflict(resolved: Extract<ReturnType<typeof resolveTaskRef>, { ok: true }>, options: SyncOptions): Promise<{ operationId: string; warningId: string } | null> {
-  if (options.kind !== 'task' || options.queuedOperation) return null;
-  const pending = readPlatformOperationJournal(resolved.taskId, resolved.repoRoot).operations.filter((item) =>
-    item.kind === 'task-comment' && (item.state === 'pending' || item.state === 'unknown'));
-  if (pending.length !== 1) return null;
-  return verifyPrewriteOwnerConflict(resolved.taskId, pending[0]!, { cwd: resolved.repoRoot, client: options.client });
-}
-
-function commentOperation(resolved: Extract<ReturnType<typeof resolveTaskRef>, { ok: true }>, options: SyncOptions, verified: { operationId: string } | null): Omit<RecordOperationInput, 'state' | 'lastCode'> {
+function commentOperation(resolved: Extract<ReturnType<typeof resolveTaskRef>, { ok: true }>, options: SyncOptions): Omit<RecordOperationInput, 'state' | 'lastCode'> {
   const source = options.kind === 'task' && options.taskProjection ? options.taskProjection.content : fs.readFileSync(resolved.taskMdPath, 'utf8');
   const expected = expectedComments(resolved.taskId, source, resolved.taskDir, resolved.repoRoot, options);
   const digest = createHash('sha256').update(expected.map((item) => item.content).join('\0')).digest('hex');
   const kind: JournalOperation['kind'] = options.kind === 'task' ? 'task-comment' : options.kind === 'artifact' ? 'artifact-comment' : options.kind === 'summary' ? 'summary-comment' : 'cancel-comment';
   const target = options.kind === 'artifact' ? options.artifact! : options.kind;
-  return { taskRef: resolved.taskId, cwd: resolved.repoRoot, kind, target, expectedDigest: digest, dependency: options.dependency ?? 'deferred', ...(verified ? { replaceOperationId: verified.operationId } : {}) };
-}
-
-function synchronized(result: PlatformResult): boolean {
-  return (result.status === 'applied' || result.status === 'no-op') && !result.error;
-}
-
-async function finishVerifiedHandoff(taskRef: string, options: SyncOptions & (CoordinatedWrite | { queuedOperation: JournalOperation }), resolved: Extract<ReturnType<typeof resolveTaskRef>, { ok: true }>, verified: { operationId: string; warningId: string } | null, result: PlatformResult): Promise<PlatformResult> {
-  if (!verified || !synchronized(result)) return result;
-  const resolvedWarning = applyWorkflowWarningIntent({ kind: 'set-status', taskRef: resolved.taskId, id: verified.warningId,
-    status: 'resolved', resolution: 'Task comment synchronized after verified pre-write owner conflict' }, { repoRoot: resolved.repoRoot });
-  if (resolvedWarning.status === 'failed') return platformResult('blocked', { error: {
-    code: resolvedWarning.error?.code ?? 'WARNING_DOCUMENT_INVALID', message: resolvedWarning.error?.message ?? 'Cannot resolve task comment warning', retryable: true
-  } });
-  if (options.taskProjection) return result;
-  const refreshed = await syncPlatformComment(taskRef, options);
-  return synchronized(refreshed)
-    ? { ...refreshed, status: result.changed || refreshed.changed ? 'applied' : 'no-op', changed: result.changed || refreshed.changed, operations: [...result.operations, ...refreshed.operations] }
-    : refreshed;
+  return { taskRef: resolved.taskId, cwd: resolved.repoRoot, kind, target, expectedDigest: digest, dependency: options.dependency ?? 'deferred' };
 }
 
 async function syncPlatformComment(taskRef: string, options: SyncOptions & (CoordinatedWrite | { queuedOperation: JournalOperation })): Promise<PlatformResult> {
@@ -1168,17 +1103,14 @@ async function syncPlatformComment(taskRef: string, options: SyncOptions & (Coor
   if (!resolved.ok) return Promise.resolve(platformResult('failed', { error: { code: resolved.code, message: resolved.message, retryable: false } }));
   let strategy: CommentPlanStrategy;
   let operation: Omit<RecordOperationInput, 'state' | 'lastCode'>;
-  let verified: { operationId: string; warningId: string } | null;
   try {
     strategy = taskCommentStrategy(resolved, options);
-    verified = await priorPrewriteConflict(resolved, options);
-    operation = commentOperation(resolved, options, verified);
+    operation = commentOperation(resolved, options);
   } catch (error) {
     const value = error as { code?: string; message?: string };
     return Promise.resolve(platformResult('failed', { error: { code: value.code || 'COMMENT_PAYLOAD_INVALID', message: value.message || String(error), retryable: false } }));
   }
-  const result = await syncCommentPlan(strategy, operation, options.queuedOperation, options.coordinate, verified?.operationId);
-  return finishVerifiedHandoff(taskRef, options, resolved, verified, result);
+  return syncCommentPlan(strategy, operation, options.queuedOperation, options.coordinate);
 }
 
 function inspectPlatformCommentOperation(taskRef: string, options: SyncOptions): { kind: 'task-comment' | 'artifact-comment' | 'summary-comment' | 'cancel-comment'; target: string; expectedDigest: string; id: string } | null {
@@ -1207,7 +1139,7 @@ async function listPlatformComments(issue: string | number, cwd = process.cwd(),
   if (!loaded.ok || !identity) return context;
   const listed = loaded.value.provider.comments?.list
       ? await loaded.value.provider.comments.list({ context: providerOperationContext(loaded.value), parent: identity }).then((response) => response.ok
-        ? { ok: true as const, value: response.value.map((comment) => ({ id: comment.id, body: comment.body, user: comment.author?.name ? { login: comment.author.name } : undefined, authorAssociation: comment.authorAssociation })) }
+        ? { ok: true as const, value: response.value.map((comment) => ({ id: comment.id, body: comment.body, createdSequence: comment.createdSequence, user: comment.author?.name ? { login: comment.author.name } : undefined })) }
         : response)
       : unsupportedProviderOperation(loaded.value.provider, 'comments.list');
   if (!listed.ok) {
@@ -1248,7 +1180,7 @@ async function checkPlatformCommentOwner(taskRef: string, options: { cwd?: strin
   if (!hasResolvedPlatformContext(context) || !loaded.ok) return context;
   const listed = loaded.value.provider.comments?.list
       ? await loaded.value.provider.comments.list({ context: providerOperationContext(loaded.value), parent: issueIdentity }).then((response) => response.ok
-        ? { ok: true as const, value: response.value.map((comment) => ({ id: comment.id, body: comment.body, user: comment.author?.name ? { login: comment.author.name } : undefined })) }
+        ? { ok: true as const, value: response.value.map((comment) => ({ id: comment.id, body: comment.body, createdSequence: comment.createdSequence, user: comment.author?.name ? { login: comment.author.name } : undefined })) }
         : response)
       : unsupportedProviderOperation(loaded.value.provider, 'comments.list');
   if (!listed.ok) return platformResult(isRetryable(listed.error) ? 'blocked' : 'failed', { ...contextFields(context), error: listed.error });
@@ -1256,7 +1188,6 @@ async function checkPlatformCommentOwner(taskRef: string, options: { cwd?: strin
 }
 
 export {
-  verifyPrewriteOwnerConflict,
   selectIssueSummary,
   COMMENT_BYTE_LIMIT,
   MARKERS,

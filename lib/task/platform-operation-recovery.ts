@@ -4,8 +4,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 
 
-import { inspectPlatformCommentOperation, syncPlatformComment, verifyPrewriteOwnerConflict } from '../platform/issue-comments.ts';
-import { applyWorkflowWarningIntent } from './workflow-warning-intents.ts';
+import { inspectPlatformCommentOperation, syncPlatformComment } from '../platform/issue-comments.ts';
 import { parseDeliverySummaryContent, renderDeliverySummaryContent, parseCancelSummaryContent, renderCancelSummaryContent } from '../platform/issue-summary-content.ts';
 import { enumerateArtifacts } from './artifacts.ts';
 import { inspectPlatformIssue, syncPlatformIssue } from '../platform/issues.ts';
@@ -447,21 +446,10 @@ function persistRecoveryOutcome(task: ResolvedTask, operation: RecoveryOperation
   }
 }
 
-async function verifyRecoveryTask(task: ResolvedTask, operation: RecoveryOperation, options: RecoveryOptions): Promise<{ verified: { operationId: string; warningId: string } | null; failure: RecoveryResult | null }> {
-  if (operation.kind !== 'task-comment' || (operation.state !== 'pending' && operation.state !== 'unknown')) return { verified: null, failure: null };
-  const verified = await verifyPrewriteOwnerConflict(task.taskId, operation, { cwd: task.repoRoot, client: options.client });
-  return verified ? { verified, failure: null } : { verified: null, failure: pendingResult(operation.id, 'PLATFORM_OPERATION_OUTCOME_UNKNOWN', 'The previous task comment outcome cannot be attributed from the journal') };
-}
-
-function resolveRecoveryWarning(task: ResolvedTask, operationId: string, warningId: string): RecoveryResult | null {
-  const warning = applyWorkflowWarningIntent({ kind: 'set-status', taskRef: task.taskId, id: warningId,
-    status: 'resolved', resolution: 'Task comment synchronized after verified pre-write owner conflict' }, { repoRoot: task.repoRoot });
-  return warning.status === 'failed' ? pendingResult(operationId, warning.error?.code ?? 'WARNING_DOCUMENT_INVALID', warning.error?.message ?? 'Cannot resolve task comment warning') : null;
-}
-
 async function recoverSelectedOperation(task: ResolvedTask, operation: RecoveryOperation, options: RecoveryOptions): Promise<RecoveryResult> {
-  const verification = await verifyRecoveryTask(task, operation, options);
-  if (verification.failure) return verification.failure;
+  if (operation.kind === 'task-comment' && (operation.state === 'pending' || operation.state === 'unknown')) {
+    return pendingResult(operation.id, 'PLATFORM_OPERATION_OUTCOME_UNKNOWN', 'The previous task comment outcome cannot be attributed from the journal');
+  }
   try { recordPendingOperation(task, operation); }
   catch (error) {
     const value = error as { code?: string; message?: string };
@@ -477,10 +465,6 @@ async function recoverSelectedOperation(task: ResolvedTask, operation: RecoveryO
   if (!succeeded) return result(remote.status === 'failed' ? 'failed' : 'blocked', [], [targetOperation.id], remote.error ?? {
     code: 'PLATFORM_OPERATION_RECOVERY_UNKNOWN', message: 'Platform operation outcome remains unknown', retryable: true
   });
-  if (verification.verified) {
-    const failure = resolveRecoveryWarning(task, targetOperation.id, verification.verified.warningId);
-    if (failure) return failure;
-  }
   return result('applied', [targetOperation.id], [], null, remote.warnings ?? []);
 }
 
