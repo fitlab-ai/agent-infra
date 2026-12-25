@@ -5,6 +5,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import {
   recoverSandboxControlFromChannel,
   requestSandboxControl,
@@ -355,7 +356,7 @@ function statusTaskView(taskId: string | null = 'TASK-20260809-010203') {
     : { state: 'not-applicable', taskId: null, observedSource: null, receipt: null, reasonCode: null };
 }
 
-function writeControlManifest(root: string, branch: string, generation = 'lifecycle-generation', controlRoot = root): string {
+function writeControlManifest(root: string, branch: string, generation = 'lifecycle-generation', controlRoot = root, sentinelGeneration = generation): string {
   fs.mkdirSync(controlRoot, { recursive: true });
   const manifestPath = path.join(controlRoot, 'manifest.json');
   const channelDir = path.join(controlRoot, 'channel');
@@ -370,7 +371,7 @@ function writeControlManifest(root: string, branch: string, generation = 'lifecy
     controlRootId: 'a'.repeat(96), channelDir: 'channel', publicStatusDir: 'public', processingDir: 'processing', runtimeDir: 'runtime'
   })}\n`);
   writeSandboxControlIdentitySentinel(publicStatusDir, {
-    version: 1, mode: 'task-bound', taskId: 'TASK-20260809-010203', generation, controlRootId: 'a'.repeat(96)
+    version: 1, mode: 'task-bound', taskId: 'TASK-20260809-010203', generation: sentinelGeneration, controlRootId: 'a'.repeat(96)
   });
   return manifestPath;
 }
@@ -450,7 +451,7 @@ void test('sandbox-local completion validates identity through the mounted statu
   const root = createTempDir('agent-infra-control-complete-status-namespace-');
   try {
     const branch = initializeRepository(root);
-    const manifestPath = writeControlManifest(root, branch);
+    const manifestPath = writeControlManifest(root, branch, undefined, root, 'host-only-stale-generation');
     const manifest = readSandboxControlManifest(manifestPath);
     const containerStatusDir = path.join(root, 'container', 'control-status');
     fs.mkdirSync(containerStatusDir, { recursive: true });
@@ -458,11 +459,10 @@ void test('sandbox-local completion validates identity through the mounted statu
       version: 1, mode: 'task-bound', taskId: manifest.taskId,
       generation: manifest.generation, controlRootId: manifest.controlRootId
     });
-    writeSandboxControlIdentitySentinel(manifest.publicStatusDir, {
-      version: 1, mode: 'task-bound', taskId: manifest.taskId,
-      generation: 'host-only-stale-generation', controlRootId: manifest.controlRootId
-    });
-
+    assert.throws(() => validateSandboxControlTaskIdentity(path.dirname(manifestPath), {
+      taskId: manifest.taskId!, generation: manifest.generation,
+      controlRootId: manifest.controlRootId, statusDir: manifest.publicStatusDir
+    }), /SANDBOX_CONTROL_IDENTITY_MISMATCH/);
     validateSandboxControlTaskIdentity(path.dirname(manifestPath), {
       taskId: manifest.taskId!, generation: manifest.generation,
       controlRootId: manifest.controlRootId, statusDir: containerStatusDir
@@ -1136,9 +1136,12 @@ void test('sandbox broker startup replaces a stale owner without creating a conc
     controlRootId: 'a'.repeat(96),
     channelDir: 'channel', publicStatusDir: 'public', processingDir: 'processing', runtimeDir: 'runtime'
   })}\n`);
-  writeSandboxControlIdentitySentinel(statusDir, {
+  // A writable synthetic initial identity lets this fixture exercise same-root rotation.
+  const initialIdentity = {
     version: 1, mode: 'task-bound', taskId: 'TASK-20260809-010203', generation: 'owner-generation', controlRootId: 'a'.repeat(96)
-  });
+  };
+  fs.writeFileSync(path.join(statusDir, 'identity.json'), `${JSON.stringify(initialIdentity)}\n`, { flag: 'wx', mode: 0o600 });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(statusDir, 'identity.json'), 'utf8')), initialIdentity);
   fs.writeFileSync(path.join(root, 'broker.json'), `${JSON.stringify({
     version: 3, pid: 999_999_999, startTime: 0, brokerId: 'stale-owner', token: 'owner-secret', generation: 'owner-generation'
   })}\n`);
@@ -1218,7 +1221,7 @@ void test('sandbox control client tolerates a transient torn response but reject
   writeSandboxControlIdentitySentinel(statusDir, {
     version: 1, mode: 'branch-only', taskId: null, generation: 'response-generation', controlRootId: 'a'.repeat(96)
   });
-  const clientModule = path.resolve('lib/sandbox/control/client.ts');
+  const clientModule = pathToFileURL(path.resolve('lib/sandbox/control/client.ts')).href;
   const runClient = (): CollectedChild => {
     const script = `
       import { requestSandboxControl } from ${JSON.stringify(clientModule)};
@@ -2152,9 +2155,6 @@ void test('broker recovery preserves terminal responses and marks unaccepted cla
     token: 'recovery-secret', generation, controlRootId: 'a'.repeat(96), channelDir, publicStatusDir: statusDir, processingDir,
     runtimeDir: path.join(root, 'runtime')
   };
-  writeSandboxControlIdentitySentinel(statusDir, {
-    version: 1, mode: 'task-bound', taskId: 'TASK-20260809-010203', generation, controlRootId: 'a'.repeat(96)
-  });
   writeSandboxControlReservation(controlManifest, recoverableId, { logicalRecords: 1, bytes: 0 });
   writeSandboxControlResultEvidence(controlManifest, recoverableId, { exitCode: 0, stdout: 'lost output', stderr: '' });
   writeSandboxControlPayload(controlManifest, recoverableId, { stdout: 'lost output', stderr: '' });
