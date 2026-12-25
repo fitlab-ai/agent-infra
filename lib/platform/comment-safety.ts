@@ -23,6 +23,11 @@ function invalid(message: string, offset: number): SanitizationResult<never> {
   return { ok: false, error: { code: 'COMMENT_DOCUMENT_INVALID', message, offset } };
 }
 
+function commentFooterIndex(body: string, taskId: string): number {
+  const match = body.match(/\n\n---\n\*[^\n]*\*\n?$/);
+  return match && body.replace(/\n$/, '').endsWith(`${taskId}*`) ? match.index ?? -1 : -1;
+}
+
 function normalized(value: string): string {
   return value.replace(/\r\n?/g, '\n');
 }
@@ -242,6 +247,7 @@ function splitDocumentPlaceholder(value: string, placeholder: string): Sanitizat
 
 export {
   CONTROL_MARKER_PATTERN,
+  commentFooterIndex,
   escapeHtmlText,
   fenceRanges,
   renderSafeCodeFence,

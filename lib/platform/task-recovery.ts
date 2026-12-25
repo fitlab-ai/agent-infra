@@ -1,4 +1,5 @@
 import { parseActivityRecoveryMetadata } from './activity-recovery.ts';
+import { commentFooterIndex } from './comment-safety.ts';
 import { selectTaskComment } from './task-comment-selection.ts';
 import type { ResourceIdentity } from './resource-identity.ts';
 import { parseTaskFrontmatter, updateTaskFrontmatter } from '../task/frontmatter.ts';
@@ -26,8 +27,7 @@ function taskSnapshot(taskId: string, body: string): string {
   const frontmatter = body.match(/<details><summary>[^<]*<\/summary>\n\n```yaml\n---\n([\s\S]*?)\n---\n```\n\n<\/details>/);
   if (!frontmatter) throw new Error('RECOVERY_EVIDENCE_MISSING: task snapshot frontmatter is invalid');
   const afterDetails = (frontmatter.index ?? 0) + frontmatter[0].length;
-  const match = body.match(/\n\n---\n\*[^\n]*\*\n?$/);
-  const footer = match && body.replace(/\n$/, '').endsWith(`${taskId}*`) ? match.index ?? -1 : -1;
+  const footer = commentFooterIndex(body, taskId);
   if (footer <= afterDetails) throw new Error('RECOVERY_EVIDENCE_MISSING: task snapshot envelope is invalid');
   const projectedBody = body.slice(afterDetails, footer).replace(/^\n+|\n+$/g, '');
   return `---\n${decodeRenderedText(frontmatter[1]!)}\n---\n\n${decodeRenderedText(projectedBody)}\n`;
