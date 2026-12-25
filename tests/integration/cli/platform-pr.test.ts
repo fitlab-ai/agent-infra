@@ -375,6 +375,20 @@ void test('fresh handoff creates a PR and finalizes with idempotent replay', asy
       if (attempt === 0) commentWrites = writes;
       else assert.equal(writes, commentWrites);
     }
+    const commentsBeforeRecovery = fs.readFileSync(commentsPath, 'utf8');
+    const journalBeforeRecovery = readPlatformOperationJournal(f.taskId, f.root);
+    const receiptBeforeRecovery = readTaskFinalizationReceipt(f.root, f.taskId);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const replay = source(['task-platform-recovery', f.taskId, 'recover', '--agent', 'codex'], 'author-b');
+      assert.equal(replay.status, 0, replay.stderr || replay.stdout);
+      assert.equal(JSON.parse(replay.stdout).status, 'no-op');
+      assert.equal(fs.readFileSync(commentsPath, 'utf8'), commentsBeforeRecovery);
+      assert.deepEqual(readPlatformOperationJournal(f.taskId, f.root), journalBeforeRecovery);
+      assert.deepEqual(readTaskFinalizationReceipt(f.root, f.taskId), receiptBeforeRecovery);
+      const writes = fs.readFileSync(f.calls, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as string[])
+        .filter((args) => args.some((arg) => /\/comments(?:\/\d+)?$/.test(arg)) && args.some((arg) => ['POST', 'PATCH', 'DELETE'].includes(arg))).length;
+      assert.equal(writes, commentWrites);
+    }
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
