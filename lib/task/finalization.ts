@@ -639,7 +639,8 @@ function mutateFinalizationReceipt(
   repoRoot: string,
   receipt: TaskFinalizationReceipt,
   capability: FinalizationCapability,
-  mutation: FinalizationMutation
+  mutation: FinalizationMutation,
+  handoff = false
 ): TaskFinalizationReceipt {
   if (!hasFinalizationTaskDocument(repoRoot, receipt.taskId)) {
     throw capabilityError('FINALIZATION_SCOPE_INVALID', 'finalization capability requires an active task or a completed task');
@@ -649,7 +650,7 @@ function mutateFinalizationReceipt(
     throw capabilityError('FINALIZATION_CAPABILITY_STALE', 'finalization receipt revision is stale');
   }
   validateCapabilityMutation(current, capability, mutation);
-  return updateReceipt(repoRoot, current, mutationPatch(current, mutation));
+  return updateReceipt(repoRoot, current, { ...mutationPatch(current, mutation), ...(handoff && current.summary === 'done' ? { summary: 'pending' as const } : {}) });
 }
 
 function applyFinalizationReceiptMutation(
@@ -719,9 +720,10 @@ async function completeTaskCommentSync(
   step: TaskFinalizationStep
 ): Promise<TaskCommentSyncOutcome> {
   const skipped = result.error?.code === 'ISSUE_NOT_LINKED';
+  const handoff = !skipped && result.operations.some((operation) => operation.reasonCode === 'TASK_COMMENT_HANDOFF');
   let receipt = mutateFinalizationReceipt(input.repoRoot, input.receipt, issueCapability(input.receipt, 'task-comment'), {
     scope: 'task-comment', operation: 'succeeded', state: skipped ? 'skipped' : 'done'
-  });
+  }, handoff);
   input.receiptUpdated?.(receipt);
   receipt = reconcileWarningProjection(input.repoRoot, input.taskId, receipt);
   input.receiptUpdated?.(receipt);
@@ -1256,8 +1258,7 @@ async function finishPreparation(taskId: string, request: TaskFinalizationReques
     if (finalComment.error) {
       return terminalResult(taskId, receipt, { backfill: backfillResult, lifecycle: lifecycleResult, taskComment, verification, summary: summary.step }, changed, finalComment.error);
     }
-    if (finalComment.handoff && receipt.summary === 'done') {
-      receipt = updateReceipt(repoRoot, receipt, { summary: 'pending' });
+    if (finalComment.handoff && receipt.summary === 'pending') {
       summary = await syncPendingSummary({ repoRoot, taskId, agent: request.agent, receipt, commentSync });
       receipt = summary.receipt;
       changed = changed || summary.changed;

@@ -431,7 +431,8 @@ function recoveryOutcomeInput(task: ResolvedTask, operation: RecoveryOperation, 
   return {
     taskRef: task.taskId, cwd: task.repoRoot, kind: operation.kind, target: operation.target,
     expectedDigest: targetOperation.expectedDigest, ...recoveryIntentFields(operation, targetOperation),
-    dependency: operation.dependency, state: succeeded ? 'succeeded' as const : 'unknown' as const,
+    dependency: operation.dependency, state: succeeded ? 'succeeded' as const
+      : remote.operations.some((item) => item.name === 'comment:prepare' && item.reasonCode === 'PREWRITE_REJECTED') ? 'failed' as const : 'unknown' as const,
     lastCode: remote.error?.code ?? remote.operations.find((item) => item.status === 'skipped' && item.reasonCode === 'PUSH_REQUIRED')?.reasonCode ?? (succeeded ? null : latestOperation?.lastCode) ?? null
   };
 }

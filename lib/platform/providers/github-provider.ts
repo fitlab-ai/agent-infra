@@ -46,7 +46,7 @@ type GitHubField = { __typename?: string; id?: string; name?: string; options?: 
 type GitHubIssueType = { id?: string; name?: string; pinnedFields?: GitHubField[] };
 type GitHubIssueTypesResponse = { data?: { organization?: { issueTypes?: { nodes?: GitHubIssueType[] } | null } | null } | null } | null;
 type GitHubIssueFieldsResponse = { data?: { repository?: { issue?: { id?: string; issueType?: GitHubIssueType | null } | null } | null } | null } | null;
-type GitHubComment = { id?: number | string; user?: { login?: string | null } | null; body?: string | null; created_at?: string | null; updated_at?: string | null };
+type GitHubComment = { id?: number | string; user?: { login?: string | null } | null; author_association?: string; body?: string | null; created_at?: string | null; updated_at?: string | null };
 type GitHubReview = GitHubComment & { node_id?: string; commit_id?: string; state?: string; submitted_at?: string; html_url?: string };
 type GitHubReceipt = { id?: string | number; number?: string | number } | null;
 type GitHubRelease = { id?: string | number; tagName?: string; name?: string; body?: string; isDraft?: boolean; isPrerelease?: boolean; publishedAt?: string; url?: string } | null;
@@ -422,6 +422,7 @@ function commentSnapshot(value: GitHubComment, createdSequence: number | null = 
   return {
     id: String(value.id),
     author: value.user?.login ? { id: String(value.user.login), name: String(value.user.login) } : null,
+    ...(value.author_association ? { authorAssociation: value.author_association } : {}),
     body: String(value.body || ''),
     createdAt: String(value.created_at || ''),
     updatedAt: String(value.updated_at || value.created_at || '')
