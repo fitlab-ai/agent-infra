@@ -117,7 +117,7 @@ function collectEligiblePullRequests(
   input: { repository: string; branch: string; fromTime: string; toTime: string },
   options: GitHubReleaseNoteOptions
 ): Array<Record<string, unknown>> | ReturnType<typeof failure> {
-  const prs = client.json<Array<Record<string, unknown>>>(
+  const prs = client.json<Array<Record<string, unknown> & { mergedAt?: string | null }>>(
     ['pr', 'list', '--repo', input.repository, '--state', 'merged', '--base', input.branch, '--limit', '1000', '--json', 'number,title,body,url,mergedAt,labels,author'],
     { cwd: options.cwd }
   );
@@ -125,7 +125,7 @@ function collectEligiblePullRequests(
   const fromTime = Date.parse(input.fromTime);
   const toTime = Date.parse(input.toTime);
   return prs.value.filter((item) => {
-    const mergedAt = Date.parse(String(item.mergedAt || ''));
+    const mergedAt = Date.parse(item.mergedAt || '');
     return Number.isFinite(mergedAt) && mergedAt > fromTime && mergedAt <= toTime;
   });
 }

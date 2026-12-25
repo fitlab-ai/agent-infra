@@ -1,6 +1,6 @@
 import { parseResourceIdentity, serializeResourceIdentity } from './resource-identity.ts';
 import type { ProviderIdentityDeclaration, ResourceIdentityKind } from './resource-identity.ts';
-import type { ChangeRequestSnapshot, CheckLogSnapshot, CheckRunSnapshot, GitEvidenceSnapshot, LabelReconciliation, IssueSnapshot, MilestoneInitialization, MilestoneReconciliation, MutationReceipt, PlatformContextSnapshot, ProviderError, PlatformProvider, ReleaseNoteAuthor, ReleaseNoteIssue, ReleaseNotesFacts, ReleaseSnapshot, RemoteCommentSnapshot, RepositoryMetadataSnapshot, RequiredCheckSnapshot, ReviewSnapshot, SecurityAlertKind, SecurityAlertSnapshot, VerificationRemoteFacts } from './provider-contract.ts';
+import type { ChangeRequestSnapshot, CheckLogSnapshot, CheckRunSnapshot, GitEvidenceSnapshot, LabelReconciliation, IssueSnapshot, MilestoneInitialization, MilestoneReconciliation, MutationReceipt, PlatformContextSnapshot, ProviderError, PlatformProvider, ReleaseNoteAuthor, ReleaseNoteIssue, ReleaseNotesFacts, ReleaseSnapshot, RemoteCommentSnapshot, RepositoryMetadataSnapshot, RequiredCheckSnapshot, ReviewSnapshot, SecurityAlertSnapshot, VerificationRemoteFacts } from './provider-contract.ts';
 import type { JsonValue } from './provider-contract.ts';
 import type { PlatformError } from './types.ts';
 
@@ -55,7 +55,7 @@ function jsonObject(value: unknown, label: string): Record<string, JsonValue> {
 
 function scalarFields(value: unknown, label: string): Record<string, string | number | null> {
   const item = record(value, label);
-  return Object.fromEntries(Object.entries(item).map(([key, entry]) => {
+  return Object.fromEntries(Object.entries(item).map(([key, entry]): [string, string | number | null] => {
     if (entry === null || typeof entry === 'string') return [key, entry];
     if (typeof entry === 'number' && Number.isFinite(entry)) return [key, entry];
     throw new Error(`${label}.${key} must be a string, number, or null`);
@@ -286,7 +286,7 @@ function validateChangeRequest(value: unknown, expectedKind?: ResourceIdentityKi
     body: stringValue(item.body, 'changeRequest.body', true),
     ...changeRequestDetails(item),
     ...changeRequestMetadata(item)
-  } as ChangeRequestSnapshot;
+  };
   if (!result.id && !result.identity) throw new Error('changeRequest must expose id or identity');
   if (requireIdentity && !result.identity) throw new Error('changeRequest identity is required');
   if (result.number !== undefined && (!Number.isSafeInteger(result.number) || result.number <= 0)) throw new Error('changeRequest.number is invalid');
@@ -324,7 +324,7 @@ function validateSecurityAlert(value: unknown): SecurityAlertSnapshot {
   exactKeys(item, ['kind', 'number', 'state', 'data'], 'security alert');
   if (item.kind !== 'dependabot' && item.kind !== 'code-scanning') throw new Error('security alert.kind is invalid');
   return {
-    kind: item.kind as SecurityAlertKind,
+    kind: item.kind,
     number: positiveInteger(item.number, 'security alert.number'),
     state: stringValue(item.state, 'security alert.state'),
     data: jsonValue(item.data, 'security alert.data')

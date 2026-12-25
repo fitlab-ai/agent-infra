@@ -158,7 +158,7 @@ function parseActivityRecoveryMetadata(body: string): ActivityRecoveryRecord | n
   if (record.entries.some((entry) => !entry || typeof entry.time !== 'string' || typeof entry.step !== 'string' || typeof entry.agent !== 'string' || typeof entry.note !== 'string')) {
     throw new Error('RECOVERY_EVIDENCE_MISSING: activity metadata entries are invalid');
   }
-  const base = { version: 1 as const, taskId: record.taskId, ...(record.artifact ? { artifact: record.artifact } : {}), entries: record.entries as LogEntry[] };
+  const base = { version: 1 as const, taskId: record.taskId, ...(record.artifact ? { artifact: record.artifact } : {}), entries: record.entries };
   if (sha256(base) !== record.sha256) throw new Error('RECOVERY_EVIDENCE_MISSING: activity metadata checksum does not match');
   return { ...base, sha256: record.sha256 };
 }

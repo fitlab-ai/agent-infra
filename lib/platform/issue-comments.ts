@@ -8,6 +8,8 @@ import type { CoordinatePlatformWrite, CoordinatedWrite } from './operation-coor
 import type { PlatformOperation as JournalOperation, RecordOperationInput } from '../task/platform-operation-journal.ts';
 import { resolvePlatformProviderContext } from './context.ts';
 import type { LoadedContext, PlatformClient } from './context.ts';
+import type { LoadedRuntimeProvider } from './provider-validation.ts';
+import type { RemoteCommentSnapshot } from './provider-contract.ts';
 import { providerErrorRetryable } from './provider-validation.ts';
 import { platformResult } from './types.ts';
 import type { PlatformOperation, PlatformResult } from './types.ts';
@@ -498,10 +500,10 @@ function relatedComments(comments: RemoteComment[], prefix: string): RemoteComme
   });
 }
 
-function listedComments(provider: any, loaded: any, parent: ResourceIdentity): Promise<any> {
+function listedComments(provider: LoadedRuntimeProvider, loaded: LoadedContext, parent: ResourceIdentity) {
   return provider.comments?.list
-    ? provider.comments.list({ context: providerOperationContext(loaded), parent }).then((response: any) => response.ok
-      ? { ok: true as const, value: response.value.map((comment: any) => parentComment(comment, provider)) }
+    ? provider.comments.list({ context: providerOperationContext(loaded), parent }).then((response) => response.ok
+      ? { ok: true as const, value: response.value.map((comment) => parentComment(comment, provider)) }
       : { ...response, error: { ...response.error, retryable: isRetryable(response.error) } })
     : Promise.resolve(unsupportedProviderOperation(provider, 'comments.list'));
 }
@@ -657,7 +659,7 @@ async function observeCommentWrite(
   item: RenderedChunk
 ): Promise<{ valid: true } | { valid: false; error: PlatformResult['error'] }> {
   const after = await listedComments(loaded.provider, loaded, parent);
-  const comments = after.ok ? after.value as RemoteComment[] : [];
+  const comments = after.ok ? after.value : [];
   const found = comments.filter((comment) => normalizeCommentContent(comment.body).split('\n', 1)[0] === item.marker);
   const positionOk = !strategy.summaryPosition || issueSummaryPosition(strategy.taskId, comments, item.marker) === true;
   const validation = strategy.validate ? await strategy.validate() : null;
@@ -883,7 +885,7 @@ function validateRelatedMarkerSet(comments: RemoteComment[], prefix: string): { 
   return complete ? { ok: true, code: null } : { ok: false, code: 'COMMENT_MARKER_CONFLICT' };
 }
 
-function parentComment(comment: any, provider: any): RemoteComment {
+function parentComment(comment: RemoteCommentSnapshot, provider: LoadedRuntimeProvider): RemoteComment {
   return {
     id: providerCommentId(comment.id, provider), body: comment.body,
     user: comment.author?.name ? { login: comment.author.name } : undefined,

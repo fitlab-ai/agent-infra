@@ -224,8 +224,8 @@ function manualValidationEvidence(
   if (!Number.isSafeInteger(prNumber) || prNumber <= 0) throw preparationError('MANUAL_VALIDATION_PR_NUMBER_REQUIRED', 'manual-validation summary requires a positive safe pull-request number from the authoritative snapshot');
   if (!manual.transactionId) throw preparationError('MANUAL_VALIDATION_TRANSACTION_REQUIRED', 'manual-validation summary requires a transaction ID');
   return manual.phase === 'pending'
-    ? readPendingManualEvidence(resolved, manual, current, prNumber!)
-    : readFinalManualEvidence(resolved, manual, rendered, current, prNumber!);
+    ? readPendingManualEvidence(resolved, manual, current, prNumber)
+    : readFinalManualEvidence(resolved, manual, rendered, current, prNumber);
 }
 
 function validatedSummaryReport(

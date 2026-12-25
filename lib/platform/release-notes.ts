@@ -124,8 +124,9 @@ function git(cwd: string, args: string[]): string {
 
 function configuredPlatform(cwd: string): string | null {
   try {
-    const value = JSON.parse(fs.readFileSync(path.join(cwd, '.agents', '.airc.json'), 'utf8'));
-    return typeof value?.platform?.type === 'string' ? value.platform.type : null;
+    const value: unknown = JSON.parse(fs.readFileSync(path.join(cwd, '.agents', '.airc.json'), 'utf8'));
+    const platform = value && typeof value === 'object' && 'platform' in value ? value.platform : undefined;
+    return platform && typeof platform === 'object' && 'type' in platform && typeof platform.type === 'string' ? platform.type : null;
   } catch {
     return null;
   }

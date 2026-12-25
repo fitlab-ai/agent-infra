@@ -712,7 +712,7 @@ async function verifyInLabelResource(input: InLabelExecutionContext, item: InLab
     error: { ...providerError(reread.error, 'PLATFORM_PROVIDER_OPERATION_FAILED'), code: 'IN_LABEL_SYNC_PARTIAL', message: `In-label synchronization is partial or unknown: ${reread.error.message}` }
   });
   if (item.kind === 'pull-request') {
-    const identityError = inspectedPullRequestIdentityError(reread.value as ProviderChangeRequestSnapshot, item.identity);
+    const identityError = inspectedPullRequestIdentityError(reread.value, item.identity);
     if (identityError) return result('blocked', null, issueNumber, prNumber, {
       changed: true, platform: context.platform, capabilities: context.capabilities,
       pullRequest: currentPullRequest, resource: { kind: 'pull-request', number: prNumber, identity: pullRequestIdentity }, operations, resources: resourcesState,
@@ -730,7 +730,7 @@ async function verifyInLabelResource(input: InLabelExecutionContext, item: InLab
     evidence: { kind: 'pull-request-files', pullRequestFiles: changedFiles, closingIssues: closingIssueIdentities },
     error: { code: 'IN_LABEL_SYNC_PARTIAL', message: `${item.kind} ${resourceIdentityLabel(item.identity)} did not converge to the expected in: labels`, retryable: true }
   });
-  if (item.kind === 'pull-request') currentPullRequest = normalizeProviderPullRequest(reread.value as ProviderChangeRequestSnapshot, repository, prNumber ?? currentPullRequest.number, currentPullRequest);
+  if (item.kind === 'pull-request') currentPullRequest = normalizeProviderPullRequest(reread.value, repository, prNumber ?? currentPullRequest.number, currentPullRequest);
   return { currentPullRequest, successfulWrites };
 }
 
@@ -1176,7 +1176,7 @@ async function selectExternalPullRequestForTask(base: ReadyPlatformContext, opti
       platform: base.context.platform, capabilities: base.context.capabilities, error
     })) };
   }
-  const candidates = (inspected.value as ProviderChangeRequestSnapshot[]).map((item) =>
+  const candidates = inspected.value.map((item) =>
     normalizeProviderPullRequest(item, base.context.platform.repository!, item.number || 0));
   let explicitIdentity: ResourceIdentity | null = null;
   if (options.pr !== undefined) {
@@ -1672,7 +1672,7 @@ async function applyTaskPullRequestMetadata(base: ReadyPlatformContext, options:
       context: providerOperationContext(base.loadedContext),
       target: base.prIdentity!,
       currentLabels: pullRequest.labels,
-      patch: patch as never,
+      patch,
       mutation: { idempotencyKey: `pull-request:update:${base.resolved.taskId}` }
     })
     : unsupportedProviderOperation(base.provider, 'changeRequests.update');
@@ -1755,7 +1755,7 @@ async function syncPlatformPullRequestImpl(taskRef: string, options: SyncOptions
     error: { code: 'PR_NOT_LINKED', message: 'Task has no verified bound pull request', retryable: false }
   }));
   {
-    const inspected = await inspectExternalPullRequest(base, base.prIdentity!);
+    const inspected = await inspectExternalPullRequest(base, base.prIdentity);
     if (inspected.status === 'failed' || inspected.status === 'blocked' || !inspected.pullRequest) return softenPullRequestSyncFailure(options.primaryResult, inspected);
     if (!options.metadata && !options.closingIssue) return softenPullRequestSyncFailure(options.primaryResult, result('failed', base.resolved.taskId, base.issueNumber, base.prNumber, {
       error: { code: 'PR_PAYLOAD_INVALID', message: 'sync requires a desired-state option', retryable: false }

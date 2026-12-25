@@ -19,7 +19,7 @@ type IssueMetadataSnapshot = {
   body: string;
 };
 type IssueDesiredState = {
-  status?: string | 'none';
+  status?: string;
   assignees?: 'current' | 'none';
   milestone?: 'initial' | 'specific' | 'none';
   requirements?: Requirement[];
@@ -104,8 +104,8 @@ function visibleHeadings(body: string): Array<{ level: number; heading: string; 
     headings.push({
       level: headingMatch[1]!.length,
       heading,
-      start: match.index!,
-      end: match.index! + raw.length
+      start: match.index,
+      end: match.index + raw.length
     });
   }
   return headings;

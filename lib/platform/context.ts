@@ -3,16 +3,10 @@ import path from 'node:path';
 import { loadPlatformProvider } from './provider-loader.ts';
 import { providerErrorRetryable } from './provider-validation.ts';
 import { platformResult } from './types.ts';
-import type { PlatformResult } from './types.ts';
+import type { PlatformClient, PlatformResult } from './types.ts';
 import type { PlatformContextSnapshot } from './provider-contract.ts';
 import type { PlatformError } from './types.ts';
 import type { LoadedRuntimeProvider } from './provider-validation.ts';
-
-type PlatformClient = {
-  version(options?: { cwd?: string }): unknown;
-  json<_T = unknown>(args: string[], options?: { cwd?: string; method?: string; input?: string }): any;
-  text?<_T = string>(args: string[], options?: { cwd?: string; method?: string; input?: string }): any;
-};
 
 type ContextOptions = {
   cwd?: string;

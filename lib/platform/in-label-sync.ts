@@ -1,7 +1,8 @@
 import { computeInLabels } from './metadata-labels.ts';
 import { createHash } from 'node:crypto';
 import { providerErrorRetryable } from './provider-validation.ts';
-import type { PlatformError } from './types.ts';
+import type { ProviderError } from './provider-contract.ts';
+import type { PlatformClient } from './types.ts';
 
 type InLabelPlan = {
   current: string[];
@@ -27,12 +28,10 @@ type LabelDelta = {
 type LabelDeltaResult = {
   status: 'applied' | 'no-op' | 'failed' | 'blocked';
   changed: boolean;
-  error: PlatformError | null;
+  error: (ProviderError & { retryable?: boolean }) | null;
 };
 
-type LabelSyncClient = {
-  json(args: string[], options?: { cwd?: string; method?: string; input?: string }): any;
-};
+type LabelSyncClient = Pick<PlatformClient, 'json'>;
 
 function inLabels(labels: readonly string[]): string[] {
   return [...new Set(labels.filter((label) => label.startsWith('in:')))].sort();
@@ -56,10 +55,14 @@ function validateInLabelMapping(value: unknown): { ok: true; value: Record<strin
   }
   const normalized: Record<string, string[]> = {};
   for (const [name, rawPrefixes] of Object.entries(value)) {
-    if (!name.trim() || !Array.isArray(rawPrefixes) || rawPrefixes.length === 0 || rawPrefixes.some((prefix) => typeof prefix !== 'string' || !prefix.trim())) {
+    if (!name.trim() || !Array.isArray(rawPrefixes) || rawPrefixes.length === 0) {
       return invalidInLabelInput('IN_LABEL_SYNC_MAPPING_INVALID', `labels.in entry '${name}' must be a non-empty string array`);
     }
-    normalized[name] = rawPrefixes.map((prefix) => prefix.trim());
+    const prefixes: unknown[] = rawPrefixes;
+    if (!prefixes.every((prefix): prefix is string => typeof prefix === 'string' && Boolean(prefix.trim()))) {
+      return invalidInLabelInput('IN_LABEL_SYNC_MAPPING_INVALID', `labels.in entry '${name}' must be a non-empty string array`);
+    }
+    normalized[name] = prefixes.map((prefix) => prefix.trim());
   }
   return { ok: true, value: normalized };
 }
@@ -69,7 +72,7 @@ function inLabelMappingDigest(value: unknown): { ok: true; digest: string } | { 
   if (!mapping.ok) return mapping;
   const canonical = Object.fromEntries(Object.keys(mapping.value).sort().map((name) => [
     name,
-    [...new Set(mapping.value[name]!)].sort()
+    [...new Set(mapping.value[name])].sort()
   ]));
   return { ok: true, digest: createHash('sha256').update(JSON.stringify(canonical)).digest('hex') };
 }
@@ -121,7 +124,7 @@ function planInLabelUpdate(input: {
 }
 
 function startsWithPrefix(label: string, prefix: LabelPrefix): boolean {
-  return (Array.isArray(prefix) ? prefix : [prefix]).some((value) => label.startsWith(value));
+  return (typeof prefix === 'string' ? [prefix] : prefix).some((value) => label.startsWith(value));
 }
 
 function labelDelta(current: readonly string[], target: readonly string[], prefix: LabelPrefix = 'in:'): LabelDelta {
@@ -144,7 +147,7 @@ function syncLabelDelta(
 ): LabelDeltaResult {
   const delta = labelDelta(current, target, prefix);
   let changed = false;
-  const failure = (error: PlatformError): LabelDeltaResult => {
+  const failure = (error: ProviderError & { retryable?: boolean }): LabelDeltaResult => {
     if (changed || error.retryable || providerErrorRetryable(error.code)) {
       return {
         status: 'blocked',
@@ -173,7 +176,8 @@ function syncLabelDelta(
 
 function flattenPages(value: unknown): unknown[] {
   if (!Array.isArray(value)) return [];
-  return value.flatMap((page) => Array.isArray(page) ? page : [page]);
+  const pages: unknown[] = value;
+  return pages.flatMap((page): unknown[] => Array.isArray(page) ? page : [page]);
 }
 
 function extractPullRequestFileNames(value: unknown): string[] | null {
