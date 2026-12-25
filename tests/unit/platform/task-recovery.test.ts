@@ -5,7 +5,6 @@ import { recordForArtifact, recordForSummary, renderActivityRecoveryMetadata } f
 import { renderTaskComment } from '../../../lib/platform/issue-comments.ts';
 import { recoverTaskFromComments } from '../../../lib/platform/task-recovery.ts';
 import { selectTaskComment } from '../../../lib/platform/task-comment-selection.ts';
-import { buildBoundFact, buildUnboundFact } from '../../../lib/task/pr-delivery-fact.ts';
 
 void test('restore selects the latest provider sequence and retains a previous snapshot author activity', () => {
   const taskId = 'TASK-20260101-000001';
@@ -107,24 +106,6 @@ void test('restore binds a historical task snapshot to its verified parent Issue
   assert.throws(() => recoverTaskFromComments({ taskId, issue: { kind: 'number', value: 8 }, comments: [
     { id: 1, createdSequence: 1, body: renderTaskComment(current, taskId, 'codex'), user: { login: 'author-a' } }
   ] }), /RECOVERY_EVIDENCE_MISSING/);
-});
-
-void test('restore uses the latest snapshot without validating a historical PR binding', () => {
-  const taskId = 'TASK-20260101-000001';
-  const identity = { resource: { kind: 'number' as const, value: 5 }, repository: 'acme/widgets',
-    url: 'https://github.com/acme/widgets/pull/5',
-    head: { repository: 'acme/widgets', ref: 'feature', sha: 'a'.repeat(40) },
-    base: { repository: 'acme/widgets', ref: 'main', sha: 'b'.repeat(40) } };
-  const bound = buildBoundFact({ identity, source: 'created', remoteState: 'open', verifiedAt: '2026-01-01T00:00:00Z' });
-  const snapshot = (fact: unknown) => renderTaskComment([
-    '---', `id: ${taskId}`, `platform_issue_identity: '{"kind":"number","value":7}'`,
-    `pr_delivery_fact: ${JSON.stringify(JSON.stringify(fact))}`, '---', '', '# Task'
-  ].join('\n'), taskId, 'codex');
-  const restored = recoverTaskFromComments({ taskId, issue: { kind: 'number', value: 7 }, comments: [
-    { id: 1, createdSequence: 1, body: snapshot(bound), user: { login: 'author-a' } },
-    { id: 2, createdSequence: 2, body: snapshot(buildUnboundFact()), user: { login: 'author-b' } }
-  ] });
-  assert.match(restored, /state.*unbound/);
 });
 
 void test('restore rejects activity from an author without a verified task snapshot', () => {

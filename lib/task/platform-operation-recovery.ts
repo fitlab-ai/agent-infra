@@ -27,7 +27,7 @@ import { resolveTaskRef } from './resolve-ref.ts';
 import { readPlatformOperationJournal, recordPlatformOperation } from './platform-operation-journal.ts';
 import '../platform/provider-validation.ts';
 
-type RecoveryOptions = Readonly<{ agent: string; client?: PlatformClient; cwd?: string; limit?: number; attempts?: number; excludeId?: string; beforeId?: string; allowDeferredTask?: boolean }>;
+type RecoveryOptions = Readonly<{ agent: string; client?: PlatformClient; cwd?: string; limit?: number; attempts?: number; excludeId?: string; beforeId?: string }>;
 const DEFAULT_RECOVERY_ATTEMPTS = 3;
 type RecoveryResult = Readonly<{
   status: 'applied' | 'no-op' | 'blocked' | 'failed';
@@ -307,7 +307,7 @@ function recoveryBatch(taskRef: string, selection: 'required' | 'deferred' | 'al
   if (!resolved.ok) return { failure: result('failed', [], [], { code: resolved.code, message: resolved.message, retryable: false }) };
   try {
     const candidates = recoveryCandidates(readPlatformOperationJournal(resolved.taskId, resolved.repoRoot), options);
-    if (candidates.length && selectedHeadMismatch(candidates, selection, options)) return { failure: result('blocked', [], candidates.map((operation) => operation.id), {
+    if (candidates.length && selectedHeadMismatch(candidates, selection)) return { failure: result('blocked', [], candidates.map((operation) => operation.id), {
       code: 'PLATFORM_OPERATION_RECOVERY_PENDING', message: 'The first unresolved platform operation belongs to another recovery selection', retryable: true
     }) };
     return { task: resolved, candidates };
@@ -516,9 +516,8 @@ function recoveryHeadSucceeded(last: RecoveryResult | null): boolean {
   return Boolean(last && (last.recovered.length > 0 || last.status === 'applied' || last.status === 'no-op'));
 }
 
-function selectedHeadMismatch(candidates: ReturnType<typeof recoveryCandidates>, selection: 'required' | 'deferred' | 'all', options: RecoveryOptions): boolean {
+function selectedHeadMismatch(candidates: ReturnType<typeof recoveryCandidates>, selection: 'required' | 'deferred' | 'all'): boolean {
   const head = candidates[0];
-  if (selection === 'required' && options.allowDeferredTask && head?.kind === 'task-comment' && head.target === 'task') return false;
   return selection !== 'all' && head?.dependency !== selection;
 }
 
@@ -553,7 +552,7 @@ async function recoverNextHead(
   if (!Array.isArray(candidates)) return { done: true, warnings, failure: result(candidates.status, recovered, [...candidates.pending], candidates.error, warnings) };
   const head = candidates[0];
   if (!head) return { done: true, warnings };
-  if (selectedHeadMismatch(candidates, selection, options)) return { done: true, warnings, failure: result('blocked', recovered, candidates.map((operation) => operation.id), {
+  if (selectedHeadMismatch(candidates, selection)) return { done: true, warnings, failure: result('blocked', recovered, candidates.map((operation) => operation.id), {
     code: 'PLATFORM_OPERATION_RECOVERY_PENDING', message: 'The first unresolved platform operation belongs to another recovery selection', retryable: true
   }, warnings) };
   const retry = await retryRecoveryHead(taskRef, selection, options, attemptLimit, recovered, warnings);
