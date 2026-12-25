@@ -83,7 +83,7 @@ function workflowPlan(
   }
   const platform = config.platform;
   const platformType = typeof platform === 'object' && platform !== null && 'type' in platform
-    ? String(platform.type ?? 'github')
+    ? typeof platform.type === 'string' ? platform.type : 'github'
     : 'github';
   return planAgentClientReconciliation({
     config,
@@ -91,7 +91,7 @@ function workflowPlan(
     projectRoot,
     templateRoot,
     platformType,
-    language: String(config.language ?? 'en')
+    language: typeof config.language === 'string' ? config.language : 'en'
   });
 }
 

@@ -190,13 +190,7 @@ export async function ensureDocker(
   const fns = runFns(dependencies);
 
   applyDockerContext(adapter);
-  let readiness: Promise<boolean>;
-  try {
-    readiness = Promise.resolve(adapter.ensure(effectiveConfig, onMessage, fns));
-  } catch (error) {
-    readiness = Promise.reject(error);
-  }
-  const vmJustStarted = await readiness;
+  const vmJustStarted = await new Promise<boolean>((resolve) => resolve(adapter.ensure(effectiveConfig, onMessage, fns)));
   ensureBuildKit(engine, dependencies.runOkEngineFn ?? runOkEngine);
   adapter.syncResources(effectiveConfig, onMessage, fns, { vmJustStarted });
 }

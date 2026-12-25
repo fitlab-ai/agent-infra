@@ -19,6 +19,8 @@ import type {
   SandboxTool,
   SandboxToolContext
 } from '../sandbox/tool-types.ts';
+const isArray: (value: unknown) => boolean = Array.isArray;
+
 type AgentClientCapabilities = AgentClientCapabilityMap;
 
 type AgentClientModelSelectionContext =
@@ -163,7 +165,7 @@ function freezeRecoveryProbe(
     !value
     || typeof value.script !== 'string'
     || value.script.trim() === ''
-    || !Array.isArray(value.args)
+    || !isArray(value.args)
     || value.args.some((arg) => typeof arg !== 'string')
     || (value.user !== undefined && (typeof value.user !== 'string' || value.user === ''))
   ) {
@@ -353,10 +355,10 @@ function freezeModelSelection(candidate: AgentClientAdapter): AgentClientModelSe
     && ['complete', 'partial'].includes(modelSelection.completeness)
     && typeof modelSelection.source === 'string'
     && modelSelection.source.trim() !== ''
-    && Array.isArray(modelSelection.models)
+    && isArray(modelSelection.models)
   ) {
     const models = modelSelection.models.map((model) => {
-      if (!model?.id?.trim() || (model.reasoningEfforts && !Array.isArray(model.reasoningEfforts))) {
+      if (!model?.id?.trim() || (model.reasoningEfforts && !isArray(model.reasoningEfforts))) {
         throw new Error(`Agent Client '${candidate.id}' has an invalid model-selection context`);
       }
       return Object.freeze({
@@ -459,7 +461,7 @@ function freezeProjectAssets(candidate: AgentClientAdapter, paths: string[]): Pi
 }
 
 function freezeSeedCommands(candidate: AgentClientAdapter, paths: string[]): readonly AgentClientSeedCommand[] {
-  if (!Array.isArray(candidate.project.seedCommands)) {
+  if (!isArray(candidate.project.seedCommands)) {
     throw new Error(`Agent Client '${candidate.id}' has invalid seed commands`);
   }
   const seedTargets = new Set<string>();
@@ -633,7 +635,7 @@ function freezeRecoveryRepair(candidate: AgentClientAdapter, check: AgentClientS
       || check.repair.user === ''
       || typeof check.repair.command !== 'string'
       || check.repair.command === ''
-      || !Array.isArray(check.repair.args)
+      || !isArray(check.repair.args)
       || check.repair.args.some((arg: unknown) => typeof arg !== 'string')
     ) {
       throw new Error(
@@ -653,7 +655,7 @@ function freezeRecoveryChecks(candidate: AgentClientAdapter): NonNullable<AgentC
   const recoveryCheckIds = new Set<string>();
   if (
     candidate.sandbox.recoveryChecks !== undefined
-    && !Array.isArray(candidate.sandbox.recoveryChecks)
+    && !isArray(candidate.sandbox.recoveryChecks)
   ) {
     throw new Error(`Agent Client '${candidate.id}' has invalid recovery checks`);
   }

@@ -53,7 +53,7 @@ function runDockerProbe(
   );
 }
 
-function parseExactList(stdout: string, expectedId: string): 'empty' | 'present' | 'conflict' | string {
+function parseExactList(stdout: string, expectedId: string): string {
   const rows = stdout.split(/\r?\n/u).map((row) => row.trim()).filter(Boolean);
   if (rows.length === 0) return 'empty';
   if (rows.length !== 1) return 'exact container query returned multiple rows';

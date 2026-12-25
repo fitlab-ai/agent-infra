@@ -33,6 +33,7 @@ type ManualValidationResult = {
   receipt?: ManualValidationReceipt;
   prepared?: boolean;
   idempotent?: boolean;
+  warnings?: { code: string; message: string }[];
   [key: string]: unknown;
 };
 function result(status: 'applied' | 'failed', error: { code: string; message: string } | null = null, extra: Record<string, unknown> = {}): ManualValidationResult {
@@ -461,7 +462,8 @@ function resolveManualValidationInvocation(args: string[]): ManualValidationInvo
 
 function printManualValidationOutput(format: OutputFormat, output: ManualValidationResult): void {
   process.stdout.write(format === 'json' ? `${JSON.stringify(output)}\n` : `${output.status === 'applied' ? 'Manual validation transaction committed.' : `${output.error?.code}: ${output.error?.message}`}\n`);
-  if (format === 'text' && Array.isArray(output.warnings)) for (const warning of output.warnings) process.stderr.write(`${warning.code}: ${warning.message}\n`);
+  const isArray: (value: unknown) => boolean = Array.isArray;
+  if (format === 'text' && isArray(output.warnings)) for (const warning of output.warnings ?? []) process.stderr.write(`${warning.code}: ${warning.message}\n`);
   if (output.status === 'failed') process.exitCode = 1;
 }
 

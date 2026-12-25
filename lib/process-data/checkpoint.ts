@@ -269,7 +269,7 @@ function acquireGitHubCheckpoint(root: string, repository: string): ProcessResul
       const isCandidate = parsed && typeof parsed === 'object' && 'candidateSchema' in parsed
         && parsed.candidateSchema === 'github-checkpoint-candidate/v1';
       if (isCandidate) {
-        const recovered = recoverCheckpointCandidate(root, repository, paths, candidate, parsed as CheckpointCandidate,
+        const recovered = recoverCheckpointCandidate(root, repository, paths, candidate, parsed,
           checkpointBefore, previous.value, recovery, releaseOwnedLock);
         if (!recovered.ok) return recovered;
         checkpointBefore = recovered.value;

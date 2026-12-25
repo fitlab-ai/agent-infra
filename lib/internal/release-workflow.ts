@@ -241,8 +241,8 @@ function releaseSmokeStatus(workflows: Array<Record<string, unknown>>, version: 
     if (String(run.event) === 'workflow_run') return Boolean(tagCommit && String(run.headSha) === tagCommit);
     return String(run.event) === 'workflow_dispatch' && String(run.displayTitle) === manualTitle;
   }).sort((left, right) => {
-    const leftOrder = [Date.parse(String(left.createdAt || '')) || 0, Number(left.databaseId) || 0, Number(left.attempt) || 0];
-    const rightOrder = [Date.parse(String(right.createdAt || '')) || 0, Number(right.databaseId) || 0, Number(right.attempt) || 0];
+    const leftOrder = [Date.parse(typeof left.createdAt === 'string' ? left.createdAt : '') || 0, Number(left.databaseId) || 0, Number(left.attempt) || 0];
+    const rightOrder = [Date.parse(typeof right.createdAt === 'string' ? right.createdAt : '') || 0, Number(right.databaseId) || 0, Number(right.attempt) || 0];
     for (let index = 0; index < leftOrder.length; index += 1) {
       if (leftOrder[index] !== rightOrder[index]) return rightOrder[index]! - leftOrder[index]!;
     }

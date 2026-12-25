@@ -31,10 +31,6 @@ type BridgeOptions = {
   createDetector?: () => CtrlVDetector;
 };
 
-type TextImageClipboardAdapter = ClipboardAdapter & {
-  readImageFromText?: (text: string) => Buffer | null;
-};
-
 const FALLBACK_PREFIX = 'Warning: clipboard image paste bridge disabled';
 const PARTIAL_ESCAPE_FLUSH_MS = 30;
 const BRACKETED_PASTE_RE = /^\x1b\[200~([\s\S]*)\x1b\[201~$/u;
@@ -184,9 +180,9 @@ async function runBridge({
   }
 
   function handleText(raw: string, target: PtyProcess): void {
-    const textAdapter = adapter as TextImageClipboardAdapter | null;
+    const textAdapter = adapter;
     const pastedText = extractSinglePathPaste(raw);
-    if (!textAdapter || !textAdapter.readImageFromText || pastedText === null) {
+    if (!textAdapter || !('readImageFromText' in textAdapter) || !textAdapter.readImageFromText || pastedText === null) {
       target.write(raw);
       return;
     }

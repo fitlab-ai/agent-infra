@@ -110,19 +110,19 @@ function createLockHandle(fd: number, native: NativeFsExtensions): Readonly<{ re
     release() {
       if (released) return;
       released = true;
-      let failure: unknown = null;
+      let failure: string | undefined;
       try {
         native.unlock(fd);
       } catch (error) {
-        failure = error;
+        failure = error instanceof Error ? error.message : String(error);
       } finally {
         try {
           fs.closeSync(fd);
         } catch (error) {
-          failure ??= error;
+          failure ??= error instanceof Error ? error.message : String(error);
         }
       }
-      if (failure) throw new Error(`FILE_LOCK_RELEASE_FAILED: ${failure instanceof Error ? failure.message : String(failure)}`);
+      if (failure !== undefined) throw new Error(`FILE_LOCK_RELEASE_FAILED: ${failure}`);
     }
   };
 }

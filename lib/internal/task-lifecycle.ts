@@ -1,8 +1,7 @@
 import {
   createDirectHostExecutionContext,
   dispatchTaskControlOperation,
-  parseTaskControlOperation,
-  type TaskLifecycleControlRequest
+  parseTaskControlOperation
 } from '../task/control-authority.ts';
 import { lifecycleIntentCatalog } from '../task/lifecycle.ts';
 import { detectRepoRoot, resolveTaskRef } from '../task/resolve-ref.ts';
@@ -38,7 +37,7 @@ async function taskLifecycle(args: string[] = []): Promise<void> {
     return;
   }
 
-  const request = operation.request as TaskLifecycleControlRequest;
+  const request = operation.request;
   let repoRoot: string;
   if (request.intent === 'restore') {
     try {

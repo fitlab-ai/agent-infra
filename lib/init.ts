@@ -281,7 +281,7 @@ async function cmdInit(): Promise<void> {
   if (templateSources.length > 0) config.templates = { sources: templateSources };
 
   const workflowPlan = planAgentClientReconciliation({
-    config: config as unknown as Record<string, unknown>,
+    config,
     mutation: { type: 'none' },
     projectRoot: process.cwd(),
     templateRoot: templateDir,

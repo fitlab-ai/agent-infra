@@ -135,7 +135,7 @@ function renderNextSteps(args: string[]): void {
     const clients = normalizeAgentClients(config);
     const custom = normalizeCustomToolInvocations(config);
     const commands = renderNextStepCommands({
-      projectName: String(config.project ?? ''),
+      projectName: typeof config.project === 'string' ? config.project : '',
       state: clients.state,
       customToolInvocations: custom.items,
       skillName: parsed.skillName,

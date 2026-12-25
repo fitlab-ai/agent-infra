@@ -600,7 +600,7 @@ function readSandboxControlManifestValue(manifestPath: string): SandboxControlMa
     project: candidate.project,
     container: candidate.container,
     containerIdentity: {
-      id: containerIdentity.id as string,
+      id: containerIdentity.id,
       labels: { ...(containerIdentity.labels as Record<string, string>) }
     },
     branch: candidate.branch,

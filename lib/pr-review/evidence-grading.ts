@@ -49,7 +49,7 @@ export function extractClosingIssueNumbers(body: string): number[] {
   const linePattern = /(?:^|\n)[^\n]*\b(?:close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\b[^\n]*/gi;
   let lineMatch: RegExpExecArray | null;
   while ((lineMatch = linePattern.exec(body)) !== null) {
-    const line = lineMatch[0]!;
+    const line = lineMatch[0];
     for (const numMatch of line.matchAll(/#(\d+)/g)) {
       const n = Number(numMatch[1]!);
       if (Number.isInteger(n) && n > 0 && !seen.has(n)) {
@@ -261,7 +261,7 @@ export function evaluateHead(head: HeadState): { freshness: Freshness; alignment
 export function gradeRisk(factors: RiskFactors): RiskLevel {
   const priority = [factors.sensitivity, factors.sourceCredibility] as const;
   if (priority.includes('HIGH')) return 'HIGH';
-  const values = Object.values(factors) as Array<'LOW' | 'HIGH'>;
+  const values = Object.values(factors);
   if (values.includes('HIGH')) return 'MEDIUM';
   return 'LOW';
 }

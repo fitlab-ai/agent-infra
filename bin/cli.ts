@@ -83,15 +83,15 @@ function runSynchronousCommand(command: () => number | void): void {
   }
 }
 
-async function importCommand(importPath: string) {
+async function importCommand<T>(load: () => Promise<T>): Promise<T | null> {
   try {
-    return await import(importPath);
+    return await load();
   } catch (error) {
     if (error && typeof error === 'object' && 'code' in error && error.code === 'ERR_MODULE_NOT_FOUND') {
       process.stderr.write(
         'Error: Missing npm dependency. Run npm install before using agent-infra from a development checkout.\n'
       );
-      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.stderr.write(`${errorMessage(error)}\n`);
       process.exitCode = 1;
       return null;
     }
@@ -101,7 +101,7 @@ async function importCommand(importPath: string) {
 
 if (!taskViewGuardFailed) switch (command) {
   case 'agent-client': {
-    const imported = await importCommand('../lib/agent-client.ts');
+    const imported = await importCommand(() => import('../lib/agent-client.ts'));
     if (!imported) break;
     const { cmdAgentClient } = imported;
     const code = await cmdAgentClient(process.argv.slice(3)).catch((e: unknown) => {
@@ -112,28 +112,28 @@ if (!taskViewGuardFailed) switch (command) {
     break;
   }
   case 'cp': {
-    const imported = await importCommand('../lib/cp.ts');
+    const imported = await importCommand(() => import('../lib/cp.ts'));
     if (!imported) break;
     const { cmdCp } = imported;
     runSynchronousCommand(() => cmdCp(process.argv.slice(3)));
     break;
   }
   case 'data': {
-    const imported = await importCommand('../lib/process-data/index.ts');
+    const imported = await importCommand(() => import('../lib/process-data/index.ts'));
     if (!imported) break;
     const { cmdData } = imported;
     runSynchronousCommand(() => cmdData(process.argv.slice(3)));
     break;
   }
   case 'decide': {
-    const imported = await importCommand('../lib/decide.ts');
+    const imported = await importCommand(() => import('../lib/decide.ts'));
     if (!imported) break;
     const { cmdDecide } = imported;
     cmdDecide(process.argv.slice(3));
     break;
   }
   case 'init': {
-    const imported = await importCommand('../lib/init.ts');
+    const imported = await importCommand(() => import('../lib/init.ts'));
     if (!imported) break;
     const { cmdInit } = imported;
     await cmdInit().catch((e: unknown) => {
@@ -143,14 +143,14 @@ if (!taskViewGuardFailed) switch (command) {
     break;
   }
   case 'merge': {
-    const imported = await importCommand('../lib/merge.ts');
+    const imported = await importCommand(() => import('../lib/merge.ts'));
     if (!imported) break;
     const { cmdMerge } = imported;
     runSynchronousCommand(() => cmdMerge(process.argv.slice(3)));
     break;
   }
   case 'sandbox': {
-    const imported = await importCommand('../lib/sandbox/index.ts');
+    const imported = await importCommand(() => import('../lib/sandbox/index.ts'));
     if (!imported) break;
     const { runSandbox } = imported;
     await runSandbox(process.argv.slice(3)).catch((e: unknown) => {
@@ -160,7 +160,7 @@ if (!taskViewGuardFailed) switch (command) {
     break;
   }
   case 'skill': {
-    const imported = await importCommand('../lib/skill.ts');
+    const imported = await importCommand(() => import('../lib/skill.ts'));
     if (!imported) break;
     const { cmdSkill } = imported;
     const code = await cmdSkill(process.argv.slice(3)).catch((e: unknown) => {
@@ -171,7 +171,7 @@ if (!taskViewGuardFailed) switch (command) {
     break;
   }
   case 'task': {
-    const imported = await importCommand('../lib/task/index.ts');
+    const imported = await importCommand(() => import('../lib/task/index.ts'));
     if (!imported) break;
     const { runTask } = imported;
     await runTask(process.argv.slice(3)).catch((e: unknown) => {
@@ -181,14 +181,14 @@ if (!taskViewGuardFailed) switch (command) {
     break;
   }
   case 'update': {
-    const imported = await importCommand('../lib/self-update.ts');
+    const imported = await importCommand(() => import('../lib/self-update.ts'));
     if (!imported) break;
     const { cmdUpdate } = imported;
     runSynchronousCommand(() => cmdUpdate());
     break;
   }
   case 'sync': {
-    const imported = await importCommand('../lib/update.ts');
+    const imported = await importCommand(() => import('../lib/update.ts'));
     if (!imported) break;
     const { cmdSync } = imported;
     runSynchronousCommand(() => cmdSync());
