@@ -115,7 +115,6 @@ type TaskCommentSyncOutcome = Readonly<{
   step: TaskFinalizationStep;
   changed: boolean;
   error: FinalizationError | null;
-  handoff?: boolean;
 }>;
 
 type TaskFinalizationResult = Readonly<{
@@ -639,8 +638,7 @@ function mutateFinalizationReceipt(
   repoRoot: string,
   receipt: TaskFinalizationReceipt,
   capability: FinalizationCapability,
-  mutation: FinalizationMutation,
-  handoff = false
+  mutation: FinalizationMutation
 ): TaskFinalizationReceipt {
   if (!hasFinalizationTaskDocument(repoRoot, receipt.taskId)) {
     throw capabilityError('FINALIZATION_SCOPE_INVALID', 'finalization capability requires an active task or a completed task');
@@ -650,7 +648,7 @@ function mutateFinalizationReceipt(
     throw capabilityError('FINALIZATION_CAPABILITY_STALE', 'finalization receipt revision is stale');
   }
   validateCapabilityMutation(current, capability, mutation);
-  return updateReceipt(repoRoot, current, { ...mutationPatch(current, mutation), ...(handoff && current.summary === 'done' ? { summary: 'pending' as const } : {}) });
+  return updateReceipt(repoRoot, current, mutationPatch(current, mutation));
 }
 
 function applyFinalizationReceiptMutation(
@@ -720,10 +718,9 @@ async function completeTaskCommentSync(
   step: TaskFinalizationStep
 ): Promise<TaskCommentSyncOutcome> {
   const skipped = result.error?.code === 'ISSUE_NOT_LINKED';
-  const handoff = !skipped && result.operations.some((operation) => operation.reasonCode === 'TASK_COMMENT_HANDOFF');
   let receipt = mutateFinalizationReceipt(input.repoRoot, input.receipt, issueCapability(input.receipt, 'task-comment'), {
     scope: 'task-comment', operation: 'succeeded', state: skipped ? 'skipped' : 'done'
-  }, handoff);
+  });
   input.receiptUpdated?.(receipt);
   receipt = reconcileWarningProjection(input.repoRoot, input.taskId, receipt);
   input.receiptUpdated?.(receipt);
@@ -733,11 +730,9 @@ async function completeTaskCommentSync(
       receipt,
       projection: input.refreshProjection?.() ?? input.projection
     });
-    return { ...retry, changed: result.changed || retry.changed,
-      handoff: retry.handoff || result.operations.some((operation) => operation.reasonCode === 'TASK_COMMENT_HANDOFF') };
+    return { ...retry, changed: result.changed || retry.changed };
   }
-  return { receipt, step: skipped ? { ...step, status: 'skipped' } : step, changed: result.changed, error: null,
-    handoff: result.operations.some((operation) => operation.reasonCode === 'TASK_COMMENT_HANDOFF') };
+  return { receipt, step: skipped ? { ...step, status: 'skipped' } : step, changed: result.changed, error: null };
 }
 
 function failTaskCommentSync(
@@ -1238,34 +1233,31 @@ async function finishPreparation(taskId: string, request: TaskFinalizationReques
     ? { status: 'no-op', changed: false, error: null }
     : { status: 'skipped', changed: false, error: null };
 
-  let summary = receipt.summary === 'pending'
-    ? await syncPendingSummary({ repoRoot, taskId, agent: request.agent, receipt, commentSync })
-    : { receipt, step: { status: 'no-op', changed: false, error: null }, changed: false, error: null };
-  receipt = summary.receipt;
-  changed = changed || summary.changed;
-  if (summary.error) {
-    receipt = reconcileWarningProjection(repoRoot, taskId, receipt);
-    return terminalResult(taskId, receipt, { backfill: backfillResult, lifecycle: lifecycleResult, taskComment, verification, summary: summary.step }, changed, summary.error);
-  }
-  receipt = reconcileWarningProjection(repoRoot, taskId, receipt);
-  if (receipt.taskComment === 'pending') {
-    const finalComment = await syncPendingTaskComment({
-      repoRoot, taskId, agent: request.agent, receipt, projection: currentProjection(), refreshProjection: currentProjection, commentSync
-    });
-    receipt = finalComment.receipt;
-    taskComment = finalComment.step;
-    changed = changed || finalComment.changed;
-    if (finalComment.error) {
-      return terminalResult(taskId, receipt, { backfill: backfillResult, lifecycle: lifecycleResult, taskComment, verification, summary: summary.step }, changed, finalComment.error);
+  let summary: TaskFinalizationStep = { status: 'no-op', changed: false, error: null };
+  while (receipt.taskComment === 'pending' || receipt.summary === 'pending') {
+    if (receipt.taskComment === 'pending') {
+      if (receipt.summary === 'done') receipt = updateReceipt(repoRoot, receipt, { summary: 'pending' });
+      const finalComment = await syncPendingTaskComment({
+        repoRoot, taskId, agent: request.agent, receipt, projection: currentProjection(), refreshProjection: currentProjection, commentSync
+      });
+      receipt = finalComment.receipt;
+      taskComment = finalComment.step;
+      changed = changed || finalComment.changed;
+      if (finalComment.error) return terminalResult(taskId, receipt, { backfill: backfillResult, lifecycle: lifecycleResult, taskComment, verification, summary }, changed, finalComment.error);
     }
-    if (finalComment.handoff && receipt.summary === 'pending') {
-      summary = await syncPendingSummary({ repoRoot, taskId, agent: request.agent, receipt, commentSync });
-      receipt = summary.receipt;
-      changed = changed || summary.changed;
-      if (summary.error) return terminalResult(taskId, receipt, { backfill: backfillResult, lifecycle: lifecycleResult, taskComment, verification, summary: summary.step }, changed, summary.error);
+    if (receipt.summary === 'pending') {
+      const finalSummary = await syncPendingSummary({ repoRoot, taskId, agent: request.agent, receipt, commentSync });
+      receipt = finalSummary.receipt;
+      summary = finalSummary.step;
+      changed = changed || finalSummary.changed;
+      if (finalSummary.error) {
+        receipt = reconcileWarningProjection(repoRoot, taskId, receipt);
+        return terminalResult(taskId, receipt, { backfill: backfillResult, lifecycle: lifecycleResult, taskComment, verification, summary }, changed, finalSummary.error);
+      }
+      receipt = reconcileWarningProjection(repoRoot, taskId, receipt);
     }
   }
-  return preparedResult(taskId, receipt, { backfill: backfillResult, lifecycle: lifecycleResult, taskComment, verification, summary: summary.step }, changed);
+  return preparedResult(taskId, receipt, { backfill: backfillResult, lifecycle: lifecycleResult, taskComment, verification, summary }, changed);
 }
 
 async function prepareTaskFinalizationCore(
