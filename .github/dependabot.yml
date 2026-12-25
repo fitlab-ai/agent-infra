@@ -18,6 +18,12 @@ updates:
       interval: "weekly"
     labels:
       - "dependencies"
+    ignore:
+      # Remove after stable typescript-eslint directly supports TypeScript 7 and install/lint pass.
+      - dependency-name: "typescript"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
 
   - package-ecosystem: "github-actions"
     directory: "/"
