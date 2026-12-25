@@ -61,6 +61,48 @@ function errno(code: string): NodeJS.ErrnoException {
   return Object.assign(new Error(code), { code });
 }
 
+void test('Windows identity confirms exit after an unobservable start-time query', () => {
+  const probes: number[] = [];
+  const state = getProcessIdentityStateWithRuntime({ pid: 4321, startTime: 1 }, 'win32', {
+    probePid(pid) {
+      probes.push(pid);
+      if (probes.length === 2) throw errno('ESRCH');
+    },
+    execFileSync() { return ''; }
+  });
+
+  assert.equal(state, 'dead');
+  assert.deepEqual(probes, [4321, 4321]);
+});
+
+void test('Windows identity keeps unconfirmed query failures unknown', () => {
+  for (const recheck of [undefined, 'EPERM', 'EACCES'] as const) {
+    let probes = 0;
+    const state = getProcessIdentityStateWithRuntime({ pid: 4321, startTime: 1 }, 'win32', {
+      probePid() {
+        probes += 1;
+        if (probes === 2 && recheck) throw errno(recheck);
+      },
+      execFileSync() { return 'invalid start time'; }
+    });
+    assert.equal(state, 'unknown');
+    assert.equal(probes, 2);
+  }
+});
+
+void test('Windows identity confirms exit after a start-time query error', () => {
+  let probes = 0;
+  const state = getProcessIdentityStateWithRuntime({ pid: 4321, startTime: 1 }, 'win32', {
+    probePid() {
+      probes += 1;
+      if (probes === 2) throw errno('ESRCH');
+    },
+    execFileSync() { throw errno('EIO'); }
+  });
+  assert.equal(state, 'dead');
+  assert.equal(probes, 2);
+});
+
 void test('macOS identity state confirms exit after an unobservable start-time query', () => {
   const probes: number[] = [];
   const queries: Array<{ command: string; args: readonly string[] }> = [];
@@ -113,7 +155,7 @@ void test('macOS identity state confirms exit after a start-time query error', (
   assert.deepEqual(probes, [4321, 4321]);
 });
 
-void test('identity state does not recheck after a valid start-time observation or on Windows', () => {
+void test('identity state does not recheck after a valid start-time observation', () => {
   const startTime = Date.UTC(2026, 8, 1, 0, 25, 12);
   const darwinProbes: number[] = [];
   const darwinState = getProcessIdentityStateWithRuntime({ pid: 4321, startTime }, 'darwin', {
@@ -137,7 +179,7 @@ void test('identity state does not recheck after a valid start-time observation 
     execFileSync() { throw errno('ENOENT'); }
   });
   assert.equal(windowsState, 'unknown');
-  assert.deepEqual(windowsProbes, [4321]);
+  assert.deepEqual(windowsProbes, [4321, 4321]);
 });
 
 void test('Linux identity state does not invoke injected macOS observers', () => {
