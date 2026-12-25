@@ -246,7 +246,7 @@ function ensureCodexModelInheritance(
   let sandboxParsed: JsonObject = {};
   if (fs.existsSync(sandboxConfigPath)) {
     try {
-      sandboxParsed = toml.parse(fs.readFileSync(sandboxConfigPath, 'utf8')) as JsonObject;
+      sandboxParsed = toml.parse(fs.readFileSync(sandboxConfigPath, 'utf8'));
     } catch {
       return;
     }
@@ -256,7 +256,7 @@ function ensureCodexModelInheritance(
   let hostParsed: JsonObject | null = null;
   if (fs.existsSync(hostConfigPath)) {
     try {
-      hostParsed = toml.parse(fs.readFileSync(hostConfigPath, 'utf8')) as JsonObject;
+      hostParsed = toml.parse(fs.readFileSync(hostConfigPath, 'utf8'));
     } catch {
       // An unavailable host trust source must not leave previously projected trust active.
     }

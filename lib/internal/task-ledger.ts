@@ -39,7 +39,7 @@ function usageFailure(message: string): void {
   process.exitCode = 1;
 }
 
-type LedgerValues = Record<string, unknown> & { kind: string; taskRef: string };
+type LedgerValues = Record<string, unknown> & { kind: string; taskRef: string; classification?: string };
 
 function parseLedgerOptions(args: string[], values: LedgerValues): string | null {
   const seen = new Set<string>();
@@ -67,7 +67,7 @@ function validateLedgerValues(kind: string, values: LedgerValues): string | null
   if (unexpected) return `${kind} does not accept '${unexpected}'`;
   const missing = REQUIRED[kind]!.find((key) => values[key] === undefined);
   if (missing) return `${kind} requires '${missing}'`;
-  if (values.classification !== undefined && !REWORK_CLASSIFICATIONS.has(String(values.classification))) {
+  if (values.classification !== undefined && !REWORK_CLASSIFICATIONS.has(values.classification)) {
     return `invalid rework classification '${values.classification}'`;
   }
   return null;

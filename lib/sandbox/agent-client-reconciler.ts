@@ -84,7 +84,7 @@ type HookExecutionResult = Readonly<{
   message?: string;
 }>;
 
-type TimerHandle = ReturnType<typeof setTimeout> | unknown;
+type TimerHandle = unknown;
 
 function agentInfraTool(home: string): SandboxTool {
   return {
@@ -351,7 +351,7 @@ async function runSandboxHooks({
         message: error instanceof Error ? error.message : String(error)
       };
     } finally {
-      clearScheduledTimeout(timer!);
+      clearScheduledTimeout(timer);
     }
     results.push({
       hookId: hook.id,
@@ -383,7 +383,8 @@ function runBoundedSandboxHookCommand(
       },
       (error, stdout) => {
         if (error) {
-          reject(error);
+          const reason: Error = error;
+          reject(reason);
           return;
         }
         resolve({ stdout: stdout.trim() });

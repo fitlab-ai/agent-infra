@@ -118,7 +118,7 @@ export function sandboxRuntimeCapabilityLabel(
   return `agent-infra.sandbox.runtime-capability.${config.project}`;
 }
 
-export function parsePositiveIntegerOption(value: unknown, optionName: string): number | undefined {
+export function parsePositiveIntegerOption(value: string | null | undefined, optionName: string): number | undefined {
   if (value === undefined || value === null) {
     return undefined;
   }

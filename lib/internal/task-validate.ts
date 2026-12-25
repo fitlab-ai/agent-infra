@@ -113,21 +113,22 @@ function snapshotValidation(repoRoot: string, commit: string, options: ValidateO
     cleanup = 'pending';
     return { ...runValidationCommand(options.command, worktree, 'snapshot', options.timeoutMs, options.format === 'json'), cleanup: () => cleanup };
   } finally {
-    let cleanupError: unknown = null;
-    if (fs.existsSync(worktree)) {
-      try {
+    let removalFailed = false;
+    try {
+      if (fs.existsSync(worktree)) {
         git(repoRoot, ['worktree', 'remove', '--force', worktree]);
         cleanup = 'completed';
+      }
+    } catch (error) {
+      removalFailed = true;
+      throw error;
+    } finally {
+      try {
+        fs.rmSync(tempRoot, { recursive: true, force: true });
       } catch (error) {
-        cleanupError = error;
+        if (!removalFailed) throw error;
       }
     }
-    try {
-      fs.rmSync(tempRoot, { recursive: true, force: true });
-    } catch (error) {
-      cleanupError ??= error;
-    }
-    if (cleanupError) throw cleanupError;
   }
 }
 

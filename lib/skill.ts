@@ -198,8 +198,11 @@ async function addSkill(
   builtins: Set<string>,
   requestedName?: string
 ): Promise<number> {
-  if (!Array.isArray(config.skills?.registrations)) config.skills = { ...(config.skills ?? {}), registrations: [] };
-  const list = config.skills!.registrations!;
+  let list = config.skills?.registrations;
+  if (!Array.isArray(list)) {
+    list = [];
+    config.skills = { ...(config.skills ?? {}), registrations: list };
+  }
   const available = candidates.filter((item) => !builtins.has(item.name));
   if (!available.length) throw new Error('No custom skills are available from the project or configured local sources.');
   const choices = available.map((item) => `${item.name} — ${item.path}`);
@@ -222,8 +225,11 @@ async function removeSkill(
   builtins: Set<string>,
   requestedName?: string
 ): Promise<number> {
-  if (!Array.isArray(config.skills?.registrations)) config.skills = { ...(config.skills ?? {}), registrations: [] };
-  const list = config.skills!.registrations!;
+  let list = config.skills?.registrations;
+  if (!Array.isArray(list)) {
+    list = [];
+    config.skills = { ...(config.skills ?? {}), registrations: list };
+  }
   const name = requestedName || await prompt('Custom skill name to remove', '');
   const index = list.findIndex((entry) => entry.name === name);
   if (builtins.has(name)) throw new Error(`Built-in skill '${name}' cannot be removed.`);

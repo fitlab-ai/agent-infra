@@ -337,8 +337,8 @@ export async function startSandboxControlBroker(repoRoot: string, manifestPath: 
   } finally {
     releaseStartup();
   }
-  let spawnError: Error | null = null;
-  child.once('error', (error) => { spawnError = error; });
+  const spawnState: { error: Error | null } = { error: null };
+  child.once('error', (error) => { spawnState.error = error; });
   child.unref();
   if (!child.pid) throw new Error('SANDBOX_CONTROL_BROKER_START_FAILED');
   try {
@@ -350,7 +350,7 @@ export async function startSandboxControlBroker(repoRoot: string, manifestPath: 
     });
   } catch (error) {
     child.kill('SIGTERM');
-    if (spawnError) throw spawnError;
+    if (spawnState.error) throw spawnState.error;
     throw error;
   }
 }
@@ -727,7 +727,7 @@ function expectedMounts(params: {
       ? {}
       : {
         runtimeDir: control.runtimeDir,
-        taskSources: taskSources!.accessiblePaths,
+        taskSources: taskSources.accessiblePaths,
         completedTaskSource: completedTaskSource!,
         taskId: taskId!
       })
@@ -737,7 +737,7 @@ function expectedMounts(params: {
     hostPaths: mount.hostPaths,
     ...(taskSources !== null && taskId !== null
       && mount.containerPath === `/task-workspace/active/${taskId}`
-      ? { sourceAccessiblePaths: taskSources!.accessiblePaths }
+      ? { sourceAccessiblePaths: taskSources.accessiblePaths }
       : {}),
     ...(completedTaskSource !== null && taskId !== null
       && mount.containerPath === `/task-workspace/completed/${taskId}`
@@ -1474,18 +1474,14 @@ export async function ensureSandboxReady(params: EnsureSandboxReadyParams): Prom
 
   assertSandboxReplacementAllowed(params, failure);
   const { before, worktreeProbe } = prepareSandboxReplacement(params, warnings, deps);
-  let replacementResult: SandboxReadyResult | null = null;
-  let replacementFailure: unknown = null;
+  let replacement: string;
   try {
     await params.recreate(params.branch);
-
-    const replacement = inspectReplacementSandbox(params, deps);
-    replacementResult = { container: replacement, path: 'recreated', warnings };
+    replacement = inspectReplacementSandbox(params, deps);
   } catch (error) {
-    replacementFailure = error;
+    verifyRecoveryWorktree(before, worktreeProbe, error);
+    throw error;
   }
-
-  verifyRecoveryWorktree(before, worktreeProbe, replacementFailure);
-  if (replacementFailure !== null) throw replacementFailure;
-  return replacementResult!;
+  verifyRecoveryWorktree(before, worktreeProbe, null);
+  return { container: replacement, path: 'recreated', warnings };
 }

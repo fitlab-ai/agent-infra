@@ -7,7 +7,7 @@ import { ensureInternalHandlerRoute, internalHandlerRoute } from './cli-route-in
 
 function output(value: unknown): void { process.stdout.write(`${JSON.stringify(value)}\n`); }
 
-function readInput(rest: string[]): any {
+function readInput(rest: string[]): unknown {
   const inputIndex = rest.indexOf('--input');
   return inputIndex >= 0 && rest[inputIndex + 1] ? JSON.parse(fs.readFileSync(rest[inputIndex + 1]!, 'utf8')) : null;
 }
@@ -20,34 +20,39 @@ function gitWorkflow(args: string[] = []): void {
   const cwd = cwdIndex >= 0 ? rest[cwdIndex + 1] : process.cwd();
   let result;
   function runInspect() {
-    const input = readInput(rest);
+    const input = readInput(rest) as (Parameters<typeof inspectGitWorkflow>[2]) | null;
     return inspectGitWorkflow(cwd ?? process.cwd(), undefined, input?.remote && input.refs ? { remote: input.remote, refs: input.refs } : undefined);
   }
 
   function runCommit() {
-    const input = readInput(rest);
+    const input = readInput(rest) as (Omit<Parameters<typeof executeCommitOperation>[0], 'cwd'> & { cwd?: string }) | null;
     return input
       ? executeCommitOperation({ cwd: cwd ?? process.cwd(), ...input })
       : { status: 'failed', changed: false, error: { code: 'GIT_INPUT_REQUIRED', message: '--input JSON file is required' } };
   }
 
   function runPushRebased() {
-    const input = readInput(rest);
+    const input = readInput(rest) as (Omit<Parameters<typeof pushRebasedBranch>[0], 'cwd'> & { cwd?: string }) | null;
     return input ? pushRebasedBranch({ cwd: cwd ?? process.cwd(), ...input }) : { status: 'failed', changed: false, error: { code: 'GIT_INPUT_REQUIRED', message: '--input JSON file is required' } };
   }
 
   function runPreviewTree() {
-    const input = readInput(rest);
+    const input = readInput(rest) as (Pick<Parameters<typeof previewCommitTree>[0], 'paths' | 'expectedHead'>) | null;
     return input
       ? previewCommitTree({ cwd: cwd ?? process.cwd(), paths: input.paths, expectedHead: input.expectedHead })
       : { status: 'failed', changed: false, error: { code: 'GIT_INPUT_REQUIRED', message: '--input JSON file is required' } };
   }
 
   function runSnapshotOrCompare() {
-    const input = readInput(rest);
-    if (!input) return { status: 'failed', changed: false, error: { code: 'GIT_INPUT_REQUIRED', message: '--input JSON file is required' } };
-    else if (internalHandlerRoute('git-workflow', 'snapshot', routeAction)) return { status: 'no-op', changed: false, snapshot: snapshotReview({ cwd: cwd ?? process.cwd(), mode: input.mode, baseline: input.baseline, diffBase: input.diffBase, globs: input.globs ?? resolvePostReviewGlobs({}, {}) }), error: null };
-    else return { status: 'no-op', changed: false, comparison: compareReviewTrees({ cwd: cwd ?? process.cwd(), expected: input.expected, actual: input.actual }), error: null };
+    const raw = readInput(rest);
+    if (!raw) return { status: 'failed', changed: false, error: { code: 'GIT_INPUT_REQUIRED', message: '--input JSON file is required' } };
+    else if (internalHandlerRoute('git-workflow', 'snapshot', routeAction)) {
+      type Snapshot = Parameters<typeof snapshotReview>[0];
+      const input = raw as Omit<Snapshot, 'cwd' | 'globs'> & { globs?: Snapshot['globs'] | null };
+      return { status: 'no-op', changed: false, snapshot: snapshotReview({ cwd: cwd ?? process.cwd(), mode: input.mode, baseline: input.baseline, diffBase: input.diffBase, globs: input.globs ?? resolvePostReviewGlobs({}, {}) }), error: null };
+    }
+    const input = raw as Pick<Parameters<typeof compareReviewTrees>[0], 'expected' | 'actual'>;
+    return { status: 'no-op', changed: false, comparison: compareReviewTrees({ cwd: cwd ?? process.cwd(), expected: input.expected, actual: input.actual }), error: null };
   }
 
   if (internalHandlerRoute('git-workflow', 'inspect', routeAction)) {

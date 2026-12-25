@@ -321,8 +321,7 @@ export async function executeRequest(
   const fields = requestAuditFields(manifest, request);
   appendExecutorAudit(manifest, 'executor-request-start', fields);
   try {
-    let result: SandboxControlExecutionResult;
-    result = await executeRequestInner(manifest, manifestPath, request, options);
+    const result = await executeRequestInner(manifest, manifestPath, request, options);
     appendExecutorAudit(manifest, 'executor-request-finished', {
       requestId: request.id,
       requestFamily: request.family,

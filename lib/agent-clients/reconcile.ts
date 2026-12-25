@@ -114,8 +114,8 @@ function isPathOwnedByOtherPlatform(relativePath: string, platformType: string):
 
 function renderSeed(content: string, config: Record<string, unknown>): string {
   return content
-    .replaceAll('{{project}}', String(config.project ?? ''))
-    .replaceAll('{{org}}', String(config.org ?? ''));
+    .replaceAll('{{project}}', typeof config.project === 'string' ? config.project : '')
+    .replaceAll('{{org}}', typeof config.org === 'string' ? config.org : '');
 }
 
 function planSeedOperation(input: Readonly<{
@@ -230,7 +230,7 @@ function planAgentClientReconciliation(input: Readonly<{
     managedBaselines: baselines
   };
 
-  const projectName = String(input.config.project ?? '');
+  const projectName = typeof input.config.project === 'string' ? input.config.project : '';
   const language = input.language === 'zh-CN' ? 'zh-CN' : 'en';
   const seedOperations: AgentClientSeedOperation[] = [];
   for (const adapter of adapters) {

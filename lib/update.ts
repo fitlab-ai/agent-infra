@@ -168,7 +168,7 @@ function cmdSync(): void {
   const addedDefaults = applyDefaults(config);
 
   const workflowPlan = planAgentClientReconciliation({
-    config: config as unknown as Record<string, unknown>,
+    config,
     mutation: { type: 'replace-state', state: normalizedOriginal.state },
     projectRoot: process.cwd(),
     templateRoot: templateDir,

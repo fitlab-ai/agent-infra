@@ -15,7 +15,7 @@ export function execNoInput(file: string, args: readonly string[], options: NoIn
   } as SpawnSyncOptions);
   if (result.stderr) process.stderr.write(result.stderr);
   if (result.error || result.status !== 0) {
-    const error = result.error ?? new Error(`Command failed: ${file} ${args.join(' ')}\n${result.stderr ?? ''}`);
+    const error = result.error ?? new Error(`Command failed: ${file} ${args.join(' ')}\n${result.stderr?.toString() ?? ''}`);
     Object.assign(error, { status: result.status, signal: result.signal, output: result.output, pid: result.pid, stdout: result.stdout, stderr: result.stderr });
     throw error;
   }

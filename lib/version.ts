@@ -9,7 +9,7 @@ if (!packageJsonUrl) {
   throw new Error('Unable to locate package.json for agent-infra version');
 }
 
-const { version } = JSON.parse(readFileSync(packageJsonUrl, 'utf8'));
+const { version } = JSON.parse(readFileSync(packageJsonUrl, 'utf8')) as { version: string };
 const VERSION = `v${version}`;
 const AGENT_INFRA_VERSION_PATTERN = /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 

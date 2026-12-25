@@ -2,7 +2,7 @@ import readline from 'node:readline';
 import { ask } from './log.ts';
 
 let _rl: readline.Interface | null = null;
-let _lines: string[] = [];
+const _lines: string[] = [];
 let _lineResolve: ((value: string | null) => void) | null = null;
 let _stdinDone = false;
 

@@ -1,7 +1,7 @@
 type FetchResponse = { ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> };
 type Fetcher = (url: string) => Promise<FetchResponse>;
 
-async function inspectNpmChannel(name: string, version: string, fetcher: Fetcher = fetch as unknown as Fetcher) {
+async function inspectNpmChannel(name: string, version: string, fetcher: Fetcher = fetch) {
   try {
     const response = await fetcher(`https://registry.npmjs.org/${encodeURIComponent(name)}/${encodeURIComponent(version)}`);
     if (response.status === 404) return { status: 'no-op' as const, published: false, version, error: null };
@@ -13,7 +13,7 @@ async function inspectNpmChannel(name: string, version: string, fetcher: Fetcher
   }
 }
 
-async function inspectHomebrewChannel(url: string, version: string, fetcher: Fetcher = fetch as unknown as Fetcher) {
+async function inspectHomebrewChannel(url: string, version: string, fetcher: Fetcher = fetch) {
   try {
     const response = await fetcher(url);
     if (response.status === 404) return { status: 'no-op' as const, published: false, version, error: null };

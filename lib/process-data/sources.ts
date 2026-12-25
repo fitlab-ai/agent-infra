@@ -209,7 +209,7 @@ function timelineIdentity(item: unknown, parentNumber?: string): string {
   const actor = value.actor as Record<string, unknown> | undefined;
   const target = value.issue as Record<string, unknown> | undefined;
   const tuple = [parentNumber, value.event, value.created_at ?? value.updated_at, actor?.id ?? actor?.login, target?.id ?? value.commit_id];
-  return tuple.every((part) => part !== undefined && part !== null && String(part) !== '') ? `timeline:${tuple.join(':')}` : '';
+  return tuple.every((part) => part !== undefined && part !== null && part !== '') ? `timeline:${tuple.join(':')}` : '';
 }
 
 function descriptor(

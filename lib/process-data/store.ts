@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type {
-  JsonValue,
   NormalizedRecord,
   QualityFinding,
   RepairAction,
@@ -92,7 +91,7 @@ function canonicalString(value: unknown, seen: Set<object>): string {
   throw new Error('canonical JSON accepts only JSON values');
 }
 
-function canonicalJsonBytes(value: JsonValue | unknown): Buffer {
+function canonicalJsonBytes(value: unknown): Buffer {
   return Buffer.from(canonicalString(value, new Set()), 'utf8');
 }
 
@@ -164,7 +163,7 @@ function dispositionCounts(objects: StoredObjectEvidence[]): SnapshotManifest['d
   return counts;
 }
 
-function jsonLine(value: JsonValue | unknown): string {
+function jsonLine(value: unknown): string {
   return `${canonicalJsonBytes(value).toString('utf8')}\n`;
 }
 

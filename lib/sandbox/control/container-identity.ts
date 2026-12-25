@@ -21,7 +21,7 @@ export function classifySandboxContainerInspection(
   if ('error' in inspection) {
     return { state: 'unknown', reason: `container inspection failed: ${inspection.error instanceof Error ? inspection.error.message : String(inspection.error)}` };
   }
-  const response = inspection as ContainerInspection;
+  const response = inspection;
   if (typeof response.id !== 'string' || response.id !== expected.id
     || typeof response.running !== 'boolean' || !response.labels
     || typeof response.labels !== 'object' || Array.isArray(response.labels)) {
@@ -45,22 +45,20 @@ export function inspectSandboxControlContainer(
   manifest: SandboxControlManifest,
   options: { probe?: typeof runProbe; timeoutMs?: number } = {}
 ): Promise<ContainerObservation> {
-  try {
-    const discovered = discoverExactContainer(manifest.engine, manifest.containerIdentity.id, {
-      probe: options.probe,
-      timeoutMs: options.timeoutMs
-    });
-    if (discovered.state === 'absent') return Promise.resolve({ state: 'absent', id: discovered.id });
-    if (discovered.state === 'conflict') {
-      return Promise.resolve({ state: 'unknown', reason: `SANDBOX_CONTROL_CONTAINER_CONFLICT: ${discovered.reason}` });
-    }
-    if (discovered.state === 'unknown') return Promise.resolve(discovered);
-    return Promise.resolve(classifySandboxContainerInspection(manifest.containerIdentity, discovered));
-  } catch (error) {
+  return new Promise((resolve) => {
     try {
-      return Promise.resolve(classifySandboxContainerInspection(manifest.containerIdentity, { error }));
-    } catch (cause) {
-      return Promise.reject(cause);
+      const discovered = discoverExactContainer(manifest.engine, manifest.containerIdentity.id, {
+        probe: options.probe,
+        timeoutMs: options.timeoutMs
+      });
+      if (discovered.state === 'absent') return resolve({ state: 'absent', id: discovered.id });
+      if (discovered.state === 'conflict') {
+        return resolve({ state: 'unknown', reason: `SANDBOX_CONTROL_CONTAINER_CONFLICT: ${discovered.reason}` });
+      }
+      if (discovered.state === 'unknown') return resolve(discovered);
+      return resolve(classifySandboxContainerInspection(manifest.containerIdentity, discovered));
+    } catch (error) {
+      resolve(classifySandboxContainerInspection(manifest.containerIdentity, { error }));
     }
-  }
+  });
 }

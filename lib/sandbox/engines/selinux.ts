@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 
 const SELINUX_ENFORCE_PATH = '/sys/fs/selinux/enforce';
-const detectionCache = new WeakMap();
+const detectionCache = new WeakMap<SelinuxFs, Map<NodeJS.Platform, boolean>>();
 const VALID_DISABLE_VALUES = new Set([undefined, '', '0', '1']);
 
 type SelinuxFs = Pick<typeof fs, 'readFileSync'>;
@@ -26,7 +26,7 @@ function isSelinuxEnforcing(fsImpl: SelinuxFs, platform: NodeJS.Platform): boole
   }
 
   if (cache.has(platform)) {
-    return cache.get(platform);
+    return cache.get(platform) ?? false;
   }
 
   const enforcing = readEnforceFlag(fsImpl) === '1';

@@ -1194,7 +1194,7 @@ export async function serveSandboxControl(
   }
 
   let active = null as ActiveExecution | null;
-  let taskView = firstRoundTaskView;
+  const taskView = firstRoundTaskView;
   function publishBrokerStatus(reasonCode: string | null, now: number, taskView: SandboxTaskView, requestId: string | null): void {
     const state = reasonCode ? 'parked' : requestId !== null ? 'busy' : 'healthy';
     const stateKey = `${state}:${reasonCode ?? ''}:${requestId ?? ''}`;
