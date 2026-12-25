@@ -67,8 +67,7 @@ async function coordinatePlatformWrite<T extends OperationResult>(input: Coordin
     try {
       const unresolved = readPlatformOperationJournal(input.operation.taskRef, input.operation.cwd).operations.some((operation) =>
         operation.kind === 'task-comment' && operation.target === input.operation.target
-        && (operation.state === 'pending' || operation.state === 'unknown')
-        && operation.id !== input.verifiedNoWriteOperationId);
+        && (operation.state === 'pending' || operation.state === 'unknown'));
       if (unresolved) return input.block({
         code: 'PLATFORM_OPERATION_OUTCOME_UNKNOWN',
         message: 'A previous task comment operation must be verified before another write',

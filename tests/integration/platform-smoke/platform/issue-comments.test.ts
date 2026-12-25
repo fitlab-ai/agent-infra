@@ -24,7 +24,6 @@ import { createTempDir } from '../../../helpers.ts';
 import { recoverPlatformOperations } from '../../../../lib/task/platform-operation-recovery.ts';
 import { readPlatformOperationJournal, recordPlatformOperation } from '../../../../lib/task/platform-operation-journal.ts';
 import { parseDeliverySummaryContent, renderDeliverySummaryContent } from '../../../../lib/platform/issue-summary-content.ts';
-import { parseWorkflowWarnings } from '../../../../lib/task/workflow-warnings.ts';
 
 void test('task comments preserve frontmatter and body in reversible details format', () => {
   const task = '---\nid: TASK-20260101-000001\ntype: feature\n---\n\n# Task\n\nBody | `code`\n';
@@ -662,7 +661,7 @@ void test('recovery permits correction after a task payload is rejected before w
   assert.equal(comments.length, 1);
 });
 
-void test('verified pre-write owner conflict is audited and allows a new author to continue', async () => {
+void test('an unresolved owner conflict is preserved during handoff and recovery', async () => {
   for (const viaRecovery of [false, true]) {
   const root = syncFixture();
   const taskId = 'TASK-20260101-000001';
@@ -692,17 +691,13 @@ void test('verified pre-write owner conflict is audited and allows a new author 
     expectedDigest: target.expectedDigest, dependency: 'deferred', state: 'pending' });
   recordPlatformOperation({ taskRef: taskId, cwd: root, kind: 'task-comment', target: target.target,
     expectedDigest: target.expectedDigest, dependency: 'deferred', state: 'unknown', lastCode: 'COMMENT_OWNER_CONFLICT' });
+  const before = readPlatformOperationJournal(taskId, root).operations[0];
   const result = viaRecovery
     ? await recoverPlatformOperations(taskId, 'all', { agent: 'codex', cwd: root, client, attempts: 1 })
     : await syncPlatformComment(taskId, { kind: 'task', agent: 'codex', cwd: root, client });
-  assert.equal(result.status, 'applied', JSON.stringify(result));
-  assert.deepEqual(comments[0], original);
-  assert.equal(comments[1]?.user.login, 'author-b');
-  const task = fs.readFileSync(path.join(taskWorkspaceRoot(root), 'active', taskId, 'task.md'), 'utf8');
-  const warning = parseWorkflowWarnings(task).find((item) => item.target === target.id);
-  assert.equal(warning?.code, 'COMMENT_SYNC_FAILED');
-  assert.equal(warning.status, 'resolved');
-  assert.match(warning.message, /COMMENT_OWNER_CONFLICT/);
+  assert.equal(result.status, 'blocked', JSON.stringify(result));
+  assert.deepEqual(comments, [original]);
+  assert.deepEqual(readPlatformOperationJournal(taskId, root).operations[0], before);
   }
 });
 
