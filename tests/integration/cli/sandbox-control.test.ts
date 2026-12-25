@@ -17,7 +17,7 @@ import {
   readSandboxControlManifest,
   validateSandboxControlTaskIdentity
 } from '../../../lib/sandbox/control/lifecycle.ts';
-import { DEFAULT_SANDBOX_CONTROL_TIMING } from '../../../lib/sandbox/control/protocol.ts';
+import { DEFAULT_SANDBOX_CONTROL_TIMING, type SandboxControlBrokerOwner, type SandboxControlManifest, type SandboxControlResponse, type SandboxControlStatus } from '../../../lib/sandbox/control/protocol.ts';
 import { writeSandboxControlIdentitySentinel } from '../../../lib/sandbox/control/identity-sentinel.ts';
 import '../../../lib/sandbox/control/executor.ts';
 import {
@@ -40,13 +40,31 @@ import { accessSandboxTaskView } from '../../../lib/sandbox/control/task-view.ts
 import { startSandboxControlBroker } from '../../../lib/sandbox/recovery.ts';
 import { getProcessStartTime, isProcessAlive } from '../../../lib/process-state.ts';
 import { createLocalTask } from '../../../lib/task/create.ts';
-import { taskCreateOutputUnavailableResult } from '../../../lib/task/create-service.ts';
+import { taskCreateOutputUnavailableResult, type TaskCreateResult } from '../../../lib/task/create-service.ts';
+import type { TaskFinalizationEnvelope } from '../../../lib/task/finalization-envelope.ts';
+import type { TaskFinalizationResult } from '../../../lib/task/finalization.ts';
 import '../../../lib/task/finalization-envelope.ts';
 import { mutateShortIdRegistry } from '../../../lib/task/short-id.ts';
 import { createTempDir, onPlatforms } from '../../helpers.ts';
 import { SANDBOX_CONTROL_STATUS_MOUNT } from '../../../lib/sandbox/environment.ts';
 import { finalizeSandboxControlManifest, materializeSandboxControl, sandboxControlPaths } from '../../../lib/sandbox/workspace-view.ts';
 
+
+type RejectedResponse = SandboxControlResponse & { error: NonNullable<SandboxControlResponse['error']> };
+type CreatedTask = TaskCreateResult & {
+  task: TaskCreateResult['task'] & { id: string };
+  control: NonNullable<TaskCreateResult['control']>;
+};
+type UnavailableTaskCreate = TaskCreateResult & {
+  error: NonNullable<TaskCreateResult['error']>;
+  control: NonNullable<TaskCreateResult['control']>;
+};
+type CompletedFinalization = TaskFinalizationEnvelope & {
+  result: TaskFinalizationResult & {
+    lifecycle: NonNullable<TaskFinalizationResult['lifecycle']>;
+    verification: NonNullable<TaskFinalizationResult['verification']>;
+  };
+};
 
 function waitForFile(filePath: string, timeoutMs: number): void {
   const deadline = Date.now() + timeoutMs;
@@ -83,7 +101,7 @@ function waitForHealthyStatus(statusDir: string, timeoutMs: number): void {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
-      if (JSON.parse(fs.readFileSync(statusPath, 'utf8')).state === 'healthy') return;
+      if ((JSON.parse(fs.readFileSync(statusPath, 'utf8')) as Pick<SandboxControlStatus, 'state'>).state === 'healthy') return;
     } catch {
       // Atomic publication may not have completed yet.
     }
@@ -417,7 +435,7 @@ void test('broker treats a completed task receipt as unverified on startup', asy
     }));
     server = serveSandboxControl(manifestPath, controller.signal, { bindingCheck: () => null });
     await waitForStatusStateAsync(manifest.publicStatusDir, 'healthy', SANDBOX_CONTROL_TEST_TIMEOUT_MS);
-    const status = JSON.parse(fs.readFileSync(path.join(manifest.publicStatusDir, 'status.json'), 'utf8'));
+    const status = JSON.parse(fs.readFileSync(path.join(manifest.publicStatusDir, 'status.json'), 'utf8')) as SandboxControlStatus;
     assert.deepEqual(status.taskView, {
       state: 'unknown', taskId, observedSource: 'completed', receipt: null,
       reasonCode: 'SANDBOX_TASK_VIEW_EVIDENCE_UNAVAILABLE'
@@ -860,7 +878,7 @@ void test('sandbox control lifecycle excludes a concurrent broker recovery after
     const result = await quiesceSandboxControlRoot(root, { timeoutMs: 1_000 });
     const startupResult = await startup;
     if (fs.existsSync(path.join(root, 'broker.json'))) {
-      brokerPid = JSON.parse(fs.readFileSync(path.join(root, 'broker.json'), 'utf8')).pid;
+      brokerPid = (JSON.parse(fs.readFileSync(path.join(root, 'broker.json'), 'utf8')) as SandboxControlBrokerOwner).pid;
     }
 
     assert.equal(result, 'stale');
@@ -882,7 +900,7 @@ void test('sandbox control lifecycle waits for a live broker to finish its final
     const branch = initializeRepository(root);
     const manifestPath = writeControlManifest(root, branch);
     await startSandboxControlBroker(root, manifestPath);
-    const broker = JSON.parse(fs.readFileSync(path.join(root, 'broker.json'), 'utf8'));
+    const broker = JSON.parse(fs.readFileSync(path.join(root, 'broker.json'), 'utf8')) as SandboxControlBrokerOwner;
     brokerPid = broker.pid;
 
     const result = await quiesceSandboxControlRoot(root);
@@ -890,7 +908,7 @@ void test('sandbox control lifecycle waits for a live broker to finish its final
     assert.equal(isProcessAlive(broker.pid), false);
     assert.equal(fs.existsSync(path.join(root, 'broker.json')), false);
     const events = fs.readFileSync(path.join(root, 'audit.ndjson'), 'utf8')
-      .trim().split('\n').map((line) => JSON.parse(line).event);
+      .trim().split('\n').map((line) => (JSON.parse(line) as { event: string }).event);
     assert.equal(events.at(-1), 'broker-stop');
   } finally {
     if (brokerPid && isProcessAlive(brokerPid)) await stopBroker(brokerPid);
@@ -1062,7 +1080,7 @@ for (const missing of [false, true]) {
         }
       });
       await waitForStatusStateAsync(statusDir, 'parked', 2_000);
-      const parkedStatus = JSON.parse(fs.readFileSync(path.join(statusDir, 'status.json'), 'utf8'));
+      const parkedStatus = JSON.parse(fs.readFileSync(path.join(statusDir, 'status.json'), 'utf8')) as SandboxControlStatus;
       assert.equal(parkedStatus.reasonCode, missing ? 'SANDBOX_CONTROL_CONTAINER_ABSENT' : 'SANDBOX_CONTROL_CONTAINER_UNKNOWN');
       assert.equal(fs.existsSync(manifestPath), true);
       const heartbeatDeadline = Date.now() + 2_000;
@@ -1106,8 +1124,8 @@ void test('sandbox broker startup resolves only after matching status is publish
   let brokerPid: number | null = null;
   try {
     await startSandboxControlBroker(root, manifestPath);
-    const broker = JSON.parse(fs.readFileSync(path.join(root, 'broker.json'), 'utf8'));
-    const status = JSON.parse(fs.readFileSync(path.join(statusDir, 'status.json'), 'utf8'));
+    const broker = JSON.parse(fs.readFileSync(path.join(root, 'broker.json'), 'utf8')) as SandboxControlBrokerOwner;
+    const status = JSON.parse(fs.readFileSync(path.join(statusDir, 'status.json'), 'utf8')) as SandboxControlStatus;
     brokerPid = broker.pid;
     assert.equal(status.generation, 'readiness-generation');
     assert.equal(status.broker.pid, broker.pid);
@@ -1148,13 +1166,13 @@ void test('sandbox broker startup replaces a stale owner without creating a conc
   let brokerPid: number | null = null;
   try {
     await startSandboxControlBroker(root, manifestPath);
-    const first = JSON.parse(fs.readFileSync(path.join(root, 'broker.json'), 'utf8'));
+    const first = JSON.parse(fs.readFileSync(path.join(root, 'broker.json'), 'utf8')) as SandboxControlBrokerOwner;
     brokerPid = first.pid;
     const recoveryEvents = fs.readFileSync(path.join(root, 'audit.ndjson'), 'utf8')
-      .trim().split('\n').map((line) => JSON.parse(line).event);
+      .trim().split('\n').map((line) => (JSON.parse(line) as { event: string }).event);
     assert.deepEqual(recoveryEvents.slice(0, 2), ['broker-observed-crash', 'broker-restart']);
     await startSandboxControlBroker(root, manifestPath);
-    const second = JSON.parse(fs.readFileSync(path.join(root, 'broker.json'), 'utf8'));
+    const second = JSON.parse(fs.readFileSync(path.join(root, 'broker.json'), 'utf8')) as SandboxControlBrokerOwner;
     assert.equal(second.pid, first.pid);
     assert.equal(second.startTime, first.startTime);
     fs.writeFileSync(manifestPath, `${JSON.stringify({
@@ -1168,11 +1186,11 @@ void test('sandbox broker startup replaces a stale owner without creating a conc
       version: 1, mode: 'task-bound', taskId: 'TASK-20260809-010203', generation: 'rotated-generation', controlRootId: 'b'.repeat(96)
     });
     await startSandboxControlBroker(root, manifestPath);
-    const rotated = JSON.parse(fs.readFileSync(path.join(root, 'broker.json'), 'utf8'));
+    const rotated = JSON.parse(fs.readFileSync(path.join(root, 'broker.json'), 'utf8')) as SandboxControlBrokerOwner;
     brokerPid = rotated.pid;
     assert.notEqual(rotated.pid, first.pid);
     waitForHealthyStatus(statusDir, 2_000);
-    const status = JSON.parse(fs.readFileSync(path.join(statusDir, 'status.json'), 'utf8'));
+    const status = JSON.parse(fs.readFileSync(path.join(statusDir, 'status.json'), 'utf8')) as SandboxControlStatus;
     assert.equal(status.generation, 'rotated-generation');
     assert.equal(status.broker.pid, rotated.pid);
     waitForAuditEvent(path.join(root, 'audit.ndjson'), 'broker-state', 'rotated-generation', 2_000);
@@ -1181,10 +1199,10 @@ void test('sandbox broker startup replaces a stale owner without creating a conc
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
     assert.equal(isProcessAlive(first.pid), false);
-    assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'broker.json'), 'utf8')).brokerId, rotated.brokerId);
+    assert.equal((JSON.parse(fs.readFileSync(path.join(root, 'broker.json'), 'utf8')) as SandboxControlBrokerOwner).brokerId, rotated.brokerId);
     const auditAfterReplacement = fs.readFileSync(path.join(root, 'audit.ndjson'), 'utf8');
     await new Promise((resolve) => setTimeout(resolve, DEFAULT_SANDBOX_CONTROL_TIMING.controlTickMs * 2));
-    const statusAfterHeartbeat = JSON.parse(fs.readFileSync(path.join(statusDir, 'status.json'), 'utf8'));
+    const statusAfterHeartbeat = JSON.parse(fs.readFileSync(path.join(statusDir, 'status.json'), 'utf8')) as SandboxControlStatus;
     assert.equal(statusAfterHeartbeat.generation, 'rotated-generation');
     assert.equal(statusAfterHeartbeat.broker.pid, rotated.pid);
     assert.equal(statusAfterHeartbeat.broker.startTime, rotated.startTime);
@@ -1274,7 +1292,7 @@ void test('sandbox control client tolerates a transient torn response but reject
     fs.writeFileSync(transientPath, `${JSON.stringify(responseFor(transientId))}\n`);
     const transient = await transientClient.result;
     assert.equal(transient.exitCode, 0, transient.stderr || transient.stdout);
-    assert.equal(JSON.parse(transient.stdout).response.error.code, 'SANDBOX_CONTROL_RESULT_UNKNOWN');
+    assert.equal((JSON.parse(transient.stdout) as { response: RejectedResponse }).response.error.code, 'SANDBOX_CONTROL_RESULT_UNKNOWN');
     assert.equal(fs.existsSync(transientPath), true);
 
     const status = JSON.parse(fs.readFileSync(statusPath, 'utf8')) as Record<string, unknown>;
@@ -1288,7 +1306,7 @@ void test('sandbox control client tolerates a transient torn response but reject
     fs.writeFileSync(path.join(responsesDir, stableName), '{"version":2');
     const stable = await stableClient.result;
     assert.equal(stable.exitCode, 1);
-    assert.equal(JSON.parse(stable.stdout).code, 'SANDBOX_CONTROL_RESPONSE_INVALID');
+    assert.equal((JSON.parse(stable.stdout) as { code: string }).code, 'SANDBOX_CONTROL_RESPONSE_INVALID');
   } finally {
     await Promise.all([stopCollectedChild(transientClient), stopCollectedChild(stableClient)]);
     fs.rmSync(root, { recursive: true, force: true });
@@ -1492,8 +1510,8 @@ void test('broker recovery cleans up a normally published large-output terminal'
     }
     controller.abort();
     await server;
-    assert.equal(JSON.parse(terminal).outputState, 'available');
-    assert.equal(JSON.parse(terminal).stderr, '');
+    assert.equal((JSON.parse(terminal) as SandboxControlResponse).outputState, 'available');
+    assert.equal((JSON.parse(terminal) as SandboxControlResponse).stderr, '');
     const response = recoverSandboxControlFromChannel(requestId, { channelDir: manifest.channelDir, generation: manifest.generation, timeoutMs: 100 });
     assert.equal(response.stdout, output);
     assert.equal(response.stderr, childStderr);
@@ -1509,9 +1527,9 @@ void test('broker recovery cleans up a normally published large-output terminal'
     fs.mkdirSync(processingDir, { recursive: true });
     for (const entry of evidence) fs.writeFileSync(path.join(processingDir, entry.name), entry.contents);
     fs.writeFileSync(acceptedPath, accepted);
-    const previousBrokerId = JSON.parse(
+    const previousBrokerId = (JSON.parse(
       fs.readFileSync(path.join(manifest.publicStatusDir, 'status.json'), 'utf8')
-    ).broker.brokerId as string;
+    ) as SandboxControlStatus).broker.brokerId;
     controller = new AbortController();
     server = serveSandboxControl(manifestPath, controller.signal, {
       ...options,
@@ -1586,7 +1604,7 @@ for (const scenario of ['owned', 'lost', 'throws', 'completed'] as const) {
       ]);
       assert.ok(started, 'request did not reach executor start before broker exit');
       if (scenario === 'throws') assert.equal(outcome, failure);
-      else if (outcome !== null) throw outcome;
+      else if (outcome !== null) throw outcome as Error;
 
       assert.deepEqual(terminationCalls, scenario === 'completed' ? [] : [scenario !== 'lost']);
       const responsePath = path.join(manifest.channelDir, 'responses', `${requestId}.json`);
@@ -1594,9 +1612,9 @@ for (const scenario of ['owned', 'lost', 'throws', 'completed'] as const) {
       const processingPath = path.join(manifest.processingDir, requestId);
       const brokerPath = path.join(root, 'broker.json');
       if (scenario === 'lost' || scenario === 'throws') assert.equal(fs.existsSync(responsePath), false);
-      if (scenario === 'owned') assert.equal(JSON.parse(fs.readFileSync(responsePath, 'utf8')).error.code, 'SANDBOX_CONTROL_RESULT_UNKNOWN');
+      if (scenario === 'owned') assert.equal((JSON.parse(fs.readFileSync(responsePath, 'utf8')) as RejectedResponse).error.code, 'SANDBOX_CONTROL_RESULT_UNKNOWN');
       if (scenario === 'completed') {
-        const response = JSON.parse(fs.readFileSync(responsePath, 'utf8'));
+        const response = JSON.parse(fs.readFileSync(responsePath, 'utf8')) as SandboxControlResponse;
         assert.equal(response.exitCode, 7);
         assert.equal(response.stdout, 'exit result\n');
       }
@@ -1605,7 +1623,7 @@ for (const scenario of ['owned', 'lost', 'throws', 'completed'] as const) {
       assert.equal(fs.existsSync(brokerPath), scenario === 'lost' || scenario === 'throws');
       if (scenario === 'lost') assert.equal(fs.readFileSync(brokerPath, 'utf8'), 'replacement\n');
       const events = fs.readFileSync(path.join(root, 'audit.ndjson'), 'utf8').trim().split('\n')
-        .map((line) => JSON.parse(line).event);
+        .map((line) => (JSON.parse(line) as { event: string }).event);
       if (scenario !== 'completed') assert.equal(events.includes('broker-stop'), scenario === 'owned');
       if (scenario === 'completed') {
         assert.ok(events.includes('executor-result-evidence-written'));
@@ -1737,7 +1755,7 @@ void test('sandbox-local complete leaves the same broker available for a real ta
     local = runDirectTaskFinalizationAsync(root, manifest, taskId);
     const completed = await local.result;
     assert.equal(completed.exitCode, 0, `${completed.stderr}\n${completed.stdout}`);
-    const finalization = JSON.parse(completed.stdout);
+    const finalization = JSON.parse(completed.stdout) as CompletedFinalization;
     assert.equal(finalization.status, 'completed', completed.stdout);
     assert.equal(finalization.result.lifecycle.status, 'applied');
     assert.equal(finalization.result.verification.status, 'pass');
@@ -1783,7 +1801,7 @@ void test('sandbox-local complete leaves the same broker available for a real ta
     }));
     const createdResult = await create.result;
     assert.equal(createdResult.exitCode, 0, `${createdResult.stderr}\n${createdResult.stdout}`);
-    const created = JSON.parse(createdResult.stdout);
+    const created = JSON.parse(createdResult.stdout) as CreatedTask;
     assert.equal(created.status, 'applied', createdResult.stdout);
     assert.equal(created.control.accepted, true);
     assert.notEqual(created.task.id, taskId);
@@ -1915,14 +1933,14 @@ void test(`sandbox control broker enforces task binding with short-id width ${sh
         assert.equal(result.error, undefined);
         if (['8', shortId, taskId].includes(ref)) {
           assert.equal(result.status, 0, `${ref}: ${result.stderr}${result.stdout}`);
-          const output = JSON.parse(result.stdout);
+          const output = JSON.parse(result.stdout) as { status: string; taskId: string; next: { name: string } };
           assert.equal(output.status, 'ready', ref);
           assert.equal(output.taskId, taskId, ref);
           assert.equal(output.next.name, 'analysis.md', ref);
         } else {
           assert.equal(result.status, ref === 'not-a-task' ? 2 : 1, `${ref}: ${result.stderr}${result.stdout}`);
           const failureCode = ref === 'not-a-task'
-            ? JSON.parse(result.stdout).error.code
+            ? (JSON.parse(result.stdout) as { error: { code: string } }).error.code
             : result.stderr.match(/SANDBOX_TASK_REF_MISMATCH/)?.[0];
           assert.equal(failureCode, ref === 'not-a-task' ? 'INVALID_TASK_REF' : 'SANDBOX_TASK_REF_MISMATCH');
         }
@@ -2073,12 +2091,12 @@ void test('branch-only broker persists a typed task-create request on the host',
       timeoutMs: 5_000
     }));
     assert.equal(response.exitCode, 0, response.stderr || response.stdout);
-    const result = JSON.parse(response.stdout);
+    const result = JSON.parse(response.stdout) as CreatedTask;
     assert.equal(result.status, 'applied');
     assert.equal(result.task.state, 'active');
     assert.deepEqual(result.operations.at(-1), { name: 'task:verify', status: 'pass', reasonCode: null });
     assert.equal(fs.existsSync(path.join(taskWorkspaceRoot(root),  'active', result.task.id, 'task.md')), true);
-    const currentManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const currentManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as Pick<SandboxControlManifest, 'mode' | 'taskId'>;
     assert.equal(currentManifest.mode, 'branch-only');
     assert.equal(currentManifest.taskId, null);
 
@@ -2091,9 +2109,9 @@ void test('branch-only broker persists a typed task-create request on the host',
     const replayPath = path.join(channelDir, 'responses', `${requestId}.json`);
     waitForFile(replayPath, 5_000);
     waitForAbsent(path.join(channelDir, 'responses', `${requestId}.accepted.json`), 5_000);
-    const replay = JSON.parse(fs.readFileSync(replayPath, 'utf8'));
+    const replay = JSON.parse(fs.readFileSync(replayPath, 'utf8')) as SandboxControlResponse;
     assert.equal(replay.phase, 'completed');
-    assert.equal(JSON.parse(replay.stdout).status, 'applied');
+    assert.equal((JSON.parse(replay.stdout) as TaskCreateResult).status, 'applied');
     assert.equal(fs.existsSync(path.join(channelDir, 'responses', `${requestId}.accepted.json`)), false);
   } finally {
     child.kill();
@@ -2166,11 +2184,11 @@ void test('broker recovery preserves terminal responses and marks unaccepted cla
   try {
     waitForHealthyStatus(statusDir, 5_000);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(responsesDir, `${terminalId}.json`), 'utf8')), terminalResponse);
-    const unaccepted = JSON.parse(fs.readFileSync(path.join(responsesDir, `${unacceptedId}.json`), 'utf8'));
+    const unaccepted = JSON.parse(fs.readFileSync(path.join(responsesDir, `${unacceptedId}.json`), 'utf8')) as RejectedResponse;
     assert.equal(unaccepted.error.code, 'SANDBOX_CONTROL_NOT_EXECUTED');
     assert.equal(unaccepted.error.retryable, true);
     waitForFile(path.join(responsesDir, `${recoverableId}.json`), 5_000);
-    const recovered = JSON.parse(fs.readFileSync(path.join(responsesDir, `${recoverableId}.json`), 'utf8'));
+    const recovered = JSON.parse(fs.readFileSync(path.join(responsesDir, `${recoverableId}.json`), 'utf8')) as RejectedResponse;
     assert.equal(recovered.phase, 'rejected');
     assert.equal(recovered.error.code, 'SANDBOX_CONTROL_RESULT_UNKNOWN');
     assert.equal(fs.existsSync(path.join(processingDir, recoverableId)), true);
@@ -2193,7 +2211,7 @@ void test('broker recovery returns inspectable task-create output when the paylo
     const manifest = readSandboxControlManifest(manifestPath);
     const processingDirectory = path.join(manifest.processingDir, requestId);
     fs.mkdirSync(processingDirectory, { recursive: true });
-    Date.now() - 1_000;
+    void (Date.now() - 1_000);
     const candidate = {
       version: 1 as const,
       idempotencyKey: '12345678-1234-4123-8123-123456789abc',
@@ -2231,7 +2249,7 @@ void test('broker recovery returns inspectable task-create output when the paylo
     assert.equal(response.phase, 'completed');
     assert.equal(response.exitCode, 0);
     assert.equal(response.outputState, 'unavailable');
-    const result = JSON.parse(String(response.stdout));
+    const result = JSON.parse(String(response.stdout)) as UnavailableTaskCreate;
     assert.equal(result.status, 'failed');
     assert.equal(result.error.code, 'SANDBOX_CONTROL_OUTPUT_UNAVAILABLE');
     assert.deepEqual(result.control, { requestId, accepted: true, recovery: 'inspect-domain-state' });
@@ -2278,7 +2296,7 @@ void test('broker restart accepts an existing unavailable task-create terminal',
     const processingDirectory = path.join(manifest.processingDir, requestId);
     fs.mkdirSync(processingDirectory, { recursive: true });
     fs.mkdirSync(path.join(manifest.channelDir, 'responses'), { recursive: true });
-    Date.now() - 1_000;
+    void (Date.now() - 1_000);
     const candidate = {
       version: 1 as const,
       idempotencyKey: '12345678-1234-4123-8123-123456789abc',
@@ -2402,8 +2420,8 @@ void test('broker recovery accepts a task-create no-op for a non-active task', a
     assert.equal(response.exitCode, 0);
     assert.equal(response.outputState, 'available');
     const payload = readJsonFileAfterPublication(path.join(manifest.channelDir, 'responses', `${requestId}.payload.json`), 5_000);
-    assert.equal(JSON.parse(String(payload.stdout)).task.state, 'blocked');
-    assert.equal(JSON.parse(String(payload.stdout)).task.shortId, null);
+    assert.equal((JSON.parse(String(payload.stdout)) as TaskCreateResult).task.state, 'blocked');
+    assert.equal((JSON.parse(String(payload.stdout)) as TaskCreateResult).task.shortId, null);
   } finally {
     controller?.abort();
     if (server) await server;
