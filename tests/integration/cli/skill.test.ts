@@ -10,6 +10,11 @@ function run(root: string, ...args: string[]) {
   return spawnSync(process.execPath, cliArgs("skill", ...args), { cwd: root, encoding: "utf8" });
 }
 
+type SkillTestConfig = {
+  skills: { sources: { type: string; path: string }[]; registrations: { name: string; type: "project" | "local"; path: string }[] };
+  files: { managedBaselines: Record<string, string> };
+};
+
 function project(root: string) {
   fs.mkdirSync(path.join(root, ".agents/skills/custom-guide"), { recursive: true });
   fs.writeFileSync(path.join(root, ".agents/skills/custom-guide/SKILL.md"), "---\nname: custom-guide\ndescription: Custom guide\n---\nBody\n");
@@ -26,7 +31,7 @@ void test("skill add, list, and remove preserve project source files", () => {
     const added = run(root, "add", "custom-guide");
     assert.equal(added.status, 0, added.stderr);
     const configPath = path.join(root, ".agents/.airc.json");
-    const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    const config = JSON.parse(fs.readFileSync(configPath, "utf8")) as SkillTestConfig;
     assert.deepEqual(config.skills.registrations, [{ name: "custom-guide", type: "project", path: ".agents/skills/custom-guide" }]);
 
     const listed = run(root, "list");
@@ -37,13 +42,13 @@ void test("skill add, list, and remove preserve project source files", () => {
 
     const removed = run(root, "remove", "custom-guide");
     assert.equal(removed.status, 0, removed.stderr);
-    assert.deepEqual(JSON.parse(fs.readFileSync(configPath, "utf8")).skills.registrations, []);
+    assert.deepEqual((JSON.parse(fs.readFileSync(configPath, "utf8")) as SkillTestConfig).skills.registrations, []);
     assert.equal(fs.existsSync(path.join(root, ".agents/skills/custom-guide/SKILL.md")), true);
 
     const builtin = run(root, "remove", "update-agent-infra");
     assert.equal(builtin.status, 1);
     assert.match(builtin.stderr, /cannot be removed/u);
-    assert.deepEqual(JSON.parse(fs.readFileSync(configPath, "utf8")).skills.registrations, []);
+    assert.deepEqual((JSON.parse(fs.readFileSync(configPath, "utf8")) as SkillTestConfig).skills.registrations, []);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -89,7 +94,7 @@ void test("skill remove does not enumerate project skill candidates", () => {
 
     const removed = run(root, "remove", "external-guide");
     assert.equal(removed.status, 0, removed.stderr);
-    assert.deepEqual(JSON.parse(fs.readFileSync(configPath, "utf8")).skills.registrations, []);
+    assert.deepEqual((JSON.parse(fs.readFileSync(configPath, "utf8")) as SkillTestConfig).skills.registrations, []);
     assert.equal(fs.readFileSync(skillsPath, "utf8"), "candidate root is not a directory\n");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -122,7 +127,7 @@ void test("skill remove clears retained command baselines before a same-name sou
 
     const removed = run(root, "remove", "guide");
     assert.equal(removed.status, 0, removed.stderr);
-    let config = JSON.parse(fs.readFileSync(path.join(root, ".agents/.airc.json"), "utf8"));
+    const config = JSON.parse(fs.readFileSync(path.join(root, ".agents/.airc.json"), "utf8")) as SkillTestConfig;
     assert.equal(config.files.managedBaselines[".claude/commands/guide.md"], undefined);
     assert.equal(fs.readFileSync(commandTarget, "utf8"), editedCommand);
 
@@ -143,7 +148,7 @@ void test("skill remove continues cleanup when a client command directory cannot
   try {
     project(root);
     const configPath = path.join(root, ".agents/.airc.json");
-    const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    const config = JSON.parse(fs.readFileSync(configPath, "utf8")) as SkillTestConfig;
     config.skills.registrations = [{ name: "custom-guide", type: "project", path: ".agents/skills/custom-guide" }];
     config.files.managedBaselines = Object.fromEntries(commandTargets.map((target, index) => {
       const commandPath = path.join(root, target);
@@ -161,7 +166,7 @@ void test("skill remove continues cleanup when a client command directory cannot
     assert.equal(removed.status, 0, removed.stderr);
     assert.equal(fs.existsSync(path.join(root, commandTargets[0]!)), false, JSON.stringify({ stdout: removed.stdout, stderr: removed.stderr }));
     assert.equal(fs.existsSync(path.join(root, commandTargets[1]!)), false);
-    const updated = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    const updated = JSON.parse(fs.readFileSync(configPath, "utf8")) as SkillTestConfig;
     assert.deepEqual(updated.skills.registrations, []);
     assert.deepEqual(updated.files.managedBaselines, {});
     assert.equal(fs.existsSync(path.join(root, ".agents/skills/custom-guide/SKILL.md")), true);
@@ -196,7 +201,7 @@ void test("skill add registers an external skill document link and rejects non-f
     const added = run(root, "add", "team-guide");
     assert.equal(added.status, 0, added.stderr);
     const configPath = path.join(root, ".agents/.airc.json");
-    assert.deepEqual(JSON.parse(fs.readFileSync(configPath, "utf8")).skills.registrations, [
+    assert.deepEqual((JSON.parse(fs.readFileSync(configPath, "utf8")) as SkillTestConfig).skills.registrations, [
       { name: "team-guide", type: "local", path: path.join(sourceRoot, "team-guide") }
     ]);
     assert.match(run(root, "list").stdout, /registered\tavailable\tlocal\tteam-guide/u);
@@ -207,7 +212,7 @@ void test("skill add registers an external skill document link and rejects non-f
     assert.equal(removed.status, 0, removed.stderr);
     assert.equal(fs.readFileSync(sourceDocument, "utf8"), "---\nname: team-guide\ndescription: Team guide\n---\nBody\n");
     assert.equal(fs.lstatSync(projectLink, { throwIfNoEntry: false }), undefined);
-    assert.deepEqual(JSON.parse(fs.readFileSync(configPath, "utf8")).skills.registrations, []);
+    assert.deepEqual((JSON.parse(fs.readFileSync(configPath, "utf8")) as SkillTestConfig).skills.registrations, []);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

@@ -7,6 +7,9 @@ import os from "node:os";
 
 import { createTempDir, cliArgs } from "../../helpers.ts";
 import { AGENT_CLIENT_IDS } from "../../../lib/agent-clients/types.ts";
+import type { AgentClientsConfig } from "../../../lib/agent-clients/types.ts";
+
+type ClientConfig = { agentClients: AgentClientsConfig; files: { managed: string[] } };
 
 function canonical(enabled: readonly string[]) {
   return AGENT_CLIENT_IDS.map((id) => ({
@@ -62,7 +65,7 @@ void test("ai init default-selects all built-in TUIs on bare Enter", () => {
       stdio: "pipe"
     });
 
-    const cfg = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8"));
+    const cfg = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8")) as ClientConfig;
     assert.deepEqual(cfg.agentClients, canonical(AGENT_CLIENT_IDS));
     assert.equal("tuis" in cfg, false);
     assert.ok(fs.existsSync(path.join(tmpDir, ".claude/commands/update-agent-infra.md")));
@@ -82,7 +85,7 @@ void test("ai init persists subset selection and skips seed for disabled TUIs", 
       encoding: "utf8"
     });
 
-    const cfg = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8"));
+    const cfg = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8")) as ClientConfig;
     assert.deepEqual(cfg.agentClients, canonical(["claude-code", "antigravity-cli"]));
     assert.ok(fs.existsSync(path.join(tmpDir, ".claude/commands/update-agent-infra.md")));
     assert.ok(!fs.existsSync(path.join(tmpDir, ".opencode/commands/update-agent-infra.md")));
@@ -114,7 +117,7 @@ void test("ai init persists tuis: [] when user types 'none' and skips all built-
       encoding: "utf8"
     });
 
-    const cfg = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8"));
+    const cfg = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8")) as ClientConfig;
     assert.deepEqual(cfg.agentClients, canonical([]));
     // No built-in TUI seed command file is installed.
     assert.ok(!fs.existsSync(path.join(tmpDir, ".claude/commands/update-agent-infra.md")));
@@ -142,7 +145,7 @@ void test("ai init persists tuis in canonical prompt order even when user types 
       stdio: "pipe"
     });
 
-    const cfg = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8"));
+    const cfg = JSON.parse(fs.readFileSync(path.join(tmpDir, ".agents/.airc.json"), "utf8")) as ClientConfig;
     assert.deepEqual(cfg.agentClients, canonical(["claude-code", "antigravity-cli"]));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

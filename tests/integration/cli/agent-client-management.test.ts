@@ -6,6 +6,9 @@ import test from 'node:test';
 
 import { createTempDir, cliArgs } from '../../helpers.ts';
 import { AGENT_CLIENT_IDS } from '../../../lib/agent-clients/types.ts';
+import type { AgentClientsConfig } from '../../../lib/agent-clients/types.ts';
+
+type ClientConfig = { agentClients: AgentClientsConfig; sandbox: { tools: { ids: string[]; definitions: Record<string, unknown> } } };
 
 function canonical(enabled: readonly string[], installed: readonly string[]) {
   return AGENT_CLIENT_IDS.map((id) => ({
@@ -60,7 +63,7 @@ void test('enable changes only enabled in canonical state', () => {
       cwd: root,
       encoding: 'utf8'
     });
-    const config = JSON.parse(fs.readFileSync(path.join(root, '.agents/.airc.json'), 'utf8'));
+    const config = JSON.parse(fs.readFileSync(path.join(root, '.agents/.airc.json'), 'utf8')) as ClientConfig;
 
     assert.deepEqual(config.agentClients, canonical(['codex', 'opencode'], ['claude-code']));
     assert.deepEqual(config.sandbox.tools, {
@@ -123,7 +126,7 @@ void test('disable preserves installInSandbox and unknown ids fail without write
       cwd: root,
       encoding: 'utf8'
     });
-    const afterDisable = JSON.parse(fs.readFileSync(path.join(root, '.agents/.airc.json'), 'utf8'));
+    const afterDisable = JSON.parse(fs.readFileSync(path.join(root, '.agents/.airc.json'), 'utf8')) as ClientConfig;
     const codex = afterDisable.agentClients.find((entry: { id: string }) => entry.id === 'codex');
     assert.deepEqual(codex, { id: 'codex', enabled: false, installInSandbox: true });
 
@@ -166,7 +169,7 @@ void test('status is read-only and configure edits both independent dimensions',
       input: '1,4\n2,3\n',
       encoding: 'utf8'
     });
-    const configured = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    const configured = JSON.parse(fs.readFileSync(configPath, 'utf8')) as ClientConfig;
     assert.deepEqual(
       configured.agentClients,
       canonical(['claude-code', 'opencode'], ['codex', 'antigravity-cli'])

@@ -5,6 +5,12 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { createTempDir, INTERNAL_CLI_PATH } from '../../helpers.ts';
+import type { NextStepCommand } from '../../../lib/agent-clients/next-steps.ts';
+import type { getAgentClientModelSelection } from '../../../lib/agent-clients/registry.ts';
+
+type NextStepsOutput = { status: 'rendered'; changed: false; commands: readonly NextStepCommand[]; diagnostics: readonly unknown[]; error: null };
+type ErrorOutput = { error: { code: string; message: string } };
+type ModelSelectionOutput = { context: ReturnType<typeof getAgentClientModelSelection> };
 
 function canonical(enabled: readonly string[]) {
   return ['claude-code', 'codex', 'antigravity-cli', 'opencode', 'traecli'].map((id) => ({
@@ -65,11 +71,11 @@ void test('agent-client next-steps renders enabled built-ins and selected custom
     '--format', 'json'
   ]);
   assert.equal(json.status, 0, json.stderr);
-  const payload = JSON.parse(json.stdout);
+  const payload = JSON.parse(json.stdout) as NextStepsOutput;
   assert.equal(payload.status, 'rendered');
   assert.equal(payload.changed, false);
   assert.equal(payload.commands.length, 3);
-  assert.equal(payload.commands[0].command, '$review-code --task TASK-20260718-232501');
+  assert.equal(payload.commands[0]!.command, '$review-code --task TASK-20260718-232501');
   assert.deepEqual(payload.diagnostics, []);
   assert.equal(payload.error, null);
 
@@ -91,7 +97,7 @@ void test('agent-client next-steps fails closed for legacy selection and preserv
   const legacy = fixture({ project: 'demo', tuis: ['opencode'], sandbox: { tools: { ids: [], definitions: {} } } });
   const legacyResult = run(legacy, ['--skill', 'commit']);
   assert.equal(legacyResult.status, 1);
-  assert.equal(JSON.parse(legacyResult.stdout).error.code, 'MISSING_AGENT_CLIENT');
+  assert.equal((JSON.parse(legacyResult.stdout) as ErrorOutput).error.code, 'MISSING_AGENT_CLIENT');
 
   const empty = fixture({ project: 'demo', agentClients: canonical([]), sandbox: { tools: { ids: [], definitions: {} } } });
   const emptyResult = run(empty, ['--skill', 'commit']);
@@ -153,7 +159,7 @@ void test('agent-client next-steps fails closed for invalid config and arguments
   ] as const) {
     const result = run(root, [...args]);
     assert.equal(result.status, 1);
-    assert.equal(JSON.parse(result.stdout).error.code, code);
+    assert.equal((JSON.parse(result.stdout) as ErrorOutput).error.code, code);
   }
 });
 
@@ -169,7 +175,7 @@ void test('agent-client next-steps preserves help priority and first argument er
 
   const invalidFormat = run(root, ['--skill', 'commit', '--format', 'yaml', '--unknown']);
   assert.equal(invalidFormat.status, 1);
-  assert.deepEqual(JSON.parse(invalidFormat.stdout).error, {
+  assert.deepEqual((JSON.parse(invalidFormat.stdout) as ErrorOutput).error, {
     code: 'AGENT_CLIENT_PAYLOAD_INVALID',
     message: "format must be 'text' or 'json'"
   });
@@ -183,7 +189,7 @@ void test('agent-client model-selection labels host-only guidance without invent
     { cwd: root, encoding: 'utf8' }
   );
   assert.equal(result.status, 0, result.stderr);
-  const payload = JSON.parse(result.stdout);
+  const payload = JSON.parse(result.stdout) as ModelSelectionOutput;
   assert.equal(payload.context.kind, 'interactive-only');
   assert.equal(payload.context.command, '/model');
   assert.equal('models' in payload.context, false);
