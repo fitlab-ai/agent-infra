@@ -74,17 +74,22 @@ void test('restore rebuilds an activity log from metadata distributed to task, c
   assert.match(restored, /Task moved to completed/);
 });
 
-void test('restore rejects activity metadata attached to a different artifact marker', () => {
+void test('restore rejects mismatched artifact markers and incomplete chunks', () => {
   const taskId = 'TASK-20260101-000001';
   const task = [
     '---', `id: ${taskId}`, `platform_issue_identity: '{"kind":"number","value":7}'`, '---', '', '# Task', '', '## 活动日志', '',
     '- 2026-01-01 10:01:00+08:00 — **Code Task (Round 1)** by codex — Implementation completed → code.md'
   ].join('\n');
   const metadata = renderActivityRecoveryMetadata(recordForArtifact(taskId, task, 'code.md'));
-  assert.throws(() => recoverTaskFromComments({ taskId, issue: { kind: 'number', value: 7 }, comments: [
-    { id: 1, createdSequence: 1, body: renderTaskComment(task, taskId, 'codex'), user: { login: 'author-a' } },
-    { id: 2, body: `<!-- sync-issue:${taskId}:plan -->\n${metadata}`, user: { login: 'author-b' } }
-  ] }), /RECOVERY_EVIDENCE_MISSING/);
+  for (const [marker, expected] of [
+    ['plan', /activity artifact marker is invalid/],
+    ['code:1/2', /activity artifact chunks are incomplete or inconsistent/]
+  ] as const) {
+    assert.throws(() => recoverTaskFromComments({ taskId, issue: { kind: 'number', value: 7 }, comments: [
+      { id: 1, createdSequence: 1, body: renderTaskComment(task, taskId, 'codex'), user: { login: 'author-a' } },
+      { id: 2, body: `<!-- sync-issue:${taskId}:${marker} -->\n${metadata}`, user: { login: 'author-a' } }
+    ] }), expected);
+  }
 });
 
 void test('restore binds a historical task snapshot to its verified parent Issue', () => {
@@ -120,19 +125,6 @@ void test('restore uses the latest snapshot without validating a historical PR b
     { id: 2, createdSequence: 2, body: snapshot(buildUnboundFact()), user: { login: 'author-b' } }
   ] });
   assert.match(restored, /state.*unbound/);
-});
-
-void test('restore rejects incomplete artifact chunks that carry activity metadata', () => {
-  const taskId = 'TASK-20260101-000001';
-  const task = [
-    '---', `id: ${taskId}`, `platform_issue_identity: '{"kind":"number","value":7}'`, '---', '', '# Task', '',
-    '## 活动日志', '', '- 2026-01-01 10:01:00+08:00 — **Code Task (Round 1)** by codex — Implementation completed → code.md'
-  ].join('\n');
-  const metadata = renderActivityRecoveryMetadata(recordForArtifact(taskId, task, 'code.md'));
-  assert.throws(() => recoverTaskFromComments({ taskId, issue: { kind: 'number', value: 7 }, comments: [
-    { id: 1, createdSequence: 1, body: renderTaskComment(task, taskId, 'codex'), user: { login: 'author-a' } },
-    { id: 2, body: `<!-- sync-issue:${taskId}:code:1/2 -->\n${metadata}`, user: { login: 'author-b' } }
-  ] }), /RECOVERY_EVIDENCE_MISSING/);
 });
 
 void test('restore rejects activity from an author without a verified task snapshot', () => {

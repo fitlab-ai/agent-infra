@@ -563,7 +563,7 @@ function artifactBackfillResult(
 
 function changedForeignSummary(strategy: CommentPlanStrategy, current: RemoteComment | undefined, item: RenderedChunk | undefined, currentUser: string | null): boolean {
   return Boolean(strategy.summaryPosition && current && item && current.user?.login && currentUser
-    && current.user.login.toLowerCase() !== currentUser.toLowerCase() && !sameCommentContent(strategy, current, item));
+    && current.user.login.toLowerCase() !== currentUser.toLowerCase() && !sameCommentContent(strategy, current, item, currentUser));
 }
 
 function repositionAuthorizationError(
@@ -844,9 +844,10 @@ function artifactBodyContent(body: string): string | null {
   return normalizeCommentContent(lines.slice(start, end - 1).join('\n'));
 }
 
-function sameCommentContent(strategy: CommentPlanStrategy, current: RemoteComment, item: RenderedChunk): boolean {
+function sameCommentContent(strategy: CommentPlanStrategy, current: RemoteComment, item: RenderedChunk, user: string | null): boolean {
   if (normalizeCommentContent(current.body) === normalizeCommentContent(item.body)) return true;
-  if (strategy.kind !== 'artifact') return false;
+  const author = current.user?.login;
+  if (strategy.kind !== 'artifact' || !author || !user || author.toLowerCase() === user.toLowerCase()) return false;
   const actual = artifactBodyContent(current.body);
   return actual !== null && actual === artifactBodyContent(item.body);
 }
@@ -871,7 +872,7 @@ async function writeDesiredComments(
   const ids: Array<number | string> = [];
   for (const item of desired) {
     const current = selection.byMarker.get(item.marker);
-    if (current && sameCommentContent(strategy, current, item)) {
+    if (current && sameCommentContent(strategy, current, item, context.platform.currentUser)) {
       ids.push(current.id);
       operations.push({ name: `comment:${item.marker}`, status: 'no-op', reasonCode: null });
       continue;
