@@ -12,6 +12,7 @@ export type CoordinateInput<T extends OperationResult> = Readonly<{
   operation: Omit<RecordOperationInput, 'state' | 'lastCode'>;
   agent: string;
   client?: PlatformClient;
+  verifiedNoWriteOperationId?: string;
   drain?: (taskRef: string, excludeId: string, agent: string, cwd?: string) => Promise<{
     status: 'applied' | 'no-op' | 'blocked' | 'failed';
     error: PlatformError | null;

@@ -488,7 +488,7 @@ void test('recovery replays a rebased PR bind before the queued comment without 
     recordPlatformOperation({ taskRef: f.taskId, cwd: f.root, ...later, dependency: 'deferred', state: 'queued' });
     const comments = path.join(f.root, 'comments.json');
     fs.writeFileSync(comments, '[]');
-    const withComments = { ...f, env: { ...f.env, GH_FAKE_COMMENTS_PATH: comments, GH_FAKE_COMMENT_USER: 'test-user' } };
+    const withComments = { ...f, env: { ...f.env, GH_FAKE_COMMENTS_PATH: comments, GH_FAKE_USER: 'test-user', GH_FAKE_COMMENT_USER: 'test-user' } };
     fs.writeFileSync(f.calls, '');
     const recovery = recover(withComments);
     assert.equal(recovery.status, 0, recovery.stdout || recovery.stderr);

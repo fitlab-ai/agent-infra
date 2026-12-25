@@ -9,6 +9,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createTempDir, INTERNAL_CLI_PATH, filePath, taskWorkspaceProject } from '../../helpers.ts';
 import { sha256File, receiptForOutput, upsertArtifactReceipt } from '../../../lib/task/artifact-receipts.ts';
 import { upsertSection } from '../../../lib/task/sections.ts';
+import { recordForArtifact, renderActivityRecoveryMetadata } from '../../../lib/platform/activity-recovery.ts';
 
 function fixture() {
   const root = createTempDir('platform-comment-cli-');
@@ -101,7 +102,31 @@ void test('platform internal commands expose stable JSON and idempotent task com
   assert.match(restored, /# Task/);
 });
 
-void test('platform-comment owner reports ownership conflicts and duplicate task markers without writes', () => {
+void test('platform-comment recover keeps another author activity before their task handoff', () => {
+  const f = fixture();
+  try {
+    const runSource = (args: string[]) => spawnSync(process.execPath, ['--experimental-strip-types', filePath('bin/internal-cli.ts'), 'platform-comment', ...args], { cwd: f.root, env: f.env, encoding: 'utf8' });
+    const taskPath = path.join(taskWorkspaceRoot(f.root), 'active', f.taskId, 'task.md');
+    fs.appendFileSync(taskPath, '\n## 活动日志\n\n- 2026-01-01 10:00:00+08:00 — **Code Task (Round 1)** by codex — Implementation completed → code.md\n');
+    const first = runSource(['sync', f.taskId, '--kind', 'task', '--agent', 'codex']);
+    assert.equal(first.status, 0, first.stderr || first.stdout);
+    const comments = JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as Array<Record<string, unknown>>;
+    const metadata = renderActivityRecoveryMetadata(recordForArtifact(f.taskId, fs.readFileSync(taskPath, 'utf8'), 'code.md'));
+    comments.push({ id: 2, body: `<!-- sync-issue:${f.taskId}:code -->\n## Code\n\n${metadata}# Code\n`, user: { login: 'antigravity' } });
+    fs.writeFileSync(f.commentsPath, JSON.stringify(comments));
+    const staging = path.join(taskWorkspaceRoot(f.root), '.restore-staging-cross-author');
+    fs.mkdirSync(staging);
+    const output = path.join(staging, 'task.md');
+    const recovered = runSource(['recover', '--issue', '7', '--task-id', f.taskId, '--output', output]);
+    assert.equal(recovered.status, 0, recovered.stderr || recovered.stdout);
+    assert.match(fs.readFileSync(output, 'utf8'), /Implementation completed → code\.md/);
+    assert.equal(JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')).length, 2);
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+void test('platform-comment owner permits authorized handoff and rejects duplicate task markers', () => {
   const f = fixture();
   try {
     const synced = runComment(['sync', f.taskId, '--kind', 'task', '--agent', 'codex'], f);
@@ -116,8 +141,8 @@ void test('platform-comment owner reports ownership conflicts and duplicate task
     f.env.GH_FAKE_USER = 'antigravity';
     f.env.GH_FAKE_PERMISSIONS = JSON.stringify({ triage: false, push: false, admin: false });
     const conflict = runComment(['owner', f.taskId], f);
-    assert.equal(conflict.status, 2, conflict.stderr || conflict.stdout);
-    assert.equal(JSON.parse(conflict.stdout).error.code, 'COMMENT_OWNER_CONFLICT');
+    assert.equal(conflict.status, 0, conflict.stderr || conflict.stdout);
+    assert.equal(JSON.parse(conflict.stdout).status, 'no-op');
     assert.equal(JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')).length, 1);
 
     fs.writeFileSync(f.commentsPath, JSON.stringify([...comments, { ...comments[0]!, id: 2 }]));

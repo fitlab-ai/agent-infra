@@ -92,9 +92,9 @@ function validateRecoveryOutput(output: string, cwd: string): string | null {
 
 async function writeRecoveredTask(issue: string, taskId: string, outputPath: string, cwd: string): Promise<void> {
   const listed = await listPlatformComments(issue, cwd);
-  if (listed.status === 'failed' || listed.status === 'blocked' || !listed.comments) { finish(listed); return; }
+  if (listed.status === 'failed' || listed.status === 'blocked' || !listed.comments || !listed.resource.identity) { finish(listed); return; }
   try {
-    const taskContent = recoverTaskFromComments({ taskId, comments: listed.comments });
+    const taskContent = recoverTaskFromComments({ taskId, issue: listed.resource.identity, comments: listed.comments });
     fs.writeFileSync(outputPath, taskContent, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
     finish({ ...listed, status: 'applied', changed: true,
       operations: [{ name: `recovery:task:${taskId}`, status: 'applied', reasonCode: null }], error: null });

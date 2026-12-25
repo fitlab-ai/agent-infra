@@ -1026,6 +1026,25 @@ void test('host finalization keeps a blocked terminal gate pending for a complet
   }
 });
 
+void test('finalization places the summary after a newly created cross-author task comment', async () => {
+  const f = fixture();
+  fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), `${JSON.stringify(deliveryStage)}\n`);
+  const kinds: string[] = [];
+  const commentSync: NonNullable<TaskFinalizationOptions['commentSync']> = (_taskRef, received) => {
+    kinds.push(received.kind);
+    return Promise.resolve(received.kind === 'task'
+      ? platformResult('applied', { operations: [{ name: 'task', status: 'applied', reasonCode: 'TASK_COMMENT_HANDOFF' }] })
+      : platformResult('applied'));
+  };
+  try {
+    const result = await prepareTaskFinalization(request, options(f.repoRoot, commentSync, () => Promise.resolve(verification('pass'))));
+    assert.equal(result.status, 'prepared');
+    assert.deepEqual(kinds, ['summary', 'task', 'summary']);
+  } finally {
+    fs.rmSync(f.repoRoot, { recursive: true, force: true });
+  }
+});
+
 void test('host finalization seals a staged summary after core verification and retains its retry input', async () => {
   const f = fixture();
   const stagingPath = path.join(f.taskDir, '.delivery-summary.json');
