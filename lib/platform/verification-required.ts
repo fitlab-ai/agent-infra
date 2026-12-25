@@ -40,8 +40,8 @@ type RequiredShared<T extends CheckResult> = ResultFactory<T> & {
 
 function readPrFlow(repoRoot: string): unknown {
   try {
-    const config = JSON.parse(fs.readFileSync(path.join(repoRoot, ".agents", ".airc.json"), "utf8"));
-    return config.prFlow;
+    const config: unknown = JSON.parse(fs.readFileSync(path.join(repoRoot, ".agents", ".airc.json"), "utf8"));
+    return config && typeof config === "object" && "prFlow" in config ? config.prFlow : undefined;
   } catch {
     return undefined;
   }

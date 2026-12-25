@@ -6,7 +6,7 @@ function taskIssueIdentity(frontmatter: Record<string, string | number | boolean
   const serialized = frontmatter.platform_issue_identity;
   if (typeof serialized === 'string' && serialized.trim()) {
     try {
-      const decoded = parseYaml(serialized);
+      const decoded: unknown = parseYaml(serialized);
       return parseResourceIdentity(
         JSON.parse(typeof decoded === 'string' ? decoded : serialized),
         'platform_issue_identity'

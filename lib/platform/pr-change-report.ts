@@ -179,7 +179,7 @@ function validateChangeFilePaths(value: Record<string, unknown>, index: number):
   if (!isSafeRenderedText(value.status)) return invalid(`diff.files[${index}].status is invalid`);
   if (!(value.oldPath === null || isSafeRenderedText(value.oldPath))) return invalid(`diff.files[${index}].oldPath is invalid`);
   if (!(value.newPath === null || isSafeRenderedText(value.newPath))) return invalid(`diff.files[${index}].newPath is invalid`);
-  return { ok: true, value: { status: value.status, oldPath: value.oldPath as string | null, newPath: value.newPath as string | null } };
+  return { ok: true, value: { status: value.status, oldPath: value.oldPath, newPath: value.newPath } };
 }
 
 function validateChangeFileLineCounts(value: Record<string, unknown>, index: number): ValidationResult<{ additions: number | null; deletions: number | null }> {
@@ -282,7 +282,7 @@ function parseFunctionalGroupFiles(value: unknown, prefix: string): ValidationRe
   if (!Array.isArray(value) || value.length === 0) return invalid(`${prefix} must be a non-empty array`);
   const files: string[] = [];
   for (let index = 0; index < value.length; index += 1) {
-    const file = value[index];
+    const file: unknown = value[index];
     if (!isSafeRenderedText(file)) return invalid(`${prefix}[${index}] must be a non-empty string`);
     files.push(file.trim());
   }

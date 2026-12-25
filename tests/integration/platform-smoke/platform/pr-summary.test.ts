@@ -195,6 +195,7 @@ type ResolvedContextClientOptions = {
   writtenBodies?: string[];
   pullRequestFailureAt?: number;
   deleteFailure?: boolean;
+  emptyCommentTarget?: number;
 };
 
 function resolvedContextClient(
@@ -261,6 +262,9 @@ function resolvedContextClient(
       }
       if (args.some((value: string) => value.includes('/pulls/42'))) {
         return pullRequestResponse();
+      }
+      if (options.emptyCommentTarget !== undefined && args.some((value: string) => value.includes(`/issues/${options.emptyCommentTarget}/comments`))) {
+        return { ok: true, value: [[]] };
       }
       if (args.some((value: string) => value.includes('/issues/42/comments') || value.includes('/issues/comments/'))) {
         return commentResponse(args, request);
@@ -336,7 +340,7 @@ void test('queued PR summary recovery replays the desired summary through the co
 void test('queued PR summary recovery rejects a target that differs from the current bound pull request', async () => {
   const fixture = summaryFixture();
   const commentWrites = { value: 0 };
-  const baseClient = resolvedContextClient(fixture.root, 'success', fixture.baseSha, fixture.headSha, { commentWrites });
+  const baseClient = resolvedContextClient(fixture.root, 'success', fixture.baseSha, fixture.headSha, { commentWrites, emptyCommentTarget: 43 });
   try {
     const operation = recordPlatformOperation({
       taskRef: fixture.taskId, cwd: fixture.root, kind: 'pull-request-summary',
@@ -346,12 +350,7 @@ void test('queued PR summary recovery rejects a target that differs from the cur
     });
     const recovered = await recoverPlatformOperations(fixture.taskId, 'all', {
       agent: 'codex', cwd: fixture.root,
-      client: {
-        ...baseClient,
-        json: (args: string[], request?: { input?: string }) => args.some((arg) => arg.includes('/issues/43/comments'))
-          ? { ok: true, value: [[]] }
-          : baseClient.json(args, request)
-      }
+      client: baseClient
     });
     const persisted = readPlatformOperationJournal(fixture.taskId, fixture.root).operations.find((item) => item.id === operation.id);
 

@@ -154,7 +154,7 @@ function selectedEntry(
     : {};
   const entry = providers[providerType];
   return entry && typeof entry === 'object' && !Array.isArray(entry)
-    ? entry as { source?: unknown; config?: unknown }
+    ? entry
     : {};
 }
 
@@ -198,7 +198,7 @@ async function instantiateProvider(
     repositoryRoot,
     config
   };
-  if (providerType === 'github') return createGitHubProvider(input, client as never) as unknown as RuntimePlatformProvider;
+  if (providerType === 'github') return createGitHubProvider(input, client) as unknown as RuntimePlatformProvider;
   if (providerType === 'none') return createNoneProvider(input) as unknown as RuntimePlatformProvider;
 
   return instantiateExternalProvider(importUrl!, input, providerType);
@@ -208,9 +208,10 @@ function providerException(message: string, code: string): Error & { code: strin
   return Object.assign(new Error(message), { code });
 }
 
-async function importProviderModule(importUrl: string): Promise<Record<string, unknown>> {
+async function importProviderModule(importUrl: string): Promise<{ default?: unknown }> {
   try {
-    return await import(importUrl);
+    const moduleValue: unknown = await import(importUrl);
+    return moduleValue as { default?: unknown };
   } catch {
     throw providerException('Selected provider source could not be imported', 'PLATFORM_PROVIDER_IMPORT_FAILED');
   }
@@ -228,11 +229,11 @@ async function invokeProviderFactory(
   input: PlatformProviderFactoryInput
 ): Promise<unknown> {
   try {
-    const candidate: unknown = factory(input);
-    if (!candidate || typeof (candidate as PromiseLike<unknown>).then !== 'function') {
+    const candidate = factory(input);
+    if (candidate == null || typeof candidate.then !== 'function') {
       throw providerException('Provider factory must return a Promise', 'PLATFORM_PROVIDER_EXPORT_INVALID');
     }
-    return await (candidate as PromiseLike<unknown>);
+    return await candidate;
   } catch (cause) {
     if (cause && typeof cause === 'object' && 'code' in cause
       && cause.code === 'PLATFORM_PROVIDER_EXPORT_INVALID') throw cause;

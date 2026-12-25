@@ -1,3 +1,14 @@
+import type { ProviderError } from './provider-contract.ts';
+
+type RunOptions = { cwd?: string; input?: string };
+type RequestOptions = RunOptions & { method?: 'GET' | 'PATCH' | 'POST' | 'PUT' | 'DELETE' };
+type ClientResult<T> = { ok: true; value: T } | { ok: false; error: ProviderError };
+type PlatformClient = {
+  version(options?: RunOptions): ClientResult<string>;
+  json<T = unknown>(args: string[], options?: RequestOptions): ClientResult<T>;
+  text(args: string[], options?: RequestOptions): ClientResult<string>;
+};
+
 type PlatformStatus = 'planned' | 'applied' | 'no-op' | 'degraded' | 'failed' | 'blocked';
 
 type PlatformError = {
@@ -69,10 +80,14 @@ function platformResult(
 
 export { EMPTY_CAPABILITIES, platformResult };
 export type {
+  ClientResult,
   CommentIdentity,
+  PlatformClient,
   PlatformCapabilities,
   PlatformError,
   PlatformOperation,
   PlatformResult,
-  PlatformStatus
+  PlatformStatus,
+  RequestOptions,
+  RunOptions
 };

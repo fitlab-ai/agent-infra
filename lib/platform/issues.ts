@@ -53,7 +53,7 @@ type CreateOptions = SharedOptions & { agent: string; dryRun?: boolean };
 type BindOptions = SharedOptions & { issue: string | number; agent: string; dryRun?: boolean };
 type SyncOptions = SharedOptions & {
   agent: string;
-  status?: string | 'none';
+  status?: string;
   assignees?: 'current' | 'none';
   milestone?: 'initial' | 'specific' | 'none';
   requirements?: boolean;
@@ -240,8 +240,11 @@ function taskTitle(content: string): string {
 
 function configuredScope(repoRoot: string, content: string): string | null {
   try {
-    const config = JSON.parse(fs.readFileSync(path.join(repoRoot, '.agents', '.airc.json'), 'utf8'));
-    const candidates = Object.keys(config?.labels?.in || {}).filter((name) =>
+    const config: unknown = JSON.parse(fs.readFileSync(path.join(repoRoot, '.agents', '.airc.json'), 'utf8'));
+    const labels = config && typeof config === 'object' && 'labels' in config ? config.labels : undefined;
+    const mapping = labels && typeof labels === 'object' && 'in' in labels ? labels.in : undefined;
+    const names = typeof mapping === 'string' || (mapping !== null && typeof mapping === 'object') ? Object.keys(mapping) : [];
+    const candidates = names.filter((name) =>
       new RegExp(`(^|[^a-z0-9])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`, 'i').test(content)
     );
     return candidates.length === 1 ? candidates[0]! : null;
@@ -632,7 +635,7 @@ async function loadSyncRepositoryMetadata(
   const loaded = base.provider.issues?.describeRepository
     ? await base.provider.issues.describeRepository({ context: providerOperationContext(base.loadedContext) })
     : unsupportedProviderOperation(base.provider, 'issues.describeRepository');
-  if (!loaded.ok) return providerIssueError(base, loaded.error, base.issueIdentity!);
+  if (!loaded.ok) return providerIssueError(base, loaded.error, base.issueIdentity);
   return {
     metadata: loaded.value,
     labels: loaded.value.labels.map((label) => label.name),
@@ -672,7 +675,7 @@ async function rereadIssueLabels(
     changed, issue: snapshot, operations,
     error: { ...reread.error, code: 'IN_LABEL_SYNC_PARTIAL', message: `In-label synchronization is partial or unknown: ${reread.error.message}` }
   });
-  const finalIssue = normalizeProviderIssue(reread.value, repository, resourceIdentityNumber(base.issueIdentity!));
+  const finalIssue = normalizeProviderIssue(reread.value, repository, resourceIdentityNumber(base.issueIdentity));
   let expectedLabels = [...snapshot.labels];
   for (const operation of labelOperations) {
     expectedLabels = applyLabelDeltaToSnapshot(expectedLabels, operation.value as string[], operation.name === 'labels:status' ? 'status:' : 'in:');
@@ -710,7 +713,7 @@ async function executeIssueSyncPlan(
   const updated = base.provider.issues?.update
     ? await base.provider.issues.update({ context: providerOperationContext(base.loadedContext), target: base.issueIdentity!, currentLabels: snapshot.labels, patch: payload, mutation: { idempotencyKey: `issue:update:${base.resolved.taskId}` } })
     : unsupportedProviderOperation(base.provider, 'issues.update');
-  if (!updated.ok) return providerIssueError(base, updated.error, base.issueIdentity!);
+  if (!updated.ok) return providerIssueError(base, updated.error, base.issueIdentity);
   return settleIssueSyncPlan(base, repository, snapshot, operations, planned, updated.value.changed);
 }
 

@@ -2,13 +2,11 @@ import process from 'node:process';
 import { spawnSync } from 'cross-spawn';
 
 import semver from 'semver';
+import type { ProviderError as GitHubError } from '../provider-contract.ts';
+import type { ClientResult, PlatformClient, RequestOptions, RunOptions } from '../types.ts';
 
 type RunResult = { status: number | null; stdout: string; stderr: string; error?: Error };
-type RunOptions = { cwd?: string; input?: string };
 type Runner = (args: string[], options: RunOptions) => RunResult;
-type RequestOptions = RunOptions & { method?: 'GET' | 'PATCH' | 'POST' | 'PUT' | 'DELETE' };
-type GitHubError = { code: string; message: string };
-type ClientResult<T> = { ok: true; value: T } | { ok: false; error: GitHubError };
 type GitHubRequestFailure = GitHubError & { requestRetryable: boolean };
 type ResponseMetadata = {
   status: number;
@@ -18,11 +16,8 @@ type ResponseMetadata = {
 };
 type JsonResponse<T> = { value: T; metadata: ResponseMetadata };
 
-type GitHubClient = {
-  version(options?: RunOptions): ClientResult<string>;
-  json<T = unknown>(args: string[], options?: RequestOptions): ClientResult<T>;
+type GitHubClient = PlatformClient & {
   jsonWithMetadata?<T = unknown>(args: string[], options?: RequestOptions): ClientResult<JsonResponse<T>>;
-  text(args: string[], options?: RequestOptions): ClientResult<string>;
 };
 
 type ClientOptions = {
@@ -264,4 +259,4 @@ function createGitHubClient(options: ClientOptions = {}): GitHubClient {
 }
 
 export { createGitHubClient, MINIMUM_GITHUB_CLI_VERSION, parseIncludedResponse };
-export type { ClientResult, GitHubClient, JsonResponse, RequestOptions, ResponseMetadata, RunOptions, RunResult, Runner };
+export type { ClientResult, GitHubClient, JsonResponse, RequestOptions, ResponseMetadata, RunResult, Runner };

@@ -1,4 +1,5 @@
-import type { PlatformClient as GitHubClient } from '../context.ts';
+import type { GitHubClient as ProducerClient } from './github-client.ts';
+type GitHubClient = Pick<ProducerClient, 'json'>;
 import type { PlatformIssueSnapshot as IssueSnapshot, PlatformChangeRequestSnapshot as PullRequestSnapshot } from '../snapshots.ts';
 import type { RequiredCheckSnapshot } from '../provider-contract.ts';
 import { checkStatusBucket } from '../check-status.ts';
@@ -22,6 +23,17 @@ type RemoteIssue = {
 type IssueTypeSchema = { id: string; name: string; fields: IssueFieldSchema[] };
 
 type CurrentField = { id: string; name: string; kind: IssueFieldSchema['kind']; value: string | number | null };
+
+type RemoteCheck = {
+  name?: string;
+  context?: string;
+  bucket?: string;
+  status?: string;
+  conclusion?: string | null;
+  state?: string;
+  link?: string;
+  detailsUrl?: string | null;
+};
 
 const ISSUE_FIELDS_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){id issueType{id name pinnedFields{__typename ... on IssueFieldSingleSelect{id name options{id name}} ... on IssueFieldDate{id name} ... on IssueFieldText{id name} ... on IssueFieldNumber{id name}}} issueFieldValues(first:50){nodes{__typename ... on IssueFieldSingleSelectValue{name optionId field{... on IssueFieldSingleSelect{id name}}} ... on IssueFieldDateValue{value field{... on IssueFieldDate{id name}}} ... on IssueFieldTextValue{value field{... on IssueFieldText{id name}}} ... on IssueFieldNumberValue{value field{... on IssueFieldNumber{id name}}}}}}}}`;
 
@@ -309,22 +321,21 @@ function inspectGitHubPullRequest(client: GitHubClient, repository: string, numb
     : { ok: false as const, error: { code: 'PR_IDENTITY_INVALID', message: 'Remote resource is not a valid pull request', retryable: false } };
 }
 
-function normalizeGitHubChecks(value: unknown): RequiredCheckSnapshot[] {
+function normalizeGitHubChecks(value: RemoteCheck[]): RequiredCheckSnapshot[] {
   if (!Array.isArray(value)) return [];
-  return value.flatMap((raw) => {
-    const item = raw as Record<string, unknown>;
-    const name = String(item.name || item.context || '');
+  return value.flatMap((item) => {
+    const name = item.name || item.context || '';
     return name ? [{
       name,
-      status: checkStatusBucket(String(item.bucket || item.status || item.conclusion || item.state || '')),
-      conclusion: item.conclusion ? String(item.conclusion) : item.state ? String(item.state) : null,
-      detailsUrl: item.link ? String(item.link) : item.detailsUrl ? String(item.detailsUrl) : null
+      status: checkStatusBucket(item.bucket || item.status || item.conclusion || item.state || ''),
+      conclusion: item.conclusion || item.state || null,
+      detailsUrl: item.link || item.detailsUrl || null
     }] : [];
   });
 }
 
 function inspectGitHubRequiredChecks(client: GitHubClient, repository: string, number: number, cwd: string) {
-  const inspected = client.json<unknown>([
+  const inspected = client.json<RemoteCheck[]>([
     'pr', 'checks', String(number), '--repo', repository,
     '--json', 'name,state,bucket,link,workflow,startedAt,completedAt'
   ], { cwd });
@@ -345,7 +356,7 @@ function parseRunJobIdentity(detailsUrl: string): { runId: number; jobId: number
   }
 }
 
-function fetchCheckLogText(client: GitHubClient, args: string[], cwd: string) {
+function fetchCheckLogText(client: Partial<Pick<ProducerClient, 'text'>>, args: string[], cwd: string) {
   if (!client.text) return { ok: false as const, error: { code: 'PLATFORM_CLIENT_TEXT_UNAVAILABLE', message: 'Platform client does not support text responses', retryable: false } };
   const fetched = client.text(args, { cwd });
   if (fetched.ok || args[0] !== 'api' || !/response contains terminal escape sequences/i.test(fetched.error.message)) {
