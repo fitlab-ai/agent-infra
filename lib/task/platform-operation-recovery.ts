@@ -4,7 +4,8 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 
 
-import { inspectPlatformCommentOperation, syncPlatformComment } from '../platform/issue-comments.ts';
+import { inspectPlatformCommentOperation, syncPlatformComment, verifyPrewriteOwnerConflict } from '../platform/issue-comments.ts';
+import { applyWorkflowWarningIntent } from './workflow-warning-intents.ts';
 import { parseDeliverySummaryContent, renderDeliverySummaryContent, parseCancelSummaryContent, renderCancelSummaryContent } from '../platform/issue-summary-content.ts';
 import { enumerateArtifacts } from './artifacts.ts';
 import { inspectPlatformIssue, syncPlatformIssue } from '../platform/issues.ts';
@@ -27,7 +28,7 @@ import { resolveTaskRef } from './resolve-ref.ts';
 import { readPlatformOperationJournal, recordPlatformOperation } from './platform-operation-journal.ts';
 import '../platform/provider-validation.ts';
 
-type RecoveryOptions = Readonly<{ agent: string; client?: PlatformClient; cwd?: string; limit?: number; attempts?: number; excludeId?: string; beforeId?: string }>;
+type RecoveryOptions = Readonly<{ agent: string; client?: PlatformClient; cwd?: string; limit?: number; attempts?: number; excludeId?: string; beforeId?: string; allowDeferredTask?: boolean }>;
 const DEFAULT_RECOVERY_ATTEMPTS = 3;
 type RecoveryResult = Readonly<{
   status: 'applied' | 'no-op' | 'blocked' | 'failed';
@@ -307,7 +308,7 @@ function recoveryBatch(taskRef: string, selection: 'required' | 'deferred' | 'al
   if (!resolved.ok) return { failure: result('failed', [], [], { code: resolved.code, message: resolved.message, retryable: false }) };
   try {
     const candidates = recoveryCandidates(readPlatformOperationJournal(resolved.taskId, resolved.repoRoot), options);
-    if (candidates.length && selectedHeadMismatch(candidates, selection)) return { failure: result('blocked', [], candidates.map((operation) => operation.id), {
+    if (candidates.length && selectedHeadMismatch(candidates, selection, options)) return { failure: result('blocked', [], candidates.map((operation) => operation.id), {
       code: 'PLATFORM_OPERATION_RECOVERY_PENDING', message: 'The first unresolved platform operation belongs to another recovery selection', retryable: true
     }) };
     return { task: resolved, candidates };
@@ -445,7 +446,21 @@ function persistRecoveryOutcome(task: ResolvedTask, operation: RecoveryOperation
   }
 }
 
+async function verifyRecoveryTask(task: ResolvedTask, operation: RecoveryOperation, options: RecoveryOptions): Promise<{ verified: { operationId: string; warningId: string } | null; failure: RecoveryResult | null }> {
+  if (operation.kind !== 'task-comment' || (operation.state !== 'pending' && operation.state !== 'unknown')) return { verified: null, failure: null };
+  const verified = await verifyPrewriteOwnerConflict(task.taskId, operation, { cwd: task.repoRoot, client: options.client });
+  return verified ? { verified, failure: null } : { verified: null, failure: pendingResult(operation.id, 'PLATFORM_OPERATION_OUTCOME_UNKNOWN', 'The previous task comment outcome cannot be attributed from the journal') };
+}
+
+function resolveRecoveryWarning(task: ResolvedTask, operationId: string, warningId: string): RecoveryResult | null {
+  const warning = applyWorkflowWarningIntent({ kind: 'set-status', taskRef: task.taskId, id: warningId,
+    status: 'resolved', resolution: 'Task comment synchronized after verified pre-write owner conflict' }, { repoRoot: task.repoRoot });
+  return warning.status === 'failed' ? pendingResult(operationId, warning.error?.code ?? 'WARNING_DOCUMENT_INVALID', warning.error?.message ?? 'Cannot resolve task comment warning') : null;
+}
+
 async function recoverSelectedOperation(task: ResolvedTask, operation: RecoveryOperation, options: RecoveryOptions): Promise<RecoveryResult> {
+  const verification = await verifyRecoveryTask(task, operation, options);
+  if (verification.failure) return verification.failure;
   try { recordPendingOperation(task, operation); }
   catch (error) {
     const value = error as { code?: string; message?: string };
@@ -461,6 +476,10 @@ async function recoverSelectedOperation(task: ResolvedTask, operation: RecoveryO
   if (!succeeded) return result(remote.status === 'failed' ? 'failed' : 'blocked', [], [targetOperation.id], remote.error ?? {
     code: 'PLATFORM_OPERATION_RECOVERY_UNKNOWN', message: 'Platform operation outcome remains unknown', retryable: true
   });
+  if (verification.verified) {
+    const failure = resolveRecoveryWarning(task, targetOperation.id, verification.verified.warningId);
+    if (failure) return failure;
+  }
   return result('applied', [targetOperation.id], [], null, remote.warnings ?? []);
 }
 
@@ -512,8 +531,10 @@ function recoveryHeadSucceeded(last: RecoveryResult | null): boolean {
   return Boolean(last && (last.recovered.length > 0 || last.status === 'applied' || last.status === 'no-op'));
 }
 
-function selectedHeadMismatch(candidates: ReturnType<typeof recoveryCandidates>, selection: 'required' | 'deferred' | 'all'): boolean {
-  return selection !== 'all' && candidates[0]?.dependency !== selection;
+function selectedHeadMismatch(candidates: ReturnType<typeof recoveryCandidates>, selection: 'required' | 'deferred' | 'all', options: RecoveryOptions): boolean {
+  const head = candidates[0];
+  if (selection === 'required' && options.allowDeferredTask && head?.kind === 'task-comment' && head.target === 'task') return false;
+  return selection !== 'all' && head?.dependency !== selection;
 }
 
 function initialRecoveryState(taskRef: string, options: RecoveryOptions): { task: ResolvedTask; candidates: ReturnType<typeof recoveryCandidates> } | { failure: RecoveryResult } {
@@ -547,7 +568,7 @@ async function recoverNextHead(
   if (!Array.isArray(candidates)) return { done: true, warnings, failure: result(candidates.status, recovered, [...candidates.pending], candidates.error, warnings) };
   const head = candidates[0];
   if (!head) return { done: true, warnings };
-  if (selectedHeadMismatch(candidates, selection)) return { done: true, warnings, failure: result('blocked', recovered, candidates.map((operation) => operation.id), {
+  if (selectedHeadMismatch(candidates, selection, options)) return { done: true, warnings, failure: result('blocked', recovered, candidates.map((operation) => operation.id), {
     code: 'PLATFORM_OPERATION_RECOVERY_PENDING', message: 'The first unresolved platform operation belongs to another recovery selection', retryable: true
   }, warnings) };
   const retry = await retryRecoveryHead(taskRef, selection, options, attemptLimit, recovered, warnings);

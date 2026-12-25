@@ -406,7 +406,7 @@ const implementSyncCases = [
     comments(taskContent: string, artifactContent: string) {
       return [
         { body: buildArtifactComment(taskId, "code.md", "实现报告", artifactContent) },
-        { body: buildTaskComment(taskId, taskContent, { rawBody: true }) }
+        { body: buildTaskComment(taskId, taskContent.replace("## 需求", "## 需求\n\nDifferent task content.")), user: { login: "fixture-user" } }
       ];
     },
     assertResult(result: Awaited<ReturnType<typeof runValidator>>) {

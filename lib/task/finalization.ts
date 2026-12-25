@@ -115,6 +115,7 @@ type TaskCommentSyncOutcome = Readonly<{
   step: TaskFinalizationStep;
   changed: boolean;
   error: FinalizationError | null;
+  handoff?: boolean;
 }>;
 
 type TaskFinalizationResult = Readonly<{
@@ -730,9 +731,11 @@ async function completeTaskCommentSync(
       receipt,
       projection: input.refreshProjection?.() ?? input.projection
     });
-    return { ...retry, changed: result.changed || retry.changed };
+    return { ...retry, changed: result.changed || retry.changed,
+      handoff: retry.handoff || result.operations.some((operation) => operation.reasonCode === 'TASK_COMMENT_HANDOFF') };
   }
-  return { receipt, step: skipped ? { ...step, status: 'skipped' } : step, changed: result.changed, error: null };
+  return { receipt, step: skipped ? { ...step, status: 'skipped' } : step, changed: result.changed, error: null,
+    handoff: result.operations.some((operation) => operation.reasonCode === 'TASK_COMMENT_HANDOFF') };
 }
 
 function failTaskCommentSync(
@@ -1233,7 +1236,7 @@ async function finishPreparation(taskId: string, request: TaskFinalizationReques
     ? { status: 'no-op', changed: false, error: null }
     : { status: 'skipped', changed: false, error: null };
 
-  const summary = receipt.summary === 'pending'
+  let summary = receipt.summary === 'pending'
     ? await syncPendingSummary({ repoRoot, taskId, agent: request.agent, receipt, commentSync })
     : { receipt, step: { status: 'no-op', changed: false, error: null }, changed: false, error: null };
   receipt = summary.receipt;
@@ -1252,6 +1255,13 @@ async function finishPreparation(taskId: string, request: TaskFinalizationReques
     changed = changed || finalComment.changed;
     if (finalComment.error) {
       return terminalResult(taskId, receipt, { backfill: backfillResult, lifecycle: lifecycleResult, taskComment, verification, summary: summary.step }, changed, finalComment.error);
+    }
+    if (finalComment.handoff && receipt.summary === 'done') {
+      receipt = updateReceipt(repoRoot, receipt, { summary: 'pending' });
+      summary = await syncPendingSummary({ repoRoot, taskId, agent: request.agent, receipt, commentSync });
+      receipt = summary.receipt;
+      changed = changed || summary.changed;
+      if (summary.error) return terminalResult(taskId, receipt, { backfill: backfillResult, lifecycle: lifecycleResult, taskComment, verification, summary: summary.step }, changed, summary.error);
     }
   }
   return preparedResult(taskId, receipt, { backfill: backfillResult, lifecycle: lifecycleResult, taskComment, verification, summary: summary.step }, changed);

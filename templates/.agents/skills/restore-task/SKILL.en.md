@@ -52,7 +52,7 @@ Rules:
 - when `{task-id}` was omitted, infer it from the task comment marker first
 - if you cannot determine a unique task-id, stop and tell the user
 - ignore `summary` marker comments because they are complete-task aggregate output rather than restorable local task files
-- use the `task` comment only for the current projection and snapshot identity; the controlled recovery core validates `recovery-action`, `recovery-prepare`, and `recovery-commit` comments and reconstructs the complete `task.md`
+- the controlled recovery core selects the current `task` snapshot and rebuilds activity from validated metadata across the task, artifact, and summary comments
 - map `{file-stem}` back to filenames:
   - `task` -> `task.md`
   - `analysis` / `analysis-r{N}` -> matching `.md`
@@ -68,8 +68,8 @@ Rules:
 Read `.agents/rules/issue-sync.md` before executing this step.
 
 For each file:
-- collect its single comment or chunked comments
-- do not reverse the projected task comment directly into `task.md`; the complete task content must come from a recovery commit matching the current projection
+- collect single or chunked artifact comments; let the recovery core select the authoritative task snapshot
+- reconstruct the task projection and validated activity metadata without inventing missing records
 - when a chunk marker includes part and total indexes, sort by part and verify the set is complete
 - extract the file body by removing the hidden marker, heading, and footer
 - concatenate chunk bodies into the final file content
