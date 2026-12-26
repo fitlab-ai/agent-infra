@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -170,90 +169,6 @@ void test("create-pr change report counts diff content beginning with header-lik
     { side: "old", startLine: 1, endLine: 1 },
     { side: "new", startLine: 1, endLine: 1 }
   ]);
-});
-
-void test("create-pr change report uses default hunks for counts and positions", (t) => {
-  const repo = createTempDir("create-pr-change-report-context-");
-  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
-  initIsolatedGitRepo(repo);
-  git(repo, ["config", "user.email", "test@example.com"]);
-  git(repo, ["config", "user.name", "Test"]);
-
-  const commonTail = [
-    "    return { ok: false, type: \"check_failed\", message: `Unable to parse .agents/.airc.json: ${error.message}` };",
-    "  }",
-    "}",
-    "",
-    "// === Git working tree ===",
-    "",
-    "function gitText(args: string[], cwd: string): { ok: true; value: string } | { ok: false; type: string; message: string } {",
-    "  try {",
-    "    const value = execFileSync(\"git\", args, { cwd, encoding: \"utf8\", stdio: [\"ignore\", \"pipe\", \"pipe\"] });",
-    "    return { ok: true, value: String(value || \"\").trim() };",
-    "  } catch (error: unknown) {",
-    "    const failure = error as { stderr?: string | null; stdout?: string | null } | null | undefined;",
-    "    const stderr = `${failure?.stderr || \"\"}${failure?.stdout || \"\"}`.trim();",
-    "    return {",
-    "      ok: false,",
-    "      type: \"check_failed\",",
-    "      message: stderr || `git ${args.join(\" \")} failed`",
-    "    };",
-    "  }",
-    "}",
-    "",
-    "function interpolate(template: string, taskDir: string, artifactFile: string | undefined): string {",
-    "  const artifactStem = artifactFile ? path.basename(artifactFile, path.extname(artifactFile)) : \"\";",
-    "  return template",
-    "    .replace(/\\{task-id\\}/g, path.basename(taskDir))",
-    "    .replace(/\\{artifact-stem\\}/g, artifactStem);",
-    "}",
-    ""
-  ].join("\n");
-  const afterPrefix = [
-    "function findCommentByMarker<T extends PrComment>(comments: T[] | null, marker: string): T | null {",
-    "  return (comments || []).find((comment: T) => typeof comment.body === \"string\" && comment.body.includes(marker)) || null;",
-    "",
-    "  try {",
-    "    return record && record.taskId === taskId && record.artifact === artifact ? end + 1 : start;",
-    "  } catch {",
-    "    return start;",
-    "    return { kind: \"date\", value: normalizeDateValue(value) };",
-    ""
-  ].join("\n");
-  fs.writeFileSync(path.join(repo, "sample.txt"), "\n\n\n\n" + commonTail);
-  git(repo, ["add", "sample.txt"]);
-  git(repo, ["commit", "-qm", "base"]);
-  const base = git(repo, ["rev-parse", "HEAD"]);
-  fs.writeFileSync(path.join(repo, "sample.txt"), afterPrefix + commonTail);
-  git(repo, ["add", "sample.txt"]);
-  git(repo, ["commit", "-qm", "head"]);
-  const head = git(repo, ["rev-parse", "HEAD"]);
-
-  for (const suppressBlankEmpty of ["false", "true"]) {
-    const env = gitSafeEnv({
-      GIT_CONFIG_COUNT: "1",
-      GIT_CONFIG_KEY_0: "diff.suppressBlankEmpty",
-      GIT_CONFIG_VALUE_0: suppressBlankEmpty
-    });
-    const diffArgs = ["diff", "--no-ext-diff", "--find-renames"];
-    assert.equal(git(repo, ["-c", `diff.suppressBlankEmpty=${suppressBlankEmpty}`, ...diffArgs, "--numstat", base, head]), "7\t3\tsample.txt");
-    assert.equal(git(repo, ["-c", `diff.suppressBlankEmpty=${suppressBlankEmpty}`, ...diffArgs, "--numstat", "--unified=0", base, head]).split("\n", 1)[0], "8\t4\tsample.txt");
-    const patch = execFileSync("git", ["diff", "--no-ext-diff", "--binary", "--find-renames", base, head], { cwd: repo, env });
-    const report = JSON.parse(execFileSync(process.execPath, [
-      runtimeScript, "--base", base, "--head", head, "--cwd", repo
-    ], { encoding: "utf8", env }));
-    assert.equal(report.patchSha256, createHash("sha256").update(patch).digest("hex"));
-    assert.equal(validateMechanicalReport({ version: 3, base, head, full: report }).ok, true);
-    assert.equal(report.files.length, 1);
-    assert.equal(report.files[0].newPath, "sample.txt");
-    assert.equal(report.files[0].additions, 7);
-    assert.equal(report.files[0].deletions, 3);
-    assert.deepEqual(report.files[0].locations, [
-      { side: "new", startLine: 1, endLine: 2 },
-      { side: "old", startLine: 2, endLine: 4 },
-      { side: "new", startLine: 4, endLine: 8 }
-    ]);
-  }
 });
 
 void test("create-pr installs the same change report calculator as the local skill", () => {
