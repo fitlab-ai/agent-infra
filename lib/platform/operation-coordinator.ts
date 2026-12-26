@@ -1,5 +1,5 @@
 import { recoverPlatformOperations } from '../task/platform-operation-recovery.ts';
-import { recordPlatformOperation } from '../task/platform-operation-journal.ts';
+import { readPlatformOperationJournal, recordPlatformOperation } from '../task/platform-operation-journal.ts';
 import type { PlatformError } from './types.ts';
 import type { CoordinateInput, OperationResult } from './operation-coordination-types.ts';
 
@@ -61,6 +61,20 @@ function persistOperationOutcome<T extends OperationResult>(input: CoordinateInp
 }
 
 async function coordinatePlatformWrite<T extends OperationResult>(input: CoordinateInput<T>): Promise<T> {
+  if (input.operation.kind === 'task-comment') {
+    try {
+      const unresolved = readPlatformOperationJournal(input.operation.taskRef, input.operation.cwd).operations.some((operation) =>
+        operation.kind === 'task-comment' && operation.target === input.operation.target
+        && (operation.state === 'pending' || operation.state === 'unknown'));
+      if (unresolved) return input.block({
+        code: 'PLATFORM_OPERATION_OUTCOME_UNKNOWN',
+        message: 'A previous task comment operation must be verified before another write',
+        retryable: true
+      });
+    } catch (error) {
+      return input.persistenceFailure(persistenceError(error, 'PLATFORM_OPERATION_JOURNAL_READ_FAILED', 'Unable to inspect previous task comment operations'));
+    }
+  }
   const queued = queuePlatformWrite(input);
   if (typeof queued !== 'string') return queued;
   const { drained } = await drainPreviousOperations(input, queued);

@@ -15,6 +15,9 @@ import { inspectPlatformCommentOperation } from '../../../lib/platform/issue-com
 import { createPlatformPullRequest } from '../../../lib/platform/pull-requests.ts';
 import { createGitHubClient } from '../../../lib/platform/providers/github-client.ts';
 import type { GitHubClient } from '../../../lib/platform/providers/github-client.ts';
+import { syncPlatformComment } from '../../../lib/platform/coordinated-writes.ts';
+import { applyTaskFinalization, readTaskFinalizationReceipt, type TaskFinalizationOptions } from '../../../lib/task/finalization.ts';
+import { platformResult } from '../../../lib/platform/types.ts';
 
 function factLine(fact: ReturnType<typeof buildUnboundFact> | ReturnType<typeof buildBoundFact>): string {
   return `pr_delivery_fact: ${JSON.stringify(encodePrDeliveryFact(fact))}`;
@@ -314,6 +317,69 @@ function createFixture(fact: ReturnType<typeof buildUnboundFact> | ReturnType<ty
   return { root, taskId, taskDir, headSha, pr, calls, counter, env };
 }
 
+void test('fresh handoff creates a PR and finalizes with idempotent replay', async () => {
+  const f = createFixture();
+  const commentsPath = path.join(f.root, 'comments.json');
+  fs.writeFileSync(commentsPath, '[]');
+  fs.writeFileSync(path.join(taskWorkspaceRoot(f.root), 'active', '.short-ids.json'), JSON.stringify({ version: 1, ids: { '01': f.taskId } }));
+  const env = { ...f.env, GH_FAKE_COMMENTS_PATH: commentsPath, GH_FAKE_ISSUE_NUMBER: '7', GH_FAKE_CREATED_HEAD_SHA: f.headSha };
+  const source = (args: string[], author: string) => spawnSync(process.execPath, ['--experimental-strip-types', filePath('bin/internal-cli.ts'), ...args], {
+    cwd: f.root, env: gitSafeEnv({ ...env, GH_FAKE_USER: author, GH_FAKE_COMMENT_USER: author }), encoding: 'utf8'
+  });
+  try {
+    for (const author of ['author-a', 'author-b']) {
+      const result = source(['platform-comment', 'sync', f.taskId, '--kind', 'task', '--agent', 'codex'], author);
+      assert.equal(result.status, 0, result.stderr || result.stdout);
+    }
+    const [original] = JSON.parse(fs.readFileSync(commentsPath, 'utf8'));
+    const createArgs = ['platform-pr', 'create', f.taskId, '--agent', 'codex', '--base', 'main', '--head', 'feature', '--title-file', 'title.txt', '--body-file', 'body.md'];
+    const created = source(createArgs, 'author-b');
+    assert.equal(created.status, 0, created.stderr || created.stdout);
+    assert.equal(JSON.parse(created.stdout).creation.kind, 'created');
+    const content = { taskId: f.taskId, title: 'Task delivery', summary: 'Delivered summary.', artifacts: [], verification: { state: 'not-run', detail: 'Final verification has not run yet.' } };
+    fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), JSON.stringify({ taskId: f.taskId, content, contentSha256: createHash('sha256').update(JSON.stringify(content)).digest('hex') }));
+    const client = createGitHubClient({ retryDelaysMs: [], runner(args, options) {
+      const child = spawnSync(process.execPath, [JSON.parse(f.env.AGENT_INFRA_GH_ARGS_JSON)[0], ...args], {
+        cwd: options.cwd, input: options.input, encoding: 'utf8', env: gitSafeEnv({ ...env, GH_FAKE_USER: 'author-b', GH_FAKE_COMMENT_USER: 'author-b' })
+      });
+      return { status: child.status, stdout: child.stdout || '', stderr: child.stderr || '', error: child.error };
+    } });
+    const opts: TaskFinalizationOptions = {
+      repoRoot: f.root,
+      backfill: () => Promise.resolve(platformResult('no-op') as any),
+      verify: () => Promise.resolve({ status: 'pass' as const, changed: false, event: 'complete-task.completed' as const, requestRef: f.taskId, taskId: f.taskId, taskDir: f.taskDir, taskState: 'completed' as const, skill: 'complete-task', mode: 'gate', artifact: null, invocations: [], error: null }),
+      commentSync: (taskRef: string, options: Parameters<typeof syncPlatformComment>[1]) => syncPlatformComment(taskRef, { ...options, client }),
+      issueSync: () => Promise.resolve(platformResult('no-op', { capabilities: { authenticated: true, comment: true, triage: true, push: true, admin: false }, issue: { identity: { kind: 'number', value: 7 }, body: 'Issue requirements', issueType: 'Task', fields: {} }, operations: ['requirements', 'issue-type', 'fields'].map((name) => ({ name, status: 'no-op' as const, reasonCode: null })) } as any) as any),
+      issueInspect: () => Promise.resolve(platformResult('no-op', { issue: { identity: { kind: 'number', value: 7 }, body: 'Issue requirements', issueType: 'Task', fields: {} } } as any) as any)
+    };
+    const result = await applyTaskFinalization({ taskRef: f.taskId, intent: 'complete', agent: 'codex' }, opts);
+    assert.equal(result.status, 'completed', JSON.stringify(result));
+    const comments = JSON.parse(fs.readFileSync(commentsPath, 'utf8'));
+    assert.deepEqual(comments[0], original);
+    assert.equal(comments.at(-1).body.split('\n')[0], `<!-- sync-issue:${f.taskId}:summary -->`);
+    assert.equal(readTaskFinalizationReceipt(f.root, f.taskId)?.summary, 'done');
+    assert.equal(readTaskFinalizationReceipt(f.root, f.taskId)?.taskComment, 'done');
+    const callsBeforeRecovery = fs.readFileSync(f.calls, 'utf8').length;
+    const commentsBeforeRecovery = fs.readFileSync(commentsPath, 'utf8');
+    const journalBeforeRecovery = readPlatformOperationJournal(f.taskId, f.root);
+    const receiptBeforeRecovery = readTaskFinalizationReceipt(f.root, f.taskId);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const replay = source(['task-platform-recovery', f.taskId, 'recover', '--agent', 'codex'], 'author-b');
+      assert.equal(replay.status, 0, replay.stderr || replay.stdout);
+      assert.equal(JSON.parse(replay.stdout).status, 'no-op');
+      assert.equal(fs.readFileSync(commentsPath, 'utf8'), commentsBeforeRecovery);
+      assert.deepEqual(readPlatformOperationJournal(f.taskId, f.root), journalBeforeRecovery);
+      assert.deepEqual(readTaskFinalizationReceipt(f.root, f.taskId), receiptBeforeRecovery);
+    }
+    const recoveryCalls = fs.readFileSync(f.calls, 'utf8').slice(callsBeforeRecovery).trim().split('\n').filter(Boolean)
+      .map((line) => JSON.parse(line) as string[]);
+    assert.equal(recoveryCalls.some((args) => args.some((arg) => /\/comments(?:\/\d+)?$/.test(arg))
+      && args.some((arg) => ['POST', 'PATCH', 'DELETE'].includes(arg))), false);
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
 void test('platform-pr create reports accepted, replay, and uncertain POST outcomes', () => {
   const createdFixture = createFixture();
   try {
@@ -488,7 +554,7 @@ void test('recovery replays a rebased PR bind before the queued comment without 
     recordPlatformOperation({ taskRef: f.taskId, cwd: f.root, ...later, dependency: 'deferred', state: 'queued' });
     const comments = path.join(f.root, 'comments.json');
     fs.writeFileSync(comments, '[]');
-    const withComments = { ...f, env: { ...f.env, GH_FAKE_COMMENTS_PATH: comments, GH_FAKE_COMMENT_USER: 'test-user' } };
+    const withComments = { ...f, env: { ...f.env, GH_FAKE_COMMENTS_PATH: comments, GH_FAKE_USER: 'test-user', GH_FAKE_COMMENT_USER: 'test-user' } };
     fs.writeFileSync(f.calls, '');
     const recovery = recover(withComments);
     assert.equal(recovery.status, 0, recovery.stdout || recovery.stderr);

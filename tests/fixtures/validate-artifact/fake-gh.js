@@ -303,10 +303,7 @@ if (args[0] === "api" && args[1] && /repos\/[^/]+\/[^/]+\/issues\/\d+\/comments$
     ? JSON.parse(fs.readFileSync(inputPath === "-" ? 0 : inputPath, "utf8"))
     : {};
   const nextId = comments.reduce((max, comment) => Math.max(max, Number(comment.id || 0)), 0) + 1;
-  const comment = { id: nextId, body: payload.body || "" };
-  if (process.env.GH_FAKE_COMMENT_USER) {
-    comment.user = { login: process.env.GH_FAKE_COMMENT_USER };
-  }
+  const comment = { id: nextId, body: payload.body || "", user: { login: process.env.GH_FAKE_COMMENT_USER || process.env.GH_FAKE_USER || "fixture-user" } };
 
   comments.push(comment);
   if (commentsPath) {

@@ -17,9 +17,12 @@ import { planInLabelUpdate, validateInLabelMapping } from "./in-label-sync.ts";
 import { readPrDeliveryFact } from "../task/pr-delivery-fact.ts";
 import { providerError, providerOperationContext, resourceIdentityNumber, unsupportedProviderOperation } from "./provider-bridge.ts";
 import { taskIssueIdentity } from "./task-identities.ts";
-import { MARKERS, renderTaskCommentResult } from "./issue-comments.ts";
+import { MARKERS, renderTaskCommentResult, selectIssueSummary } from "./issue-comments.ts";
+import { selectTaskComment } from "./task-comment-selection.ts";
+import { parseActivityRecoveryMetadata } from "./activity-recovery.ts";
 import {
   canonicalizeCommentBody,
+  commentFooterIndex,
 } from "./comment-safety.ts";
 
 const CHECK_TYPE = "platform-sync";
@@ -58,7 +61,7 @@ type SyncContext = CheckInput & {
 };
 type AuditContext = SyncContext & { audit: PlatformAuditPolicy };
 type IssueFields = { pinnedNames: Set<string>; values: Map<string, { kind: string; value: string | number | null }> };
-type IssueComment = { id: string; body: string; createdSequence: number | null };
+type IssueComment = { id: string; body: string; createdSequence: number | null; user?: { login?: string } };
 type PrComment = { id: string; body: string };
 type RemoteData = {
   issue: { state: string; labels: { name: string }[]; body: string; milestone: { title: string } | null } | null;
@@ -268,7 +271,7 @@ async function fetchRemoteData(context: SyncContext, shared: VerificationShared)
   const changeRequest = facts.value.changeRequest;
   return {
     issue: issueData.issue,
-    comments: facts.value.comments.map((comment: { id: string; body: string; createdSequence: number | null }) => ({ id: comment.id, body: comment.body, createdSequence: comment.createdSequence })),
+    comments: facts.value.comments.map((comment) => ({ id: comment.id, body: comment.body, createdSequence: comment.createdSequence, user: comment.author?.name ? { login: comment.author.name } : undefined })),
     prComments: prComments.value,
     prLabels: changeRequest?.labels || null,
     issueType: issueData.issueType,
@@ -429,7 +432,13 @@ function checkCommentMarker(context: AuditContext, remoteData: RemoteData, share
     return infoResult('Issue comment-marker audit is not applicable because no marker is configured');
   }
 
-  const comment = findCommentByMarker(remoteData.comments, context.marker);
+  const taskMarker = MARKERS.task(context.task.metadata.id!);
+  const selected = context.marker === taskMarker ? selectTaskComment(remoteData.comments, context.task.metadata.id!, context.issueIdentity) : null;
+  if (selected && !selected.ok) return shared.failResult(CHECK_TYPE, selected.message, "check_failed");
+  const summary = context.marker === MARKERS.summary(context.task.metadata.id!)
+    ? selectIssueSummary(remoteData.comments, context.marker) : null;
+  if (summary && !summary.ok) return shared.failResult(CHECK_TYPE, 'Summary comment identity or ordering is ambiguous', "check_failed");
+  const comment = selected ? selected.comment : summary ? summary.comment : findCommentByMarker(remoteData.comments, context.marker);
   if (comment) {
     if (context.marker === MARKERS.summary(context.task.metadata.id!)) {
       const managed = remoteData.comments.filter((candidate: IssueComment) => {
@@ -568,7 +577,7 @@ function checkCommentContent(context: AuditContext, remoteData: RemoteData, shar
   let commentContent: string;
   try {
     const localCanonical = canonicalizeCommentBody(fs.readFileSync(context.artifactPath, "utf8"));
-    const commentCanonical = canonicalizeCommentBody(extractCommentBody(comment?.body || ""));
+    const commentCanonical = canonicalizeCommentBody(extractCommentBody(comment?.body || "", context.marker, context.task.metadata.id!, context.artifactFile));
     if (!localCanonical.ok) {
       return hardResult(shared.failResult(CHECK_TYPE,
         `Comment content cannot be canonicalized for '${path.basename(context.artifactPath, path.extname(context.artifactPath))}': ${localCanonical.error.message}`,
@@ -610,14 +619,6 @@ function checkTaskCommentContent(context: AuditContext, remoteData: RemoteData, 
     return infoResult('Task comment-content audit is not enabled for this workflow');
   }
   const taskMarker = `<!-- sync-issue:${context.task.metadata.id}:task -->`;
-  const comment = findCommentByMarker(remoteData.comments, taskMarker);
-  if (!comment) {
-    return shared.failResult(CHECK_TYPE,
-      `Expected comment marker '${taskMarker}' not found on Issue #${context.issueNumber}`,
-      "check_failed"
-    );
-  }
-
   let renderedTask: { body: string; byteLength: number };
   try {
     renderedTask = renderTaskCommentResult(
@@ -631,8 +632,13 @@ function checkTaskCommentContent(context: AuditContext, remoteData: RemoteData, 
   if (renderedTask.byteLength > 60_000) {
     return hardResult(shared.failResult(CHECK_TYPE, "Task comment exceeds the platform byte limit", "check_failed"));
   }
-  const expectedBody = shared.normalizeContent(extractCommentBody(renderedTask.body));
-  const commentBody = shared.normalizeContent(extractCommentBody(comment.body || ""));
+  const selected = selectTaskComment(remoteData.comments, context.task.metadata.id!, context.issueIdentity);
+  if (!selected.ok) return shared.failResult(CHECK_TYPE, selected.message, "check_failed");
+  const comment = selected.comment;
+  if (!comment) return shared.failResult(CHECK_TYPE,
+    `Expected comment marker '${taskMarker}' not found on Issue #${context.issueNumber}`, "check_failed");
+  const expectedBody = shared.normalizeContent(extractCommentBody(renderedTask.body, taskMarker, context.task.metadata.id!));
+  const commentBody = shared.normalizeContent(extractCommentBody(comment.body || "", taskMarker, context.task.metadata.id!));
 
   if (expectedBody === commentBody) {
     return shared.passResult(CHECK_TYPE, `Task comment content matches Issue #${context.issueNumber}`);
@@ -886,66 +892,36 @@ function findCommentByMarker<T extends PrComment>(comments: T[] | null, marker: 
   return (comments || []).find((comment: T) => typeof comment.body === "string" && comment.body.includes(marker)) || null;
 }
 
-function isGeneratedMarkerLine(line: string): boolean {
-  return line.startsWith("<!--") && line.endsWith("-->");
+function metadataEnd(lines: string[], start: number, taskId: string, artifact?: string): number {
+  if (!/^<details><summary>[^<]*<\/summary>$/.test(lines[start] || "")) return start;
+  const end = lines.indexOf("</details>", start + 1);
+  if (end < 0) return start;
+  const block = lines.slice(start, end + 1).join("\n");
+  if ((block.match(/<!-- activity-recovery:v1:/g) || []).length !== 1) return start;
+  try {
+    const record = parseActivityRecoveryMetadata(block);
+    return record && record.taskId === taskId && record.artifact === artifact ? end + 1 : start;
+  } catch {
+    return start;
+  }
 }
 
-function skipCommentBodyPrefix(lines: string[]): number {
-  let start = 0;
-  while (start < lines.length && (lines[start]!.trim() === "" || isGeneratedMarkerLine(lines[start]!.trim()))) {
-    start += 1;
-  }
-
-  if (start < lines.length && lines[start]!.startsWith("## ")) {
-    start += 1;
-  }
-
-  while (start < lines.length && lines[start]!.trim() === "") {
-    start += 1;
-  }
-
-  if (start < lines.length && (/^> \*\*.+\*\* · .+$/.test(lines[start]!.trim()) || /^> 任务同步 · .+$/.test(lines[start]!.trim()))) {
-    start += 1;
-  }
-
-  while (start < lines.length && lines[start]!.trim() === "") {
-    start += 1;
-  }
-
-  return start;
-}
-
-function extractCommentBody(commentBody: string): string {
-  const lines = String(commentBody || "").split(/\r?\n/);
-  let start = skipCommentBodyPrefix(lines);
-
-  if (lines[start]?.trim() === "<details><summary>恢复元数据</summary>") {
-    const metadataEnd = lines.indexOf("</details>", start + 1);
-    if (metadataEnd >= 0) {
-      start = metadataEnd + 1;
-      while (start < lines.length && lines[start]!.trim() === "") {
-        start += 1;
-      }
-    }
-  }
-
-  let end = lines.length;
-  for (let index = lines.length - 1; index >= start; index -= 1) {
-    const trimmed = lines[index]!.trim();
-    if (trimmed === "") {
-      continue;
-    }
-
-    if (/^\*.*\*$/.test(trimmed)) {
-      end = index;
-      if (end > start && lines[end - 1]!.trim() === "---") {
-        end -= 1;
-      }
-    }
-    break;
-  }
-
-  return lines.slice(start, end).join("\n");
+function extractCommentBody(commentBody: string, marker: string, taskId: string, artifact?: string): string {
+  const body = String(commentBody || "").replace(/\r\n/g, "\n");
+  const lines = body.split("\n");
+  if (lines[0] !== marker || !lines[1]?.startsWith("## ")) return body;
+  let start = 2;
+  while (lines[start] === "") start += 1;
+  if (!lines[start]?.startsWith("> ") || !lines[start]?.endsWith(` · ${taskId}`)) return body;
+  start += 1;
+  while (lines[start] === "") start += 1;
+  start = metadataEnd(lines, start, taskId, artifact);
+  while (lines[start] === "") start += 1;
+  const footer = commentFooterIndex(body, taskId);
+  const prefix = lines.slice(0, start).join("\n").length + 1;
+  let content = body.slice(prefix, footer >= 0 ? footer : undefined);
+  if (!artifact) content = content.replace(/^(<details><summary>)[^<]*(<\/summary>\n\n```yaml\n---\n[\s\S]*?\n---\n```\n\n<\/details>)/, "$1$2");
+  return content;
 }
 
 function loadProjectLanguage(shared: VerificationShared): string {

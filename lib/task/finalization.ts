@@ -1233,28 +1233,31 @@ async function finishPreparation(taskId: string, request: TaskFinalizationReques
     ? { status: 'no-op', changed: false, error: null }
     : { status: 'skipped', changed: false, error: null };
 
-  const summary = receipt.summary === 'pending'
-    ? await syncPendingSummary({ repoRoot, taskId, agent: request.agent, receipt, commentSync })
-    : { receipt, step: { status: 'no-op', changed: false, error: null }, changed: false, error: null };
-  receipt = summary.receipt;
-  changed = changed || summary.changed;
-  if (summary.error) {
-    receipt = reconcileWarningProjection(repoRoot, taskId, receipt);
-    return terminalResult(taskId, receipt, { backfill: backfillResult, lifecycle: lifecycleResult, taskComment, verification, summary: summary.step }, changed, summary.error);
-  }
-  receipt = reconcileWarningProjection(repoRoot, taskId, receipt);
-  if (receipt.taskComment === 'pending') {
-    const finalComment = await syncPendingTaskComment({
-      repoRoot, taskId, agent: request.agent, receipt, projection: currentProjection(), refreshProjection: currentProjection, commentSync
-    });
-    receipt = finalComment.receipt;
-    taskComment = finalComment.step;
-    changed = changed || finalComment.changed;
-    if (finalComment.error) {
-      return terminalResult(taskId, receipt, { backfill: backfillResult, lifecycle: lifecycleResult, taskComment, verification, summary: summary.step }, changed, finalComment.error);
+  let summary: TaskFinalizationStep = { status: 'no-op', changed: false, error: null };
+  while (receipt.taskComment === 'pending' || receipt.summary === 'pending') {
+    if (receipt.taskComment === 'pending') {
+      if (receipt.summary === 'done') receipt = updateReceipt(repoRoot, receipt, { summary: 'pending' });
+      const finalComment = await syncPendingTaskComment({
+        repoRoot, taskId, agent: request.agent, receipt, projection: currentProjection(), refreshProjection: currentProjection, commentSync
+      });
+      receipt = finalComment.receipt;
+      taskComment = finalComment.step;
+      changed = changed || finalComment.changed;
+      if (finalComment.error) return terminalResult(taskId, receipt, { backfill: backfillResult, lifecycle: lifecycleResult, taskComment, verification, summary }, changed, finalComment.error);
+    }
+    if (receipt.summary === 'pending') {
+      const finalSummary = await syncPendingSummary({ repoRoot, taskId, agent: request.agent, receipt, commentSync });
+      receipt = finalSummary.receipt;
+      summary = finalSummary.step;
+      changed = changed || finalSummary.changed;
+      if (finalSummary.error) {
+        receipt = reconcileWarningProjection(repoRoot, taskId, receipt);
+        return terminalResult(taskId, receipt, { backfill: backfillResult, lifecycle: lifecycleResult, taskComment, verification, summary }, changed, finalSummary.error);
+      }
+      receipt = reconcileWarningProjection(repoRoot, taskId, receipt);
     }
   }
-  return preparedResult(taskId, receipt, { backfill: backfillResult, lifecycle: lifecycleResult, taskComment, verification, summary: summary.step }, changed);
+  return preparedResult(taskId, receipt, { backfill: backfillResult, lifecycle: lifecycleResult, taskComment, verification, summary }, changed);
 }
 
 async function prepareTaskFinalizationCore(

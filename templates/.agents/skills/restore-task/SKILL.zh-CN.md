@@ -67,7 +67,7 @@ description: >
 执行本步骤前先读取 `.agents/rules/issue-sync.md`。
 
 对每个文件执行：
-- 收集单条评论或分片评论
+- 对 artifact 收集单条评论或分片评论；task 评论交由 recovery core 选择权威快照
 - 从 task 评论恢复当前任务投影，再只从通过校验的 artifact 恢复元数据重建活动日志；不得根据缺失记录推测过程状态
 - 如分片标记中存在 part 和 total 序号，按 part 升序排序并校验分片完整
 - 从评论正文中提取文件内容，去掉隐藏标记、标题、恢复元数据和页脚

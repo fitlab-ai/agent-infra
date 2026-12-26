@@ -37,9 +37,9 @@ agent-infra-internal platform-comment sync <task-ref> \
 - 生命周期验证把 Issue Type、milestone、labels、需求锚点和非关键评论作为平台审计。每条审计保留 check id、原始状态、reason 和 action；缺失、权限不足或值不一致不会阻塞 gate。身份歧义、协议冲突、实际写入失败和写后状态未知仍为硬失败。
 - task 评论保持 `<details>` frontmatter 可逆格式，只同步确定性的当前任务投影，并折叠保留创建任务、人工决策等关联动作。artifact 评论在正文前折叠显示该产物动作及其提交记录；交付摘要保留创建 PR 与完成任务记录。每条评论的元数据可包含多条日志。恢复核心从这些元数据重建活动日志，绝不把完整 `task.md` 作为评论载荷保存。artifact 原文内联并在超过 profile 上限时使用 `artifactChunk`。
 - 长度预检与 platform verification 使用同一最终渲染正文的 UTF-8 字节数。正文超限时失败关闭；本地 `task.md` 不会被截断。
-- 恢复元数据包含动作关联的日志条目和校验摘要。restore 只接受与 task 评论同作者、任务身份匹配且校验通过的元数据；缺失或损坏的记录不得推测。
-- 相同 intent 重放必须收敛为 `no-op`；重复 marker 返回 `COMMENT_MARKER_CONFLICT` 且不写入。
-- 外部贡献者锁定统一使用 `platform-comment owner`；不同作者且无 triage 时返回 `COMMENT_OWNER_CONFLICT`。
+- 恢复元数据包含动作关联的日志条目和校验摘要。restore 从同一 Issue 中身份匹配的受控评论恢复通过校验的活动；不同于原快照作者的活动来源须符合提供商的仓库关联验证规则。当前关联不证明历史权限；缺失或损坏的记录不得推测。
+- 相同 intent 重放必须收敛为 `no-op`；任务快照按精确 marker、作者、创建顺序和任务事实选择，真正重复或冲突时返回 `COMMENT_MARKER_CONFLICT` 且不写入。
+- `platform-comment owner` 验证任务身份与当前评论能力；正常作者变化保留旧评论并允许合法续写。
 
 ## 降级与告警
 

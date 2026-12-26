@@ -23,6 +23,7 @@ import {
 } from './provider-bridge.ts';
 import { resourceIdentityNumber } from './resource-identity.ts';
 import { taskIssueIdentity, taskIssueIdentityError } from './task-identities.ts';
+import { selectTaskComment } from './task-comment-selection.ts';
 import {
   recordForArtifact,
   recordForCancel,
@@ -522,21 +523,6 @@ function markerSetError(strategy: CommentPlanStrategy, context: PlatformResult, 
   } });
 }
 
-function taskCommentOwnerError(
-  strategy: CommentPlanStrategy,
-  context: PlatformResult,
-  resource: PlatformResult['resource'],
-  existing: RemoteComment[]
-): PlatformResult | null {
-  if (strategy.kind !== 'task' || existing.length !== 1) return null;
-  const owner = existing[0]!.user?.login;
-  return owner && context.platform.currentUser && owner === context.platform.currentUser ? null : platformResult('blocked', {
-    ...contextFields(context), resource, error: {
-      code: 'COMMENT_OWNER_CONFLICT', message: owner ? `Task comment is owned by '${owner}'` : 'Task comment owner is unavailable', retryable: false
-    }
-  });
-}
-
 async function strategyValidationError(
   strategy: CommentPlanStrategy,
   context: PlatformResult,
@@ -574,6 +560,12 @@ function artifactBackfillResult(
   });
 }
 
+function changedForeignSummary(current: RemoteComment | undefined, item: RenderedChunk | undefined, user: string | null): boolean {
+  return Boolean(current?.user?.login && user && item
+    && current.user.login.toLowerCase() !== user.toLowerCase()
+    && normalizeCommentContent(current.body) !== normalizeCommentContent(item.body));
+}
+
 function repositionAuthorizationError(
   strategy: CommentPlanStrategy,
   context: PlatformResult,
@@ -593,7 +585,8 @@ function repositionAuthorizationError(
     } }),
     reposition: false
   };
-  const reposition = Boolean(strategy.summaryPosition && current && !position);
+  const changed = changedForeignSummary(current, desired[0], context.platform.currentUser ?? null);
+  const reposition = Boolean(strategy.summaryPosition && (!position || changed));
   if (!reposition || !current) return { error: null, reposition: false };
   const error = strategy.authorizeReposition
     ? strategy.authorizeReposition(current, context.platform.currentUser ?? null)
@@ -604,6 +597,39 @@ function repositionAuthorizationError(
   };
 }
 
+function selectExistingTask(strategy: CommentPlanStrategy, context: PlatformResult, resource: PlatformResult['resource'], comments: RemoteComment[]): { ok: true; existing: RemoteComment[] } | { ok: false; result: PlatformResult } {
+  let existing = comments;
+  if (!resource.identity) return { ok: false, result: platformResult('failed', { ...contextFields(context), resource, error: {
+    code: 'COMMENT_IDENTITY_UNVERIFIED', message: 'Task Issue identity is unavailable', retryable: false
+  } }) };
+  const selected = selectTaskComment(existing, strategy.taskId, resource.identity);
+  if (!selected.ok) return { ok: false, result: platformResult('failed', { ...contextFields(context), resource, error: { ...selected, retryable: false } }) };
+  existing = selected.comment ? [selected.comment] : [];
+  const currentUser = context.platform.currentUser;
+  if (selected.comment && currentUser && selected.comment.user?.login?.toLowerCase() !== currentUser.toLowerCase()) {
+    existing = [];
+  }
+  if (!currentUser) return { ok: false, result: platformResult('blocked', { ...contextFields(context), resource, error: {
+    code: 'COMMENT_IDENTITY_UNVERIFIED', message: 'Current comment author is unavailable', retryable: false
+  } }) };
+  return { ok: true, existing };
+}
+function selectExistingComments(
+  strategy: CommentPlanStrategy, context: PlatformResult, resource: PlatformResult['resource'],
+  comments: RemoteComment[], desired: RenderedChunk[]
+): { ok: true; existing: RemoteComment[] } | { ok: false; result: PlatformResult } {
+  let existing = relatedComments(comments, strategy.markerPrefix);
+  if (strategy.kind === 'task') return selectExistingTask(strategy, context, resource, existing);
+  if (strategy.kind === 'summary' && strategy.parentKind === 'issue' && existing.length > 1) {
+    const ordered = selectIssueSummary(existing, desired[0]?.marker ?? '');
+    if (!ordered.ok) return { ok: false, result: platformResult('failed', { ...contextFields(context), resource, error: {
+      code: 'COMMENT_MARKER_CONFLICT', message: 'Summary comments are ambiguous', retryable: false
+    } }) };
+    existing = ordered.comment ? [ordered.comment] : [];
+  }
+  return { ok: true, existing };
+}
+
 async function inspectCommentPlan(
   strategy: CommentPlanStrategy,
   context: PlatformResult,
@@ -611,16 +637,24 @@ async function inspectCommentPlan(
   comments: RemoteComment[],
   desired: RenderedChunk[]
 ): Promise<{ ok: true; value: CommentPlanSelection; result?: PlatformResult } | { ok: false; result: PlatformResult }> {
-  const existing = relatedComments(comments, strategy.markerPrefix);
+  const selected = selectExistingComments(strategy, context, resource, comments, desired);
+  if (!selected.ok) return selected;
+  const { existing } = selected;
   const markerError = markerSetError(strategy, context, resource, existing);
   if (markerError) return { ok: false, result: markerError };
-  const ownerError = taskCommentOwnerError(strategy, context, resource, existing);
-  if (ownerError) return { ok: false, result: ownerError };
   const validationError = await strategyValidationError(strategy, context, resource);
   if (validationError) return { ok: false, result: validationError };
   const backfill = artifactBackfillResult(strategy, context, resource, existing, desired);
   if (backfill) return { ok: true, value: { existing, byMarker: new Map(), reposition: false }, result: backfill };
   const byMarker = new Map(existing.map((comment) => [normalizeCommentContent(comment.body).split('\n', 1)[0]!, comment]));
+  if (strategy.kind === 'artifact') {
+    const markers = new Set(desired.map((item) => item.marker));
+    if (existing.some((comment) => !markers.has(normalizeCommentContent(comment.body).split('\n', 1)[0]!) && artifactOwnerConflict(strategy, comment, context))) {
+      return { ok: false, result: platformResult('blocked', { ...contextFields(context), resource, error: {
+        code: 'COMMENT_OWNER_CONFLICT', message: 'Stale comment belongs to another author', retryable: false
+      } }) };
+    }
+  }
   const reposition = repositionAuthorizationError(strategy, context, resource, comments, byMarker, desired);
   if (reposition.error) return { ok: false, result: reposition.error };
   return { ok: true, value: { existing, byMarker, reposition: reposition.reposition } };
@@ -636,6 +670,8 @@ async function repositionSummaryComment(
   operations: PlatformOperation[]
 ): Promise<PlatformResult | null> {
   if (!current) return null;
+  if (current.user?.login && context.platform.currentUser
+    && current.user.login.toLowerCase() !== context.platform.currentUser.toLowerCase()) return null;
   const deleted = loaded.provider.comments?.delete
     ? await loaded.provider.comments.delete({ context: providerOperationContext(loaded), parent,
       comment: providerResourceToken(loaded.provider, 'comment', String(current.id)),
@@ -676,6 +712,15 @@ async function observeCommentWrite(
   return { valid: false, error };
 }
 
+function matchingSummaryBody(strategy: CommentPlanStrategy, comments: RemoteComment[], item: RenderedChunk | undefined): boolean {
+  if (!item) return false;
+  const matching = comments.filter((comment) => normalizeCommentContent(comment.body).split('\n', 1)[0] === item.marker);
+  const selected = strategy.kind === 'summary' ? selectIssueSummary(matching, item.marker) : null;
+  if (selected && !selected.ok) return false;
+  const current = selected ? selected.comment : matching.length === 1 ? matching[0] : null;
+  return Boolean(current && normalizeCommentContent(current.body) === normalizeCommentContent(item.body));
+}
+
 async function verifyIssueSummaryReadback(
   strategy: CommentPlanStrategy,
   loaded: LoadedContext,
@@ -691,17 +736,14 @@ async function verifyIssueSummaryReadback(
     ...contextFields(context), resource, operations, error: after.error
   });
   const item = desired[0];
-  const matching = item
-    ? after.value.filter((comment: RemoteComment) => normalizeCommentContent(comment.body).split('\n', 1)[0] === item.marker)
-    : [];
-  if (!item || matching.length !== 1 || normalizeCommentContent(matching[0]!.body) !== normalizeCommentContent(item.body)) {
+  if (!matchingSummaryBody(strategy, after.value, item)) {
     return platformResult('blocked', { ...contextFields(context), resource, operations, error: {
       code: 'SUMMARY_BODY_READBACK_FAILED',
       message: strategy.kind === 'cancel' ? 'Remote cancellation body did not match the rendered cancellation summary' : 'Remote summary body did not match the rendered delivery summary',
       retryable: true
     } });
   }
-  if (strategy.summaryPosition && issueSummaryPosition(strategy.taskId, after.value, item.marker) !== true) {
+  if (strategy.summaryPosition && item && issueSummaryPosition(strategy.taskId, after.value, item.marker) !== true) {
     return platformResult('blocked', { ...contextFields(context), resource, operations, error: {
       code: 'SUMMARY_POSITION_UNVERIFIED', message: 'Summary comment is not provably last among task-managed comments', retryable: true
     } });
@@ -737,6 +779,20 @@ async function compensatePullRequestComment(
   };
 }
 
+async function verifyTaskCommentWrite(strategy: CommentPlanStrategy, loaded: LoadedContext, parent: ResourceIdentity, item: RenderedChunk, id: number | string): Promise<PlatformResult['error']> {
+  const after = await listedComments(loaded.provider, loaded, parent);
+  if (!after.ok) return { code: 'COMMENT_READBACK_FAILED', message: after.error.message, retryable: true };
+  const selected = selectTaskComment(after.value, strategy.taskId, parent);
+  if (!selected.ok) return { code: selected.code, message: selected.message, retryable: true };
+  if (!selected.comment || String(selected.comment.id) !== String(id)
+    || normalizeCommentContent(selected.comment.body) !== normalizeCommentContent(item.body)
+    || selected.comment.user?.login?.toLowerCase() !== loaded.context.platform.currentUser?.toLowerCase()) {
+    return { code: 'COMMENT_READBACK_FAILED', message: 'Written task comment is not the verified current snapshot', retryable: true };
+  }
+  return null;
+
+}
+
 async function verifyCommentWrite(
   strategy: CommentPlanStrategy,
   loaded: LoadedContext,
@@ -745,6 +801,7 @@ async function verifyCommentWrite(
   current: RemoteComment | undefined,
   id: number | string
 ): Promise<PlatformResult['error']> {
+  if (strategy.kind === 'task' && strategy.parentKind === 'issue') return verifyTaskCommentWrite(strategy, loaded, parent, item, id);
   if (!strategy.verifyReadback || strategy.parentKind === 'issue') return null;
   const observed = await observeCommentWrite(strategy, loaded, parent, item);
   if (observed.valid) return null;
@@ -752,6 +809,13 @@ async function verifyCommentWrite(
     return compensatePullRequestComment(strategy, loaded, parent, current, id, observed.error);
   }
   return observed.error;
+}
+
+function artifactOwnerConflict(strategy: CommentPlanStrategy, current: RemoteComment, context: PlatformResult): boolean {
+  if (strategy.kind !== 'artifact') return false;
+  const author = current.user?.login;
+  const user = context.platform.currentUser;
+  return !author || !user || author.toLowerCase() !== user.toLowerCase();
 }
 
 async function writeDesiredComments(
@@ -766,11 +830,16 @@ async function writeDesiredComments(
 ): Promise<{ ok: true; ids: Array<number | string> } | { ok: false; result: PlatformResult }> {
   const ids: Array<number | string> = [];
   for (const item of desired) {
-    const current = selection.reposition && item === desired[0] ? undefined : selection.byMarker.get(item.marker);
+    const current = selection.byMarker.get(item.marker);
     if (current && normalizeCommentContent(current.body) === normalizeCommentContent(item.body)) {
       ids.push(current.id);
       operations.push({ name: `comment:${item.marker}`, status: 'no-op', reasonCode: null });
       continue;
+    }
+    if (current && artifactOwnerConflict(strategy, current, context)) {
+      return { ok: false, result: platformResult('blocked', { ...contextFields(context), resource, error: {
+        code: 'COMMENT_OWNER_CONFLICT', message: 'Artifact comment belongs to another author', retryable: false
+      } }) };
     }
     const written = loaded.provider.comments?.write
       ? await loaded.provider.comments.write({ context: providerOperationContext(loaded), parent, body: item.body,
@@ -803,6 +872,9 @@ async function deleteStaleComments(
 ): Promise<PlatformResult | null> {
   const markers = new Set(desired.map((item) => item.marker));
   for (const stale of existing.filter((comment) => !markers.has(normalizeCommentContent(comment.body).split('\n', 1)[0]!))) {
+    if (!stale.user?.login || !context.platform.currentUser || stale.user.login.toLowerCase() !== context.platform.currentUser.toLowerCase()) {
+      return platformResult('blocked', { ...contextFields(context), resource, error: { code: 'COMMENT_OWNER_CONFLICT', message: 'Stale comment belongs to another author', retryable: false } });
+    }
     const deleted = loaded.provider.comments?.delete
       ? await loaded.provider.comments.delete({ context: providerOperationContext(loaded), parent,
         comment: providerResourceToken(loaded.provider, 'comment', String(stale.id)),
@@ -841,7 +913,7 @@ async function prepareCommentExecution(
   try { ({ parent, items: desired } = await strategy.prepare()); }
   catch (error) {
     const value = error as { code?: string; message?: string };
-    return { ok: false, result: platformResult('failed', { ...contextFields(context), error: {
+    return { ok: false, result: platformResult('failed', { ...contextFields(context), operations: [{ name: 'comment:prepare', status: 'skipped', reasonCode: 'PREWRITE_REJECTED' }], error: {
       code: value.code || 'COMMENT_PAYLOAD_INVALID', message: value.message || String(error), retryable: false
     } }) };
   }
@@ -893,11 +965,23 @@ function parentComment(comment: RemoteCommentSnapshot, provider: LoadedRuntimePr
   };
 }
 
+function selectIssueSummary<T extends { body: string; user?: { login?: string }; createdSequence?: number | null }>(comments: readonly T[], marker: string): { ok: true; comment: T | null } | { ok: false } {
+  const matches = comments.filter((comment) => normalizeCommentContent(comment.body).split('\n', 1)[0] === marker);
+  if (!matches.length) return { ok: true, comment: null };
+  if (matches.some((comment) => !Number.isSafeInteger(comment.createdSequence) || !comment.user?.login)) return { ok: false };
+  const ordered = [...matches].sort((a, b) => a.createdSequence! - b.createdSequence!);
+  for (let index = 1; index < ordered.length; index += 1) {
+    if (ordered[index - 1]!.createdSequence === ordered[index]!.createdSequence
+      || ordered[index - 1]!.user!.login!.toLowerCase() === ordered[index]!.user!.login!.toLowerCase()) return { ok: false };
+  }
+  return { ok: true, comment: ordered.at(-1)! };
+}
+
 function issueSummaryPosition(taskId: string, comments: readonly RemoteComment[], marker: string): boolean | null {
   const managed = comments.filter((comment) => comment.body.split('\n', 1)[0]?.startsWith(`<!-- sync-issue:${taskId}:`));
-  const summary = managed.filter((comment) => comment.body.split('\n', 1)[0] === marker);
-  if (summary.length !== 1 || managed.some((comment) => !Number.isSafeInteger(comment.createdSequence) || comment.createdSequence === null)) return null;
-  return managed.every((comment) => summary[0]!.createdSequence! >= comment.createdSequence!);
+  const summary = selectIssueSummary(managed, marker);
+  if (!summary.ok || !summary.comment || managed.some((comment) => !Number.isSafeInteger(comment.createdSequence) || comment.createdSequence === null)) return null;
+  return managed.every((comment) => summary.comment!.createdSequence! >= comment.createdSequence!);
 }
 
 async function executeCommentPlan(
@@ -917,6 +1001,7 @@ async function executeCommentPlan(
   if (selection.reposition) {
     const repositioned = await repositionSummaryComment(strategy, loaded, context, parent, resource, currentSummary, operations);
     if (repositioned) return repositioned;
+    if (desired[0]) selection.byMarker.delete(desired[0].marker);
   }
   const written = await writeDesiredComments(strategy, loaded, context, parent, resource, desired, selection, operations);
   if (!written.ok) return written.result;
@@ -937,10 +1022,7 @@ async function executeCommentPlan(
   });
 }
 
-function syncPlatformComment(taskRef: string, options: SyncOptions & (CoordinatedWrite | { queuedOperation: JournalOperation })): Promise<PlatformResult> {
-  const resolved = resolveTaskRef(taskRef, options.cwd ? { repoRoot: options.cwd } : {});
-  if (!resolved.ok) return Promise.resolve(platformResult('failed', { error: { code: resolved.code, message: resolved.message, retryable: false } }));
-  const readStrategy = (): CommentPlanStrategy => {
+function taskCommentStrategy(resolved: Extract<ReturnType<typeof resolveTaskRef>, { ok: true }>, options: SyncOptions): CommentPlanStrategy {
     const prefix = markerPrefix(resolved.taskId, options);
     return {
       taskId: resolved.taskId, cwd: resolved.repoRoot, agent: options.agent, client: options.client,
@@ -962,20 +1044,28 @@ function syncPlatformComment(taskRef: string, options: SyncOptions & (Coordinate
       verifyReadback: options.kind === 'summary' || options.kind === 'cancel',
       authorizeReposition: (comment, currentUser) => options.summaryAuthorization
         && options.summaryAuthorization.sha256 === createHash('sha256').update(options.body ?? '').digest('hex')
-        && comment.user?.login && currentUser && comment.user.login === currentUser
+        && comment.user?.login && currentUser
         ? null : { code: 'SUMMARY_REPOSITION_UNAUTHORIZED', message: 'summary reposition requires current finalization authorization and an owned durable summary', retryable: false }
     };
-  };
+  }
+
+function commentOperation(resolved: Extract<ReturnType<typeof resolveTaskRef>, { ok: true }>, options: SyncOptions): Omit<RecordOperationInput, 'state' | 'lastCode'> {
+  const source = options.kind === 'task' && options.taskProjection ? options.taskProjection.content : fs.readFileSync(resolved.taskMdPath, 'utf8');
+  const expected = expectedComments(resolved.taskId, source, resolved.taskDir, resolved.repoRoot, options);
+  const digest = createHash('sha256').update(expected.map((item) => item.content).join('\0')).digest('hex');
+  const kind: JournalOperation['kind'] = options.kind === 'task' ? 'task-comment' : options.kind === 'artifact' ? 'artifact-comment' : options.kind === 'summary' ? 'summary-comment' : 'cancel-comment';
+  const target = options.kind === 'artifact' ? options.artifact! : options.kind;
+  return { taskRef: resolved.taskId, cwd: resolved.repoRoot, kind, target, expectedDigest: digest, dependency: options.dependency ?? 'deferred' };
+}
+
+async function syncPlatformComment(taskRef: string, options: SyncOptions & (CoordinatedWrite | { queuedOperation: JournalOperation })): Promise<PlatformResult> {
+  const resolved = resolveTaskRef(taskRef, options.cwd ? { repoRoot: options.cwd } : {});
+  if (!resolved.ok) return Promise.resolve(platformResult('failed', { error: { code: resolved.code, message: resolved.message, retryable: false } }));
   let strategy: CommentPlanStrategy;
   let operation: Omit<RecordOperationInput, 'state' | 'lastCode'>;
   try {
-    strategy = readStrategy();
-    const source = options.kind === 'task' && options.taskProjection ? options.taskProjection.content : fs.readFileSync(resolved.taskMdPath, 'utf8');
-    const expected = expectedComments(resolved.taskId, source, resolved.taskDir, resolved.repoRoot, options);
-    const digest = createHash('sha256').update(expected.map((item) => item.content).join('\0')).digest('hex');
-    const kind: JournalOperation['kind'] = options.kind === 'task' ? 'task-comment' : options.kind === 'artifact' ? 'artifact-comment' : options.kind === 'summary' ? 'summary-comment' : 'cancel-comment';
-    const target = options.kind === 'artifact' ? options.artifact! : options.kind;
-    operation = { taskRef: resolved.taskId, cwd: resolved.repoRoot, kind, target, expectedDigest: digest, dependency: options.dependency ?? 'deferred' };
+    strategy = taskCommentStrategy(resolved, options);
+    operation = commentOperation(resolved, options);
   } catch (error) {
     const value = error as { code?: string; message?: string };
     return Promise.resolve(platformResult('failed', { error: { code: value.code || 'COMMENT_PAYLOAD_INVALID', message: value.message || String(error), retryable: false } }));
@@ -1009,7 +1099,7 @@ async function listPlatformComments(issue: string | number, cwd = process.cwd(),
   if (!loaded.ok || !identity) return context;
   const listed = loaded.value.provider.comments?.list
       ? await loaded.value.provider.comments.list({ context: providerOperationContext(loaded.value), parent: identity }).then((response) => response.ok
-        ? { ok: true as const, value: response.value.map((comment) => ({ id: comment.id, body: comment.body, user: comment.author?.name ? { login: comment.author.name } : undefined })) }
+        ? { ok: true as const, value: response.value.map((comment) => ({ id: comment.id, body: comment.body, createdSequence: comment.createdSequence, user: comment.author?.name ? { login: comment.author.name } : undefined })) }
         : response)
       : unsupportedProviderOperation(loaded.value.provider, 'comments.list');
   if (!listed.ok) {
@@ -1026,18 +1116,14 @@ function checkCommentOwnership(
   taskId: string,
   comments: RemoteComment[]
 ): PlatformResult {
-  const matches = findMarkerComments(comments, MARKERS.task(taskId));
-  if (matches.length > 1) return platformResult('failed', { ...contextFields(context), error: {
-    code: 'COMMENT_MARKER_CONFLICT', message: 'Multiple task comments use the registered marker', retryable: false
+  const selected = selectTaskComment(comments, taskId, identity);
+  if (!selected.ok) return platformResult('failed', { ...contextFields(context), error: {
+    code: selected.code, message: selected.message, retryable: false
   } });
-  const owner = matches[0]?.user?.login;
-  if (owner && owner !== context.platform?.currentUser && !context.capabilities?.triage) {
-    return platformResult('blocked', {
-      ...contextFields(context),
-      resource: { kind: 'issue', number: resourceIdentityNumber(identity), identity },
-      error: { code: 'COMMENT_OWNER_CONFLICT', message: `Task comment is owned by '${owner}'`, retryable: false }
-    });
-  }
+  if (!context.platform.currentUser || !context.capabilities.comment) return platformResult('blocked', {
+    ...contextFields(context), resource: { kind: 'issue', number: resourceIdentityNumber(identity), identity },
+    error: { code: 'COMMENT_IDENTITY_UNVERIFIED', message: 'Current author cannot be confirmed to comment', retryable: false }
+  });
   return platformResult('no-op', { ...contextFields(context), resource: { kind: 'issue', number: resourceIdentityNumber(identity), identity }, error: null });
 }
 
@@ -1054,7 +1140,7 @@ async function checkPlatformCommentOwner(taskRef: string, options: { cwd?: strin
   if (!hasResolvedPlatformContext(context) || !loaded.ok) return context;
   const listed = loaded.value.provider.comments?.list
       ? await loaded.value.provider.comments.list({ context: providerOperationContext(loaded.value), parent: issueIdentity }).then((response) => response.ok
-        ? { ok: true as const, value: response.value.map((comment) => ({ id: comment.id, body: comment.body, user: comment.author?.name ? { login: comment.author.name } : undefined })) }
+        ? { ok: true as const, value: response.value.map((comment) => ({ id: comment.id, body: comment.body, createdSequence: comment.createdSequence, user: comment.author?.name ? { login: comment.author.name } : undefined })) }
         : response)
       : unsupportedProviderOperation(loaded.value.provider, 'comments.list');
   if (!listed.ok) return platformResult(isRetryable(listed.error) ? 'blocked' : 'failed', { ...contextFields(context), error: listed.error });
@@ -1062,6 +1148,7 @@ async function checkPlatformCommentOwner(taskRef: string, options: { cwd?: strin
 }
 
 export {
+  selectIssueSummary,
   COMMENT_BYTE_LIMIT,
   MARKERS,
   chunkArtifactComment,

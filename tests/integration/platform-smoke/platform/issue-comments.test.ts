@@ -24,6 +24,7 @@ import { createTempDir } from '../../../helpers.ts';
 import { recoverPlatformOperations } from '../../../../lib/task/platform-operation-recovery.ts';
 import { readPlatformOperationJournal, recordPlatformOperation } from '../../../../lib/task/platform-operation-journal.ts';
 import { parseDeliverySummaryContent, renderDeliverySummaryContent } from '../../../../lib/platform/issue-summary-content.ts';
+import { parseActivityRecoveryMetadata } from '../../../../lib/platform/activity-recovery.ts';
 
 void test('task comments preserve frontmatter and body in reversible details format', () => {
   const task = '---\nid: TASK-20260101-000001\ntype: feature\n---\n\n# Task\n\nBody | `code`\n';
@@ -288,6 +289,44 @@ void test('summary ordering with an unknown provider sequence preserves the exis
   }
 });
 
+for (const laterComment of [true, false]) {
+void test(`finalization preserves another author summary when it is ${laterComment ? 'not last' : 'last'}`, async () => {
+  const root = syncFixture();
+  const taskId = 'TASK-20260101-000001';
+  const comments: Array<{ id: number; body: string; user: { login: string } }> = [];
+  let viewer = 'author-a';
+  const client = {
+    version: () => ({ ok: true, value: '2.72.0' }),
+    json(args: string[], options?: { input?: string }) {
+      const endpoint = args.find((arg) => arg.startsWith('repos/')) ?? '';
+      if (endpoint === 'repos/acme/widgets') return { ok: true, value: { full_name: 'acme/widgets', permissions: { triage: true } } };
+      if (args[1] === 'graphql') return { ok: true, value: { data: { viewer: { login: viewer } } } };
+      if (endpoint.endsWith('/comments?per_page=100')) return { ok: true, value: [comments] };
+      if (args.includes('POST')) {
+        const id = comments.length + 1;
+        comments.push({ id, body: JSON.parse(options!.input!).body, user: { login: viewer } });
+        return { ok: true, value: { id } };
+      }
+      throw new Error(`unexpected request: ${args.join(' ')}`);
+    },
+    text() { throw new Error('old summary must not be modified'); }
+  } as unknown as GitHubClient;
+  const body = 'Delivery summary.';
+  const options = { kind: 'summary' as const, agent: 'codex', cwd: root, body, client,
+    summaryAuthorization: { sha256: createHash('sha256').update(body).digest('hex') } };
+  assert.equal((await syncPlatformComment(taskId, options)).status, 'applied');
+  const old = structuredClone(comments[0]);
+  if (laterComment) comments.push({ id: 2, body: `<!-- sync-issue:${taskId}:code -->\ncode`, user: { login: 'author-b' } });
+  viewer = 'author-b';
+  const changedBody = laterComment ? body : 'Updated delivery summary.';
+  const result = await syncPlatformComment(taskId, { ...options, body: changedBody, summaryAuthorization: { sha256: createHash('sha256').update(changedBody).digest('hex') } });
+  assert.equal(result.status, 'applied', JSON.stringify(result));
+  assert.deepEqual(comments[0], old);
+  assert.equal(comments.at(-1)?.user.login, 'author-b');
+  assert.equal(comments.at(-1)?.body.split('\n', 1)[0], `<!-- sync-issue:${taskId}:summary -->`);
+});
+}
+
 void test('cancellation no-op still verifies the final remote body', async () => {
   const root = syncFixture();
   const taskId = 'TASK-20260101-000001';
@@ -509,11 +548,11 @@ void test('comment sync creates once and becomes a no-op on replay', async () =>
   assert.equal(comments.length, 1);
 });
 
-void test('task sync rejects a different writer before publishing the task snapshot', async () => {
+void test('task sync preserves an unresolved same-digest operation when another author takes over', async () => {
   const root = syncFixture();
-  const taskPath = path.join(taskWorkspaceRoot(root),  'active', 'TASK-20260101-000001', 'task.md');
+  const taskId = 'TASK-20260101-000001';
   const comments: Array<{ id: number; body: string; user: { login: string } }> = [];
-  let viewer = 'codex';
+  let viewer = 'author-a';
   let writes = 0;
   const client = {
     version() { return { ok: true, value: '2.72.0' }; },
@@ -528,33 +567,108 @@ void test('task sync rejects a different writer before publishing the task snaps
         comments.push({ id, body: JSON.parse(options?.input || '{}').body, user: { login: viewer } });
         return { ok: true, value: { id } };
       }
+      throw new Error(`unexpected request: ${args.join(' ')}`);
+    },
+    text() { throw new Error('unexpected write'); }
+  } as unknown as GitHubClient;
+  const first = await syncPlatformComment(taskId, { kind: 'task', agent: 'codex', cwd: root, client });
+  assert.equal(first.status, 'applied');
+  const old = readPlatformOperationJournal(taskId, root).operations[0]!;
+  const originalOperation = recordPlatformOperation({ taskRef: taskId, cwd: root, kind: 'task-comment', target: 'task',
+    expectedDigest: old.expectedDigest, dependency: 'deferred', state: 'unknown', lastCode: 'NETWORK_TIMEOUT' });
+  const before = JSON.stringify(comments);
+  viewer = 'author-b';
+  const retry = await syncPlatformComment(taskId, { kind: 'task', agent: 'codex', cwd: root, client });
+  assert.equal(retry.status, 'blocked');
+  assert.equal(JSON.stringify(comments), before);
+  assert.equal(writes, 1);
+  const pending = readPlatformOperationJournal(taskId, root).operations[0]!;
+  assert.deepEqual(pending, originalOperation);
+  const recovery = await recoverPlatformOperations(taskId, 'deferred', { agent: 'codex', cwd: root, client, attempts: 1 });
+  assert.equal(recovery.status, 'blocked');
+  assert.deepEqual(readPlatformOperationJournal(taskId, root).operations[0], pending);
+  assert.equal(JSON.stringify(comments), before);
+  assert.equal(writes, 1);
+});
+
+void test('recovery permits correction after a task payload is rejected before writing', async () => {
+  const root = syncFixture();
+  const taskId = 'TASK-20260101-000001';
+  const taskPath = path.join(taskWorkspaceRoot(root), 'active', taskId, 'task.md');
+  const original = fs.readFileSync(taskPath, 'utf8');
+  fs.appendFileSync(taskPath, `\n${'x'.repeat(COMMENT_BYTE_LIMIT)}\n`);
+  const operation = inspectPlatformCommentOperation(taskId, { kind: 'task', agent: 'codex', cwd: root })!;
+  recordPlatformOperation({ taskRef: taskId, cwd: root, ...operation, dependency: 'deferred', state: 'queued' });
+  const comments: Array<{ id: number; body: string; user: { login: string } }> = [];
+  const client = {
+    version: () => ({ ok: true, value: '2.72.0' }),
+    json(args: string[], options?: { input?: string }) {
+      const endpoint = args.find((arg) => arg.startsWith('repos/')) ?? '';
+      if (endpoint === 'repos/acme/widgets') return { ok: true, value: { full_name: 'acme/widgets', permissions: { triage: true } } };
+      if (args[1] === 'graphql') return { ok: true, value: { data: { viewer: { login: 'codex' } } } };
+      if (endpoint.endsWith('/comments?per_page=100')) return { ok: true, value: [comments] };
+      if (args.includes('POST')) {
+        comments.push({ id: 1, body: JSON.parse(options!.input!).body, user: { login: 'codex' } });
+        return { ok: true, value: { id: 1 } };
+      }
+      throw new Error('unexpected write');
+    },
+    text() { throw new Error('unexpected write'); }
+  } as unknown as GitHubClient;
+  await recoverPlatformOperations(taskId, 'deferred', { agent: 'codex', cwd: root, client, attempts: 1 });
+  const failed = readPlatformOperationJournal(taskId, root).operations[0]!;
+  assert.equal(failed.state, 'failed');
+  assert.equal(failed.lastCode, 'COMMENT_PAYLOAD_TOO_LARGE');
+  assert.equal(comments.length, 0);
+  fs.writeFileSync(taskPath, original);
+  const resumed = await recoverPlatformOperations(taskId, 'deferred', { agent: 'codex', cwd: root, client, attempts: 1 });
+  assert.equal(resumed.status, 'applied', JSON.stringify(resumed));
+  assert.equal(comments.length, 1);
+});
+
+void test('task sync preserves each author snapshot through A to B to A handoffs', async () => {
+  const root = syncFixture();
+  const taskId = 'TASK-20260101-000001';
+  const comments: Array<{ id: number; body: string; user: { login: string } }> = [];
+  let viewer = 'author-a';
+  const client = {
+    version() { return { ok: true, value: '2.72.0' }; },
+    json(args: string[], options?: { input?: string }) {
+      const endpoint = args.find((arg) => arg.startsWith('repos/')) || '';
+      if (endpoint === 'repos/acme/widgets') return { ok: true, value: { full_name: 'acme/widgets', permissions: { triage: true } } };
+      if (args[1] === 'graphql') return { ok: true, value: { data: { viewer: { login: viewer } } } };
+      if (endpoint.endsWith('/comments?per_page=100')) return { ok: true, value: [comments] };
+      if (args.includes('POST')) {
+        const id = comments.length + 1;
+        comments.push({ id, body: JSON.parse(options?.input || '{}').body, user: { login: viewer } });
+        return { ok: true, value: { id } };
+      }
       if (args.includes('PATCH')) {
-        writes += 1;
         const id = Number(endpoint.split('/').at(-1));
-        const current = comments.find((comment) => comment.id === id)!;
-        current.body = JSON.parse(options?.input || '{}').body;
+        const comment = comments.find((item) => item.id === id)!;
+        assert.equal(comment.user.login, viewer);
+        comment.body = JSON.parse(options?.input || '{}').body;
         return { ok: true, value: { id } };
       }
       throw new Error(`unexpected request: ${args.join(' ')}`);
     },
-    text() { throw new Error('write must not be attempted'); }
+    text() { throw new Error('unexpected write'); }
   } as unknown as GitHubClient;
-
-  const first = await syncPlatformComment('TASK-20260101-000001', { kind: 'task', agent: 'codex', cwd: root, client });
-  assert.equal(first.status, 'applied');
-  assert.equal(comments.length, 1);
-  fs.appendFileSync(taskPath, '\n## Requirements\n\n- [ ] changed\n');
-  viewer = 'antigravity';
-  writes = 0;
-
-  const second = await syncPlatformComment('TASK-20260101-000001', { kind: 'task', agent: 'codex', cwd: root, client });
-  assert.equal(second.status, 'blocked');
-  assert.equal(second.error?.code, 'COMMENT_OWNER_CONFLICT');
-  assert.equal(writes, 0);
-  assert.equal(comments.length, 1);
+  assert.equal((await syncPlatformComment(taskId, { kind: 'task', agent: 'codex', cwd: root, client })).status, 'applied');
+  const original = structuredClone(comments[0]);
+  viewer = 'author-b';
+  assert.equal((await syncPlatformComment(taskId, { kind: 'task', agent: 'codex', cwd: root, client })).status, 'applied');
+  assert.deepEqual(comments[0], original);
+  const second = structuredClone(comments[1]);
+  viewer = 'author-a';
+  assert.equal((await syncPlatformComment(taskId, { kind: 'task', agent: 'codex', cwd: root, client })).status, 'applied');
+  assert.deepEqual(comments.slice(0, 2), [original, second]);
+  assert.deepEqual(comments.map((comment) => comment.user.login), ['author-a', 'author-b', 'author-a']);
+  assert.equal((await syncPlatformComment(taskId, { kind: 'task', agent: 'codex', cwd: root, client })).status, 'no-op');
+  assert.equal(comments.length, 3);
 });
 
-void test('task sync does not create a full task recovery transaction', async () => {
+void test('task sync blocks when its task snapshot readback differs', async () => {
   const root = syncFixture();
   const comments: Array<{ id: number; body: string; user: { login: string } }> = [];
   const client = {
@@ -579,7 +693,8 @@ void test('task sync does not create a full task recovery transaction', async ()
   } as unknown as GitHubClient;
 
   const result = await syncPlatformComment('TASK-20260101-000001', { kind: 'task', agent: 'codex', cwd: root, client });
-  assert.equal(result.status, 'applied');
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.error?.code, 'COMMENT_READBACK_FAILED');
   assert.equal(comments.length, 1);
 });
 
@@ -623,7 +738,9 @@ void test('task sync folds unrelated action records into the task comment', asyn
 
 void test('comment sync refuses duplicate registered markers without writing', async () => {
   const root = syncFixture();
-  const marker = MARKERS.task('TASK-20260101-000001');
+  const taskId = 'TASK-20260101-000001';
+  const content = fs.readFileSync(path.join(taskWorkspaceRoot(root), 'active', taskId, 'task.md'), 'utf8');
+  const snapshot = renderTaskComment(content, taskId, 'codex');
   const client = {
     version() { return { ok: true, value: '2.72.0' }; },
     json(args: string[]) {
@@ -631,8 +748,8 @@ void test('comment sync refuses duplicate registered markers without writing', a
       if (endpoint === 'repos/acme/widgets') return { ok: true, value: { full_name: 'acme/widgets', permissions: {} } };
       if (args[1] === 'graphql') return { ok: true, value: { data: { viewer: { login: 'codex' } } } };
       if (endpoint.endsWith('/comments?per_page=100')) return { ok: true, value: [[
-        { id: 1, body: `${marker}\na`, user: { login: 'codex' } },
-        { id: 2, body: `${marker}\nb`, user: { login: 'codex' } }
+        { id: 1, body: snapshot, user: { login: 'codex' } },
+        { id: 2, body: snapshot, user: { login: 'codex' } }
       ]] };
       throw new Error('write must not be attempted');
     },
@@ -684,6 +801,28 @@ void test('authorized summary reposition blocks when the final remote body readb
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+void test('artifact layout change checks all stale owners before writing', async () => {
+  const root = syncFixture();
+  const taskId = 'TASK-20260101-000001';
+  const comments = [1, 2].map((part) => ({ id: part, body: `${MARKERS.artifactChunk(taskId, 'analysis', part, 2)}\nold`, user: { login: 'author-a' } }));
+  const client = {
+    version: () => ({ ok: true, value: '2.72.0' }),
+    json(args: string[]) {
+      const endpoint = args.find((arg) => arg.startsWith('repos/')) ?? '';
+      if (endpoint === 'repos/acme/widgets') return { ok: true, value: { full_name: 'acme/widgets', permissions: { triage: true } } };
+      if (args[1] === 'graphql') return { ok: true, value: { data: { viewer: { login: 'author-b' } } } };
+      if (endpoint.endsWith('/comments?per_page=100')) return { ok: true, value: [comments] };
+      throw new Error('artifact layout must not be partially written');
+    },
+    text() { throw new Error('artifact layout must not be partially deleted'); }
+  } as unknown as GitHubClient;
+  const before = structuredClone(comments);
+  const result = await syncPlatformComment(taskId, { kind: 'artifact', artifact: 'analysis.md', agent: 'codex', cwd: root, client });
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.error?.code, 'COMMENT_OWNER_CONFLICT');
+  assert.deepEqual(comments, before);
 });
 
 void test('artifact sync isolates sibling stems and becomes a no-op on replay', async () => {
@@ -806,12 +945,13 @@ void test('normal artifact sync still updates an existing comment when content c
   const marker = MARKERS.artifact('TASK-20260101-000001', 'analysis');
   const comments = [{ id: 34, body: `${marker}\nstale body`, user: { login: 'codex' } }];
   let patchCount = 0;
+  let viewer = 'codex';
   const client = {
     version() { return { ok: true, value: '2.72.0' }; },
     json(args: string[], options?: { input?: string }) {
       const endpoint = args.find((arg) => arg.startsWith('repos/')) || '';
       if (endpoint === 'repos/acme/widgets') return { ok: true, value: { full_name: 'acme/widgets', permissions: { triage: true } } };
-      if (args[1] === 'graphql') return { ok: true, value: { data: { viewer: { login: 'codex' } } } };
+      if (args[1] === 'graphql') return { ok: true, value: { data: { viewer: { login: viewer } } } };
       if (endpoint.endsWith('/comments?per_page=100')) return { ok: true, value: [comments] };
       if (args.includes('PATCH')) {
         patchCount += 1;
@@ -830,6 +970,19 @@ void test('normal artifact sync still updates an existing comment when content c
   assert.equal(result.changed, true);
   assert.equal(patchCount, 1);
   assert.match(comments[0]!.body, /# Analysis/);
+  fs.appendFileSync(path.join(taskWorkspaceRoot(root), 'active', 'TASK-20260101-000001', 'task.md'), '\n## Activity Log\n\n- 2026-01-01 10:01:00+08:00 — **Analyze Task** by codex — Analysis completed → analysis.md\n');
+  const options = { kind: 'artifact' as const, artifact: 'analysis.md', agent: 'codex', cwd: root, client };
+  assert.equal((await syncPlatformComment('TASK-20260101-000001', options)).status, 'applied');
+  assert.equal(patchCount, 2);
+  assert.equal(parseActivityRecoveryMetadata(comments[0]!.body)?.entries[0]?.note, 'Analysis completed → analysis.md');
+  assert.equal((await syncPlatformComment('TASK-20260101-000001', options)).status, 'no-op');
+  const old = structuredClone(comments[0]);
+  viewer = 'author-b';
+  const replay = await syncPlatformComment('TASK-20260101-000001', { ...options, agent: 'antigravity' });
+  assert.equal(replay.status, 'blocked', JSON.stringify(replay));
+  assert.equal(replay.error?.code, 'COMMENT_OWNER_CONFLICT');
+  assert.equal(patchCount, 2);
+  assert.deepEqual(comments, [old]);
 });
 
 void test('artifact sync refuses duplicate base markers without writing', async () => {
