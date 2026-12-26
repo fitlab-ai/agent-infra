@@ -1,13 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
 import {
   createTempDir,
   assertModeBits,
+  onPlatforms,
   gitSafeEnv,
   loadFreshEsm,
   withGitSafeProcessEnv
@@ -74,6 +75,22 @@ function required<T>(value: T | undefined, message = "expected value"): T {
   return value;
 }
 
+function cacheState(fingerprint: string, pub: string, sec: string, signingKey?: string): Record<string, string> {
+  return {
+    fingerprint,
+    publicSha256: createHash("sha256").update(pub).digest("hex"),
+    secretSha256: createHash("sha256").update(sec).digest("hex"),
+    ...(signingKey ? { signingKey } : {})
+  };
+}
+
+function seedCache(cacheDir: string, fingerprint: string, pub: string, sec: string, signingKey?: string): void {
+  fs.mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(cacheDir, "public.asc"), pub, { mode: 0o600 });
+  fs.writeFileSync(path.join(cacheDir, "secret.asc"), sec, { mode: 0o600 });
+  fs.writeFileSync(path.join(cacheDir, "state.json"), `${JSON.stringify(cacheState(fingerprint, pub, sec, signingKey))}\n`, { mode: 0o600 });
+}
+
 void test("syncGpgKeys returns false when the host has no public keys to import", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-no-public-");
@@ -83,7 +100,7 @@ void test("syncGpgKeys returns false when the host has no public keys to import"
     const synced = sandboxCreate.syncGpgKeys("demo-container", tmpDir, "demo", (cmd: string, args: string[], options: CommandOptions = {}) => {
       calls.push([cmd, args, options]);
       if (cmd === "git") {
-        return "";
+        throw Object.assign(new Error("not configured"), { status: 1 });
       }
       if (cmd === "gpg" && args[0] === "--export") {
         return Buffer.alloc(0);
@@ -120,7 +137,7 @@ void test("currentKeyringFingerprint hashes the current secret keyring", async (
     return output;
   });
 
-  assert.equal(fingerprint, createHash("sha256").update(output).digest("hex"));
+  assert.equal(fingerprint, createHash("sha256").update("gpg\0").update(output).digest("hex"));
   assert.match(fingerprint, /^[a-f0-9]{64}$/);
 });
 
@@ -168,15 +185,18 @@ void test("getGitSigningKey reads repo-local signingKey when a worktree path is 
   try {
     fs.mkdirSync(repoDir, { recursive: true });
     fs.mkdirSync(homeDir, { recursive: true });
-    execSync("git init", { cwd: repoDir, env: gitSafeEnv(), stdio: "pipe" });
-    execSync("git config user.signingKey LOCAL-KEY-123", {
-      cwd: repoDir,
-      env: gitSafeEnv(),
-      stdio: "pipe"
-    });
+    execFileSync("git", ["init"], { cwd: repoDir, env: gitSafeEnv(), stdio: "ignore" });
+    execFileSync("git", ["config", "user.signingKey", "LOCAL-KEY-123"], { cwd: repoDir, env: gitSafeEnv(), stdio: "ignore" });
 
     const signingKey = withGitSafeProcessEnv(() => (
-      sandboxCreate.getGitSigningKey({ repoPath: repoDir, home: homeDir })
+      sandboxCreate.getGitSigningKey({ repoPath: repoDir, home: homeDir, execFn: (cmd: string, args: string[], options: CommandOptions) => {
+        const output = path.join(tmpDir, "git-output");
+        const fd = fs.openSync(output, "w+");
+        try {
+          execFileSync(cmd, args, { env: options.env, stdio: ["ignore", fd, "ignore"] });
+          return fs.readFileSync(output, "utf8");
+        } finally { fs.closeSync(fd); }
+      } })
     ));
 
     assert.equal(signingKey, "LOCAL-KEY-123");
@@ -185,28 +205,24 @@ void test("getGitSigningKey reads repo-local signingKey when a worktree path is 
   }
 });
 
-void test("getGitSigningKey returns null when git config lookup fails", async () => {
+void test("getGitSigningKey propagates git config lookup failures", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
-  const signingKey = sandboxCreate.getGitSigningKey({
+  assert.throws(() => sandboxCreate.getGitSigningKey({
     home: "/Users/demo",
     execFn() {
       throw new Error("git config failed");
     }
-  });
-
-  assert.equal(signingKey, null);
+  }), /git config failed/);
 });
 
-void test("getGitSigningKey returns null for empty output", async () => {
+void test("getGitSigningKey rejects an empty configured key", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
 
-  const signingKey = sandboxCreate.getGitSigningKey({
+  assert.throws(() => sandboxCreate.getGitSigningKey({
     home: "/Users/demo",
     execFn: () => "   \n"
-  });
-
-  assert.equal(signingKey, null);
+  }), /Git signing key is empty/);
 });
 
 void test("readGpgCache returns null when the cache does not exist", async () => {
@@ -244,18 +260,15 @@ void test("readGpgCache returns null when the cache is missing state metadata", 
   }
 });
 
-void test("readGpgCache returns cached key material when the keyring fingerprint matches", async () => {
+void test("readGpgCache returns cached key material when the keyring fingerprint matches", onPlatforms("linux", "darwin"), async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-cache-hit-");
   const cacheDir = path.join(tmpDir, ".agent-infra", "gpg-cache", "demo");
   const listing = "sec:u:255:22:ABCDEF1234567890:1700000000:0::::::23::0:\n";
-  const fingerprint = createHash("sha256").update(listing).digest("hex");
+  const fingerprint = createHash("sha256").update("gpg\0").update(listing).digest("hex");
 
   try {
-    fs.mkdirSync(cacheDir, { recursive: true });
-    fs.writeFileSync(path.join(cacheDir, "public.asc"), "pub");
-    fs.writeFileSync(path.join(cacheDir, "secret.asc"), "sec");
-    fs.writeFileSync(path.join(cacheDir, "state.json"), `${JSON.stringify({ fingerprint })}\n`, "utf8");
+    seedCache(cacheDir, fingerprint, "pub", "sec");
 
     const cache = sandboxCreate.readGpgCache(tmpDir, "demo", (cmd: string, args: string[]) => {
       assert.equal(cmd, "gpg");
@@ -278,10 +291,7 @@ void test("readGpgCache returns null when the keyring fingerprint changed", asyn
   const cacheDir = path.join(tmpDir, ".agent-infra", "gpg-cache", "demo");
 
   try {
-    fs.mkdirSync(cacheDir, { recursive: true });
-    fs.writeFileSync(path.join(cacheDir, "public.asc"), "pub");
-    fs.writeFileSync(path.join(cacheDir, "secret.asc"), "sec");
-    fs.writeFileSync(path.join(cacheDir, "state.json"), `${JSON.stringify({ fingerprint: "stale" })}\n`, "utf8");
+    seedCache(cacheDir, "stale", "pub", "sec");
 
     const cache = sandboxCreate.readGpgCache(tmpDir, "demo", () => "sec:u:255:22:NEW:1700000000:0::::::23::0:\n");
 
@@ -296,17 +306,10 @@ void test("readGpgCache returns null when the cached signingKey no longer matche
   const tmpDir = createTempDir("agent-infra-gpg-cache-signing-key-stale-");
   const cacheDir = path.join(tmpDir, ".agent-infra", "gpg-cache", "demo");
   const listing = "sec:u:255:22:ABCDEF1234567890:1700000000:0::::::23::0:\n";
-  const fingerprint = createHash("sha256").update(listing).digest("hex");
+  const fingerprint = createHash("sha256").update("gpg\0").update(listing).digest("hex");
 
   try {
-    fs.mkdirSync(cacheDir, { recursive: true });
-    fs.writeFileSync(path.join(cacheDir, "public.asc"), "pub");
-    fs.writeFileSync(path.join(cacheDir, "secret.asc"), "sec");
-    fs.writeFileSync(
-      path.join(cacheDir, "state.json"),
-      `${JSON.stringify({ fingerprint, signingKey: "OLD-KEY" })}\n`,
-      "utf8"
-    );
+    seedCache(cacheDir, fingerprint, "pub", "sec", "OLD-KEY");
 
     const cache = sandboxCreate.readGpgCache(tmpDir, "demo", () => listing, "NEW-KEY");
 
@@ -316,7 +319,7 @@ void test("readGpgCache returns null when the cached signingKey no longer matche
   }
 });
 
-void test("writeGpgCache creates cache files with secure permissions", async () => {
+void test("writeGpgCache creates cache files with secure permissions", onPlatforms("linux", "darwin"), async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-cache-write-");
   const cacheDir = path.join(tmpDir, ".agent-infra", "gpg-cache", "demo");
@@ -335,13 +338,13 @@ void test("writeGpgCache creates cache files with secure permissions", async () 
     assertModeBits(path.join(cacheDir, "public.asc"), 0o600);
     assertModeBits(path.join(cacheDir, "secret.asc"), 0o600);
     assertModeBits(path.join(cacheDir, "state.json"), 0o600);
-    assert.equal(fs.readFileSync(path.join(cacheDir, "state.json"), "utf8"), '{\n  "fingerprint": "fingerprint-1"\n}\n');
+    assert.equal(fs.readFileSync(path.join(cacheDir, "state.json"), "utf8"), `${JSON.stringify(cacheState("fingerprint-1", "pub", "sec"), null, 2)}\n`);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 
-void test("writeGpgCache stores the signingKey used to build the cache", async () => {
+void test("writeGpgCache stores the signingKey used to build the cache", onPlatforms("linux", "darwin"), async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-cache-write-signing-key-");
   const cacheDir = path.join(tmpDir, ".agent-infra", "gpg-cache", "demo");
@@ -359,7 +362,7 @@ void test("writeGpgCache stores the signingKey used to build the cache", async (
     assert.equal(written, true);
     assert.equal(
       fs.readFileSync(path.join(cacheDir, "state.json"), "utf8"),
-      '{\n  "fingerprint": "fingerprint-1",\n  "signingKey": "KEY-123"\n}\n'
+      `${JSON.stringify(cacheState("fingerprint-1", "pub", "sec", "KEY-123"), null, 2)}\n`
     );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -411,23 +414,16 @@ void test("syncGpgKeys reuses a caller-provided cache without re-reading from di
   });
 });
 
-void test("syncGpgKeys invalidates cache when the effective signing key changed", async () => {
+void test("syncGpgKeys invalidates cache when the effective signing key changed", onPlatforms("linux", "darwin"), async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-sync-signing-key-changed-");
   const cacheDir = path.join(tmpDir, ".agent-infra", "gpg-cache", "demo");
   const listing = "sec:u:255:22:ABCDEF1234567890:1700000000:0::::::23::0:\n";
-  const fingerprint = createHash("sha256").update(listing).digest("hex");
+  const fingerprint = createHash("sha256").update("gpg\0").update(listing).digest("hex");
   const calls: CommandCall[] = [];
 
   try {
-    fs.mkdirSync(cacheDir, { recursive: true });
-    fs.writeFileSync(path.join(cacheDir, "public.asc"), "pub-old");
-    fs.writeFileSync(path.join(cacheDir, "secret.asc"), "sec-old");
-    fs.writeFileSync(
-      path.join(cacheDir, "state.json"),
-      `${JSON.stringify({ fingerprint, signingKey: "OLD-KEY" })}\n`,
-      "utf8"
-    );
+    seedCache(cacheDir, fingerprint, "pub-old", "sec-old", "OLD-KEY");
 
     const synced = sandboxCreate.syncGpgKeys(
       "demo-container",
@@ -473,32 +469,30 @@ void test("syncGpgKeys invalidates cache when the effective signing key changed"
     assert.equal(fs.readFileSync(path.join(cacheDir, "secret.asc"), "utf8"), "sec-new");
     assert.equal(
       fs.readFileSync(path.join(cacheDir, "state.json"), "utf8"),
-      '{\n  "fingerprint": "'
-        + fingerprint
-        + '",\n  "signingKey": "NEW-KEY"\n}\n'
+`${JSON.stringify(cacheState(fingerprint, "pub-new", "sec-new", "NEW-KEY"), null, 2)}\n`
     );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 
-void test("syncGpgKeys uses the cache when the keyring fingerprint matches", async () => {
+void test("syncGpgKeys uses the cache when the keyring fingerprint matches", onPlatforms("linux", "darwin"), async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-sync-cache-hit-");
   const cacheDir = path.join(tmpDir, ".agent-infra", "gpg-cache", "demo");
   const listing = "sec:u:255:22:ABCDEF1234567890:1700000000:0::::::23::0:\n";
-  const fingerprint = createHash("sha256").update(listing).digest("hex");
+  const fingerprint = createHash("sha256").update("gpg\0").update(listing).digest("hex");
   const calls: CommandCall[] = [];
   const runSafeCalls: Array<[string, string[]]> = [];
 
   try {
-    fs.mkdirSync(cacheDir, { recursive: true });
-    fs.writeFileSync(path.join(cacheDir, "public.asc"), "pub");
-    fs.writeFileSync(path.join(cacheDir, "secret.asc"), "sec");
-    fs.writeFileSync(path.join(cacheDir, "state.json"), `${JSON.stringify({ fingerprint })}\n`, "utf8");
+    seedCache(cacheDir, fingerprint, "pub", "sec");
 
     const synced = sandboxCreate.syncGpgKeys("demo-container", tmpDir, "demo", (cmd: string, args: string[], options: CommandOptions = {}) => {
       calls.push([cmd, args, options]);
+      if (cmd === "git") {
+        throw Object.assign(new Error("not configured"), { status: 1 });
+      }
       if (cmd === "gpg") {
         assert.deepEqual(args, ["--list-secret-keys", "--with-colons"]);
         return listing;
@@ -537,7 +531,7 @@ void test("syncGpgKeys uses the cache when the keyring fingerprint matches", asy
   }
 });
 
-void test("syncGpgKeys exports host keys and writes the cache on a cache miss", async () => {
+void test("syncGpgKeys exports host keys and writes the cache on a cache miss", onPlatforms("linux", "darwin"), async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-sync-cache-miss-");
   const calls: CommandCall[] = [];
@@ -552,7 +546,7 @@ void test("syncGpgKeys exports host keys and writes the cache on a cache miss", 
         return Buffer.from("sec");
       }
       if (cmd === "git") {
-        return "";
+        throw Object.assign(new Error("not configured"), { status: 1 });
       }
       if (cmd === "gpg" && args[0] === "--list-secret-keys") {
         return "sec:u:255:22:ABCDEF1234567890:1700000000:0::::::23::0:\n";
@@ -644,7 +638,7 @@ void test("syncGpgKeys still succeeds when writing the cache fails", async () =>
     const synced = sandboxCreate.syncGpgKeys("demo-container", tmpDir, "demo", (cmd: string, args: string[], options: CommandOptions = {}) => {
       calls.push([cmd, args, options]);
       if (cmd === "git") {
-        return "";
+        throw Object.assign(new Error("not configured"), { status: 1 });
       }
       if (cmd === "gpg" && args[0] === "--list-secret-keys") {
         return "sec:u:255:22:ABCDEF1234567890:1700000000:0::::::23::0:\n";
@@ -688,7 +682,7 @@ void test("syncGpgKeys returns false when the host has no secret keys to import"
     const synced = sandboxCreate.syncGpgKeys("demo-container", tmpDir, "demo", (cmd: string, args: string[], options: CommandOptions = {}) => {
       calls.push([cmd, args, options]);
       if (cmd === "git") {
-        return "";
+        throw Object.assign(new Error("not configured"), { status: 1 });
       }
       if (cmd !== "gpg") {
         throw new Error("unexpected command");
@@ -725,7 +719,7 @@ void test("syncGpgKeys imports host public and secret keys into the container", 
     const synced = sandboxCreate.syncGpgKeys("demo-container", tmpDir, "demo", (cmd: string, args: string[], options: CommandOptions = {}) => {
       calls.push([cmd, args, options]);
       if (cmd === "git") {
-        return "";
+        throw Object.assign(new Error("not configured"), { status: 1 });
       }
       if (cmd === "gpg" && args[0] === "--export") {
         return Buffer.from("pub");
@@ -790,7 +784,7 @@ void test("syncGpgKeys can use separate host gpg and engine docker runners", asy
       (cmd: string, args: string[], options: CommandOptions = {}) => {
         hostCalls.push({ cmd, args, options });
         if (cmd === "git") {
-          return "";
+          throw Object.assign(new Error("not configured"), { status: 1 });
         }
         if (cmd === "gpg" && args[0] === "--export") {
           return Buffer.from("pub");

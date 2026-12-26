@@ -151,10 +151,8 @@ void test("prepareHostShellConfig writes sanitized config files and returns read
     assert.deepEqual(
       fs.readFileSync(path.join(prepared.hostDir, ".gitconfig"), "utf8").split("\n").filter(Boolean),
       [
-        "[commit]",
-        "[user]",
         "[core]",
-        "  excludesfile = /home/devuser/.gitignore_global",
+        "\texcludesfile = /home/devuser/.gitignore_global",
         "[safe]",
         "\tdirectory = /workspace",
         "\tdirectory = /repo",
@@ -257,12 +255,12 @@ void test("sanitizeGitConfig rewrites host paths and appends safe.directory entr
 
   assert.deepEqual(sanitized.split("\n").filter(Boolean), [
     "[user]",
-    "  name = Demo User",
-    "  signingKey = /home/devuser/.gnupg/pubring.kbx",
+    "\tname = Demo User",
+    "\tsigningkey = /home/devuser/.gnupg/pubring.kbx",
     "[gpg]",
-    "  format = openpgp",
+    "\tformat = openpgp",
     "[core]",
-    "  excludesfile = /home/devuser/.gitignore_global",
+    "\texcludesfile = /home/devuser/.gitignore_global",
     "[safe]",
     "\tdirectory = /workspace",
     "\tdirectory = /repo",
@@ -361,12 +359,10 @@ void test("sanitizeGitConfig strips GPG settings from non-gpg sections when host
   });
 
   assert.deepEqual(sanitized.split("\n").filter(Boolean), [
-    "[commit]",
-    "[tag]",
     "[user]",
-    "  name = Demo User",
+    "\tname = Demo User",
     "[core]",
-    "  editor = vim",
+    "\teditor = vim",
     "[safe]",
     "\tdirectory = /workspace",
     "\tdirectory = /repo",
