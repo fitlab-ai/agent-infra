@@ -498,31 +498,36 @@ export function prepareHostShellConfig({
   return { hostDir, mounts };
 }
 
-function secureGpgCacheDirectory(home: string, project: string, create: boolean): string {
-  if (process.platform === 'win32' || typeof process.getuid !== 'function' || !fs.constants.O_NOFOLLOW
-    || !project || project === '.' || project === '..' || /[\\/]/.test(project)) {
-    throw new Error('GPG cache protection unavailable');
-  }
-  const uid = process.getuid();
+function validateGpgCacheHome(home: string, uid: number): string {
   const resolvedHome = fs.realpathSync.native(path.resolve(home));
   const root = path.parse(resolvedHome).root;
   const rootStat = fs.lstatSync(root);
-  if (!rootStat.isDirectory() || rootStat.isSymbolicLink() || (rootStat.uid !== 0 && rootStat.uid !== uid)
+  if (!rootStat.isDirectory() || (rootStat.uid !== 0 && rootStat.uid !== uid)
     || (rootStat.mode & 0o022) !== 0) throw new Error('Unsafe GPG cache root');
   let current = root;
   for (const segment of path.relative(root, resolvedHome).split(path.sep).filter(Boolean)) {
     current = path.join(current, segment);
     const stat = fs.lstatSync(current);
     const trustedSticky = stat.uid === 0 && (stat.mode & 0o1000) !== 0;
-    if (!stat.isDirectory() || stat.isSymbolicLink() || (stat.uid !== 0 && stat.uid !== uid)
+    if (!stat.isDirectory() || (stat.uid !== 0 && stat.uid !== uid)
       || ((stat.mode & 0o022) !== 0 && !trustedSticky)) throw new Error('Unsafe GPG cache ancestor');
   }
   if (fs.lstatSync(resolvedHome).uid !== uid) throw new Error('GPG cache home owner mismatch');
+  return resolvedHome;
+}
+
+function secureGpgCacheDirectory(home: string, project: string, create: boolean): string {
+  if (process.platform === 'win32' || typeof process.getuid !== 'function' || !fs.constants.O_NOFOLLOW
+    || !project || project === '.' || project === '..' || /[\\/]/.test(project)) {
+    throw new Error('GPG cache protection unavailable');
+  }
+  const uid = process.getuid();
+  let current = validateGpgCacheHome(home, uid);
   for (const segment of ['.agent-infra', 'gpg-cache', project]) {
     current = path.join(current, segment);
     if (create && !fs.existsSync(current)) fs.mkdirSync(current, { mode: 0o700 });
     const stat = fs.lstatSync(current);
-    if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== uid || (stat.mode & 0o022) !== 0) {
+    if (!stat.isDirectory() || stat.uid !== uid || (stat.mode & 0o022) !== 0) {
       throw new Error('Unsafe GPG cache directory');
     }
   }
@@ -571,6 +576,18 @@ function normalizeSigningKey(signingKey: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+function readEffectiveGpgProgram(read: (args: string[]) => string | null): { program: string | null; configured: boolean } {
+  const entries = read(['--null', '--get-regexp', '^gpg\\.(program|openpgp\\.program)$']);
+  const programs = entries?.split('\0').filter(Boolean).map((entry) => {
+    const newline = entry.indexOf('\n');
+    if (newline < 0) throw new Error('Invalid Git signing program configuration');
+    return entry.slice(newline + 1);
+  }) ?? [];
+  const program = programs.length ? programs[programs.length - 1]! : null;
+  if (program !== null && program.trim() === '') throw new Error('Empty Git signing program');
+  return { program, configured: entries !== null };
+}
+
 export function readHostSigningConfig(
   home: string,
   repoPath: string,
@@ -600,28 +617,17 @@ export function readHostSigningConfig(
   const format = (formatValue ?? 'openpgp').trim();
   const signingKey = normalizeSigningKey(keyValue);
   if (keyValue !== null && signingKey === null) throw new Error('Git signing key is empty');
-  const entries = read(['--null', '--get-regexp', '^gpg\\.(program|openpgp\\.program)$']);
-  const programs = entries?.split('\0').filter(Boolean).map((entry) => {
-    const newline = entry.indexOf('\n');
-    if (newline < 0) throw new Error('Invalid Git signing program configuration');
-    return entry.slice(newline + 1);
-  }) ?? [];
-  const program = programs.length ? programs[programs.length - 1]! : null;
-  if (program !== null && program.trim() === '') throw new Error('Empty Git signing program');
-  const configured = [commitValue, tagValue, formatValue, keyValue, entries].some((value) => value !== null);
-  const manualGpg = commitValue === null && tagValue === null && entries !== null && signingKey !== null;
+  const { program, configured: programConfigured } = readEffectiveGpgProgram(read);
+  const configured = [commitValue, tagValue, formatValue, keyValue].some((value) => value !== null) || programConfigured;
+  const manualGpg = commitValue === null && tagValue === null && programConfigured && signingKey !== null;
   return { commitSign, tagSign, format, signingKey, program, configured, manualGpg };
 }
 
-export function resolveHostGpgProgram(program: string | null, env: NodeJS.ProcessEnv, execFn: ExecSyncFn = execFileSync, repoPath = process.cwd()): string {
-  const name = program ?? 'gpg';
-  const executable = process.platform === 'win32' && !path.extname(name) ? `${name}.exe` : name;
-  const gitExecPath = execFn('git', ['-C', repoPath, '--exec-path'], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
-  if (!gitExecPath) throw new Error('Unable to determine the Git executable path');
+function hostGpgCandidates(name: string, executable: string, gitExecPath: string, env: NodeJS.ProcessEnv, repoPath: string): string[] {
   const pathValue = process.platform === 'win32'
     ? env[Object.keys(env).sort().find((key) => key.toUpperCase() === 'PATH') ?? 'PATH']
     : env.PATH;
-  const candidates = /[\\/]/.test(executable)
+  return /[\\/]/.test(executable)
     ? [path.resolve(repoPath, executable)]
     : [
       path.resolve(gitExecPath, executable),
@@ -629,7 +635,14 @@ export function resolveHostGpgProgram(program: string | null, env: NodeJS.Proces
         ? [path.resolve(gitExecPath, '..', '..', '..', 'usr', 'bin', executable)] : []),
       ...(pathValue ?? '').split(path.delimiter).map((directory) => path.resolve(repoPath, directory || '.', executable))
     ];
-  for (const candidate of candidates) {
+}
+
+export function resolveHostGpgProgram(program: string | null, env: NodeJS.ProcessEnv, execFn: ExecSyncFn = execFileSync, repoPath = process.cwd()): string {
+  const name = program ?? 'gpg';
+  const executable = process.platform === 'win32' && !path.extname(name) ? `${name}.exe` : name;
+  const gitExecPath = execFn('git', ['-C', repoPath, '--exec-path'], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
+  if (!gitExecPath) throw new Error('Unable to determine the Git executable path');
+  for (const candidate of hostGpgCandidates(name, executable, gitExecPath, env, repoPath)) {
     try {
       fs.accessSync(candidate, fs.constants.X_OK);
       if (!fs.statSync(candidate).isFile()) continue;
@@ -667,6 +680,30 @@ export function readHostSigningState(home: string, repoPath: string, project: st
     signing, needsGpg, gpgProgram,
     cachedGpg: readGpgCache(home, project, execFn, signing.signingKey, gpgProgram, repoPath)
   };
+}
+
+function prepareHostSigning(config: Pick<SandboxCreateConfig, 'home' | 'project'>, worktree: string, tools: ResolvedTool[], message: (text: string) => void) {
+  const state = readHostSigningState(config.home, worktree, config.project, { ...process.env, HOME: config.home });
+  if (state.signing.format !== 'openpgp' && (state.signing.commitSign || state.signing.tagSign)) {
+    message(`OpenPGP key synchronization skipped for Git signing format: ${state.signing.format}`);
+  }
+  const signingEntries = signingProjectionEntries(state.signing);
+  if (signingEntries.length && tools.some(({ tool }) =>
+    Object.keys(tool.envVars ?? {}).some((key) => /^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+|PARAMETERS)$/i.test(key)))) {
+    throw new Error('Conflicting Git configuration environment in sandbox tools');
+  }
+  return { ...state, signingEntries };
+}
+
+function verifyContainerSigning(engine: string, container: string, signing: ReturnType<typeof readHostSigningConfig>, needsGpg: boolean, signingEntries: Array<[string, string]>): void {
+  if (signingEntries.length === 0) return;
+  const actual = readHostSigningConfig(CONTAINER_HOME, '/workspace', {}, (_cmd, args, options) =>
+    execEngine(engine, 'docker', ['exec', container, 'env', '-u', 'GIT_CONFIG', 'git', ...args], { ...options, env: process.env }));
+  if (actual.commitSign !== signing.commitSign || actual.tagSign !== signing.tagSign
+    || actual.format !== 'openpgp' || actual.signingKey !== signing.signingKey || actual.program !== 'gpg') {
+    throw new Error('Sandbox effective Git signing configuration does not match the host');
+  }
+  if (needsGpg) execEngine(engine, 'docker', ['exec', container, 'gpg', '--version'], { stdio: 'ignore' });
 }
 
 function normalizeWorktreePath(worktreePath: string): string {
@@ -769,12 +806,12 @@ export function readGpgCache(
     if (typeof state?.fingerprint !== 'string' || state.fingerprint.length === 0) {
       return null;
     }
-    if (normalizeSigningKey(state?.signingKey) !== normalizeSigningKey(signingKey)) {
+    if (normalizeSigningKey(state.signingKey) !== normalizeSigningKey(signingKey)) {
       return null;
     }
 
     const currentFingerprint = currentKeyringFingerprint(home, execFn, program, cwd);
-    if (!currentFingerprint || currentFingerprint !== state.fingerprint) {
+    if (currentFingerprint !== state.fingerprint) {
       return null;
     }
 
@@ -1781,20 +1818,11 @@ export async function create(
           };
           prepareDiscovery();
 
-          const hostEnv = { ...process.env, HOME: effectiveConfig.home };
-          const { signing, needsGpg, gpgProgram, cachedGpg } = readHostSigningState(
-            effectiveConfig.home, worktree, effectiveConfig.project, hostEnv
+          const { signing, needsGpg, gpgProgram, cachedGpg, signingEntries } = prepareHostSigning(
+            effectiveConfig, worktree, effectiveResolvedTools, message
           );
-          if (signing.format !== 'openpgp' && (signing.commitSign || signing.tagSign)) {
-            message(`OpenPGP key synchronization skipped for Git signing format: ${signing.format}`);
-          }
           const signingKey = signing.signingKey;
           const proxyEntries = values['inherit-proxy'] ? collectHostProxyEntries(process.env) : [];
-          const signingEntries = signingProjectionEntries(signing);
-          if (signingEntries.length && effectiveResolvedTools.some(({ tool }) =>
-            Object.keys(tool.envVars ?? {}).some((key) => /^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+|PARAMETERS)$/i.test(key)))) {
-            throw new Error('Conflicting Git configuration environment in sandbox tools');
-          }
           const envFile = buildContainerEnvFile(effectiveResolvedTools, engine, undefined, {
             additionalEntries: [...proxyEntries, ...signingEntries]
           });
@@ -2160,17 +2188,7 @@ export async function create(
               };
               prepareSigning();
 
-              if (signingEntries.length > 0) {
-                const actual = readHostSigningConfig(CONTAINER_HOME, '/workspace', {}, (_cmd, args, options) =>
-                  execEngine(engine, 'docker', ['exec', container, 'env', '-u', 'GIT_CONFIG', 'git', ...args], { ...options, env: process.env }));
-                if (actual.commitSign !== signing.commitSign || actual.tagSign !== signing.tagSign
-                  || actual.format !== 'openpgp' || actual.signingKey !== signing.signingKey || actual.program !== 'gpg') {
-                  throw new Error('Sandbox effective Git signing configuration does not match the host');
-                }
-                if (needsGpg) {
-                  execEngine(engine, 'docker', ['exec', container, 'gpg', '--version'], { stdio: 'ignore' });
-                }
-              }
+              verifyContainerSigning(engine, container, signing, needsGpg, signingEntries);
 
               finalizeSandboxControlManifest(control, containerIdentity);
               replacementLease.clearQuiescing();

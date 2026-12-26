@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { detectGpgConfig, hostHasGpgKeys } from "../../../lib/sandbox/commands/create.ts";
 
 import {
   createTempDir,
@@ -71,11 +72,9 @@ const managedGitHubConfig = [
   "\tinsteadOf = git@github.com:"
 ];
 
-void test("hostHasGpgKeys reports whether the host keyring is available", async () => {
-  const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
-
-  assert.equal(sandboxCreate.hostHasGpgKeys("/Users/demo", () => "sec:u:255:22:ABCDEF:1700000000:0::::::23::0:\n"), true);
-  assert.equal(sandboxCreate.hostHasGpgKeys("/Users/demo", () => {
+void test("hostHasGpgKeys reports whether the host keyring is available", () => {
+  assert.equal(hostHasGpgKeys("/Users/demo", () => "sec:u:255:22:ABCDEF:1700000000:0::::::23::0:\n"), true);
+  assert.equal(hostHasGpgKeys("/Users/demo", () => {
     throw new Error("gpg failed");
   }), false);
 });
@@ -225,13 +224,11 @@ void test("prepareHostShellConfig removes stale files from the previous host con
   }
 });
 
-void test("detectGpgConfig identifies host gitconfig that requires GPG support", async () => {
-  const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
-
-  assert.equal(sandboxCreate.detectGpgConfig("[commit]\n  gpgsign = true\n"), true);
-  assert.equal(sandboxCreate.detectGpgConfig("[gpg]\n  program = /opt/homebrew/bin/gpg\n"), true);
-  assert.equal(sandboxCreate.detectGpgConfig("[gpg \"ssh\"]\n  program = /opt/homebrew/bin/ssh-keygen\n"), true);
-  assert.equal(sandboxCreate.detectGpgConfig("[user]\n  name = Demo User\n"), false);
+void test("detectGpgConfig identifies host gitconfig that requires GPG support", () => {
+  assert.equal(detectGpgConfig("[commit]\n  gpgsign = true\n"), true);
+  assert.equal(detectGpgConfig("[gpg]\n  program = /opt/homebrew/bin/gpg\n"), true);
+  assert.equal(detectGpgConfig("[gpg \"ssh\"]\n  program = /opt/homebrew/bin/ssh-keygen\n"), true);
+  assert.equal(detectGpgConfig("[user]\n  name = Demo User\n"), false);
 });
 
 void test("sanitizeGitConfig rewrites host paths and appends safe.directory entries", async () => {
