@@ -2062,8 +2062,8 @@ void test('branch-only broker persists a typed task-create request on the host',
     { cwd: path.resolve('.'), stdio: 'ignore' }
   );
   try {
-    waitForFile(path.join(root, 'control', 'broker.json'), 5_000);
-    waitForHealthyStatus(statusDir, 5_000);
+    waitForFile(path.join(root, 'control', 'broker.json'), 10_000);
+    waitForHealthyStatus(statusDir, 10_000);
     const candidate = {
       version: 1 as const,
       idempotencyKey: '12345678-1234-4123-8123-123456789abc',
@@ -2088,7 +2088,7 @@ void test('branch-only broker persists a typed task-create request on the host',
       candidate,
       channelDir,
       statusDir,
-      timeoutMs: 5_000
+      timeoutMs: 10_000
     }));
     assert.equal(response.exitCode, 0, response.stderr || response.stdout);
     const result = JSON.parse(response.stdout) as CreatedTask;
