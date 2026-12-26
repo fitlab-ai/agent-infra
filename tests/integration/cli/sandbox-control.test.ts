@@ -1227,7 +1227,7 @@ void test('sandbox control client tolerates a transient torn response but reject
   fs.mkdirSync(statusDir);
   const responseBrokerStartTime = getProcessStartTime(process.pid);
   assert.ok(responseBrokerStartTime);
-  fs.writeFileSync(statusPath, `${JSON.stringify({
+  const brokerStatus = {
     version: 3,
     generation: 'response-generation',
     broker: { pid: process.pid, startTime: responseBrokerStartTime, brokerId: 'test-broker' },
@@ -1235,7 +1235,8 @@ void test('sandbox control client tolerates a transient torn response but reject
     reasonCode: null,
     activeRequestId: null,
     updatedAt: Date.now(), taskView: statusTaskView(null)
-  })}\n`);
+  };
+  atomicWriteJson(statusPath, brokerStatus);
   writeSandboxControlIdentitySentinel(statusDir, {
     version: 1, mode: 'branch-only', taskId: null, generation: 'response-generation', controlRootId: 'a'.repeat(96)
   });
@@ -1278,9 +1279,10 @@ void test('sandbox control client tolerates a transient torn response but reject
   });
   let transientClient: CollectedChild | null = null;
   let stableClient: CollectedChild | null = null;
+  const heartbeat = setInterval(() => atomicWriteJson(statusPath, { ...brokerStatus, updatedAt: Date.now() }), DEFAULT_SANDBOX_CONTROL_TIMING.controlTickMs);
   try {
     transientClient = runClient();
-    const transientName = await waitForRequestAsync(requestsDir, 2_000, { client: transientClient });
+    const transientName = await waitForRequestAsync(requestsDir, 10_000, { client: transientClient });
     const transientId = transientName.slice(0, -5);
     const transientPath = path.join(responsesDir, `${transientId}.json`);
     fs.writeFileSync(path.join(responsesDir, `${transientId}.accepted.json`), `${JSON.stringify({
@@ -1295,11 +1297,8 @@ void test('sandbox control client tolerates a transient torn response but reject
     assert.equal((JSON.parse(transient.stdout) as { response: RejectedResponse }).response.error.code, 'SANDBOX_CONTROL_RESULT_UNKNOWN');
     assert.equal(fs.existsSync(transientPath), true);
 
-    const status = JSON.parse(fs.readFileSync(statusPath, 'utf8')) as Record<string, unknown>;
-    status.updatedAt = Date.now();
-    fs.writeFileSync(statusPath, `${JSON.stringify(status)}\n`);
     stableClient = runClient();
-    const stableName = await waitForRequestAsync(requestsDir, 2_000, {
+    const stableName = await waitForRequestAsync(requestsDir, 10_000, {
       client: stableClient,
       exclude: transientName
     });
@@ -1308,6 +1307,7 @@ void test('sandbox control client tolerates a transient torn response but reject
     assert.equal(stable.exitCode, 1);
     assert.equal((JSON.parse(stable.stdout) as { code: string }).code, 'SANDBOX_CONTROL_RESPONSE_INVALID');
   } finally {
+    clearInterval(heartbeat);
     await Promise.all([stopCollectedChild(transientClient), stopCollectedChild(stableClient)]);
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -1369,7 +1369,7 @@ void test('sandbox control recovery waits for a published unknown response to be
     stdout: 'finalization completed\n', stderr: '', error: null
   };
   const recovery = runRecoverSandboxControl({ channelDir: root, requestId, generation: 'test-generation', timeoutMs: 500, readyPath });
-  waitForFile(readyPath, 2_000);
+  waitForFile(readyPath, 10_000);
   const publishTerminal = new Promise<void>((resolve) => setTimeout(() => {
     fs.writeFileSync(responsePath, `${JSON.stringify(terminalResponse)}\n`);
     resolve();

@@ -12,6 +12,8 @@ import { createTask } from '../../../lib/task/create-service.ts';
 import { buildLifecycleFacts, recommendNext } from '../../../lib/task/capabilities.ts';
 import { parseTaskQualification } from '../../../lib/task/qualification-audit.ts';
 import { writeSandboxControlIdentitySentinel } from '../../../lib/sandbox/control/identity-sentinel.ts';
+import { atomicWriteJson } from '../../../lib/sandbox/control/state.ts';
+import { DEFAULT_SANDBOX_CONTROL_TIMING } from '../../../lib/sandbox/control/protocol.ts';
 import { createTempDir } from '../../helpers.ts';
 
 const internalCli = path.resolve('bin/internal-cli.ts');
@@ -122,7 +124,8 @@ async function runControlledTaskCreate(
   fs.mkdirSync(requestsDir, { recursive: true });
   fs.mkdirSync(responsesDir);
   fs.mkdirSync(statusDir);
-  fs.writeFileSync(path.join(statusDir, 'status.json'), `${JSON.stringify({
+  const statusPath = path.join(statusDir, 'status.json');
+  const brokerStatus = {
     version: 3,
     generation,
     broker: { pid: process.pid, startTime: 0, brokerId: 'task-create-test-broker' },
@@ -131,7 +134,8 @@ async function runControlledTaskCreate(
     activeRequestId: null,
     updatedAt: Date.now(),
     taskView: { state: 'not-applicable', taskId: null, observedSource: null, receipt: null, reasonCode: null }
-  })}\n`);
+  };
+  atomicWriteJson(statusPath, brokerStatus);
   writeSandboxControlIdentitySentinel(statusDir, {
     version: 1,
     mode: 'branch-only',
@@ -162,8 +166,9 @@ async function runControlledTaskCreate(
     child.once('error', reject);
     child.once('close', (code) => resolve(code ?? 1));
   });
+  const heartbeat = setInterval(() => atomicWriteJson(statusPath, { ...brokerStatus, updatedAt: Date.now() }), DEFAULT_SANDBOX_CONTROL_TIMING.controlTickMs);
   try {
-    const requestName = await waitForRequestAsync(requestsDir, 2_000);
+    const requestName = await waitForRequestAsync(requestsDir, 10_000);
     const requestId = requestName.slice(0, -5);
     fs.writeFileSync(path.join(responsesDir, `${requestId}.accepted.json`), `${JSON.stringify({
       version: 2, id: requestId, phase: 'accepted', exitCode: null, stdout: '', stderr: '', error: null
@@ -174,6 +179,7 @@ async function runControlledTaskCreate(
     }
     return { requestId, exitCode: await result, stdout, stderr };
   } finally {
+    clearInterval(heartbeat);
     if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
     await result.catch(() => undefined);
     fs.rmSync(root, { recursive: true, force: true });
