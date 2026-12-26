@@ -359,8 +359,7 @@ void test('fresh handoff creates a PR and finalizes with idempotent replay', asy
     assert.equal(comments.at(-1).body.split('\n')[0], `<!-- sync-issue:${f.taskId}:summary -->`);
     assert.equal(readTaskFinalizationReceipt(f.root, f.taskId)?.summary, 'done');
     assert.equal(readTaskFinalizationReceipt(f.root, f.taskId)?.taskComment, 'done');
-    const commentWrites = fs.readFileSync(f.calls, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as string[])
-      .filter((args) => args.some((arg) => /\/comments(?:\/\d+)?$/.test(arg)) && args.some((arg) => ['POST', 'PATCH', 'DELETE'].includes(arg))).length;
+    const callsBeforeRecovery = fs.readFileSync(f.calls, 'utf8').length;
     const commentsBeforeRecovery = fs.readFileSync(commentsPath, 'utf8');
     const journalBeforeRecovery = readPlatformOperationJournal(f.taskId, f.root);
     const receiptBeforeRecovery = readTaskFinalizationReceipt(f.root, f.taskId);
@@ -371,10 +370,11 @@ void test('fresh handoff creates a PR and finalizes with idempotent replay', asy
       assert.equal(fs.readFileSync(commentsPath, 'utf8'), commentsBeforeRecovery);
       assert.deepEqual(readPlatformOperationJournal(f.taskId, f.root), journalBeforeRecovery);
       assert.deepEqual(readTaskFinalizationReceipt(f.root, f.taskId), receiptBeforeRecovery);
-      const writes = fs.readFileSync(f.calls, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as string[])
-        .filter((args) => args.some((arg) => /\/comments(?:\/\d+)?$/.test(arg)) && args.some((arg) => ['POST', 'PATCH', 'DELETE'].includes(arg))).length;
-      assert.equal(writes, commentWrites);
     }
+    const recoveryCalls = fs.readFileSync(f.calls, 'utf8').slice(callsBeforeRecovery).trim().split('\n').filter(Boolean)
+      .map((line) => JSON.parse(line) as string[]);
+    assert.equal(recoveryCalls.some((args) => args.some((arg) => /\/comments(?:\/\d+)?$/.test(arg))
+      && args.some((arg) => ['POST', 'PATCH', 'DELETE'].includes(arg))), false);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
