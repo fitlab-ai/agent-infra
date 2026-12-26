@@ -919,7 +919,7 @@ function extractCommentBody(commentBody: string, marker: string, taskId: string,
   while (lines[start] === "") start += 1;
   const footer = commentFooterIndex(body, taskId);
   const prefix = lines.slice(0, start).join("\n").length + 1;
-  let content = body.slice(prefix, footer >= prefix ? footer : undefined);
+  let content = body.slice(prefix, footer >= 0 ? footer : undefined);
   if (!artifact) content = content.replace(/^(<details><summary>)[^<]*(<\/summary>\n\n```yaml\n---\n[\s\S]*?\n---\n```\n\n<\/details>)/, "$1$2");
   return content;
 }
