@@ -438,11 +438,11 @@ void test("syncGpgKeys invalidates cache when the effective signing key changed"
           return listing;
         }
         if (cmd === "gpg" && args[0] === "--export") {
-          assert.deepEqual(args, ["--export", "NEW-KEY"]);
+          assert.deepEqual(args, ["--export", "--", "NEW-KEY"]);
           return Buffer.from("pub-new");
         }
         if (cmd === "gpg" && args[0] === "--export-secret-keys") {
-          assert.deepEqual(args, ["--export-secret-keys", "NEW-KEY"]);
+          assert.deepEqual(args, ["--export-secret-keys", "--", "NEW-KEY"]);
           return Buffer.from("sec-new");
         }
         if (cmd === "docker" && args.at(-1) === "--import") {
@@ -459,8 +459,8 @@ void test("syncGpgKeys invalidates cache when the effective signing key changed"
     assert.equal(synced, true);
     assert.deepEqual(calls.map(([cmd, args]) => [cmd, args]), [
       ["git", ["-C", "/repo/worktrees/demo", "config", "user.signingKey"]],
-      ["gpg", ["--export", "NEW-KEY"]],
-      ["gpg", ["--export-secret-keys", "NEW-KEY"]],
+      ["gpg", ["--export", "--", "NEW-KEY"]],
+      ["gpg", ["--export-secret-keys", "--", "NEW-KEY"]],
       ["gpg", ["--list-secret-keys", "--with-colons"]],
       ["docker", ["exec", "-i", "demo-container", "gpg", "--import"]],
       ["docker", ["exec", "-i", "demo-container", "gpg", "--batch", "--import"]]
@@ -608,8 +608,8 @@ void test("syncGpgKeys exports only the configured signing key on a cache miss",
     assert.equal(synced, true);
     assert.deepEqual(calls.map(([cmd, args]) => [cmd, args]), [
       ["git", ["config", "--global", "user.signingKey"]],
-      ["gpg", ["--export", "8246B1E31A62A1D6"]],
-      ["gpg", ["--export-secret-keys", "8246B1E31A62A1D6"]],
+      ["gpg", ["--export", "--", "8246B1E31A62A1D6"]],
+      ["gpg", ["--export-secret-keys", "--", "8246B1E31A62A1D6"]],
       ["gpg", ["--list-secret-keys", "--with-colons"]],
       ["docker", ["exec", "-i", "demo-container", "gpg", "--import"]],
       ["docker", ["exec", "-i", "demo-container", "gpg", "--batch", "--import"]]

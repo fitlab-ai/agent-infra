@@ -888,9 +888,9 @@ export function syncGpgKeys(
   let secKeys = cached?.sec ?? null;
 
   const exportAndCacheKeys = (): boolean => {
-    const exportArgs = signingKey ? ['--export', signingKey] : ['--export'];
+    const exportArgs = signingKey ? ['--export', '--', signingKey] : ['--export'];
     const exportSecretArgs = signingKey
-      ? ['--export-secret-keys', signingKey]
+      ? ['--export-secret-keys', '--', signingKey]
       : ['--export-secret-keys'];
 
     pubKeys = Buffer.from(execFn(gpgProgram, exportArgs, {

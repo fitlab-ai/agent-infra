@@ -125,7 +125,7 @@ void test('one selected host program is used for fingerprint and both selected-k
       if (calls.length === 0) assert.equal(cacheChecks, 0);
       assert.equal(options.cwd, root);
       calls.push([command, args]);
-      return Buffer.from(args[0] === '--list-secret-keys' ? 'isolated-keyring-A-B' : args[1] === 'A' ? `isolated-${args[0]}-A` : 'isolated-A-and-B');
+      return Buffer.from(args[0] === '--list-secret-keys' ? 'isolated-keyring-A-B' : args[2] === 'A' ? `isolated-${args[0]}-A` : 'isolated-A-and-B');
     }, () => '', {
       signingKey: 'A', gpgProgram: 'fixture-signer', cachedOverride: null, repoPath: root,
       dockerExecFn: (_cmd: string, _args: string[], options: { input: Buffer }) => {
@@ -135,8 +135,8 @@ void test('one selected host program is used for fingerprint and both selected-k
     });
     assert.equal(result, true);
     assert.deepEqual(calls, [
-      ['fixture-signer', ['--export', 'A']],
-      ['fixture-signer', ['--export-secret-keys', 'A']],
+      ['fixture-signer', ['--export', '--', 'A']],
+      ['fixture-signer', ['--export-secret-keys', '--', 'A']],
       ['fixture-signer', ['--list-secret-keys', '--with-colons']]
     ]);
     assert.deepEqual(imports, ['isolated---export-A', 'isolated---export-secret-keys-A']);
@@ -208,10 +208,36 @@ void test('a selected key export failure never imports or falls back to all keys
       dockerExecFn: () => { imports++; return Buffer.alloc(0); }, dockerRunSafeFn: () => ''
     }), /selected secret export failed/);
     assert.deepEqual(calls, [
-      ['fixture-signer', '--export', 'A'], ['fixture-signer', '--export-secret-keys', 'A']
+      ['fixture-signer', '--export', '--', 'A'], ['fixture-signer', '--export-secret-keys', '--', 'A']
     ]);
     assert.equal(imports, 0);
     assert.deepEqual(fs.readdirSync(root), []);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+void test('option-shaped selected key cannot become an export option', async () => {
+  const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-signing-operand-'));
+  try {
+    for (const failure of ['--export', '--export-secret-keys']) {
+      const calls: string[][] = [];
+      let imports = 0;
+      const result = sandbox.syncGpgKeys('container', root, 'fixture', (_cmd: string, args: string[]) => {
+        calls.push(args);
+        if (args[1] === '--version') return Buffer.from('synthetic version output');
+        if (failure === '--export-secret-keys' && args[0] === '--export') return Buffer.from('synthetic public key');
+        return Buffer.alloc(0);
+      }, () => '', {
+        signingKey: '--version', cachedOverride: null, gpgProgram: 'fixture-signer',
+        dockerExecFn: () => { imports++; return Buffer.alloc(0); }, dockerRunSafeFn: () => ''
+      });
+      assert.equal(result, false);
+      assert.deepEqual(calls, failure === '--export'
+        ? [['--export', '--', '--version']]
+        : [['--export', '--', '--version'], ['--export-secret-keys', '--', '--version']]);
+      assert.equal(imports, 0);
+      assert.equal(fs.existsSync(path.join(root, '.agent-infra')), false);
+    }
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
