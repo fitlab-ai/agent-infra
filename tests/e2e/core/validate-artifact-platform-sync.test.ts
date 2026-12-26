@@ -380,6 +380,10 @@ void test("platform-sync compares artifact comments after the same sanitization 
     }
     const changedArtifact = await audit(remoteTask, artifact.replace("Final emphasis", "Changed emphasis"));
     assert.equal(changedArtifact.find((item) => item.checkId === "platform.comment-content")!.status, "fail");
+    write(path.join(ctx.taskDir, "code.md"), "");
+    const emptyArtifact = chunkArtifactComment({ taskId, artifact: "code.md", agent: "codex", body: "" })[0]!.body;
+    const emptyChecks = await audit(remoteTask, emptyArtifact);
+    assert.equal(emptyChecks.find((item) => item.checkId === "platform.comment-content")!.status, "pass");
   });
 });
 
