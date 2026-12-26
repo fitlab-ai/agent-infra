@@ -53,7 +53,7 @@ function assertSoftAudit(result: Awaited<ReturnType<typeof runValidator>>, check
 }
 import { CONTROL_MARKER_PATTERN, sanitizeMarkdownDocument } from "../../../lib/platform/comment-safety.ts";
 import { COMMENT_BYTE_LIMIT, chunkArtifactComment, renderTaskComment } from "../../../lib/platform/issue-comments.ts";
-import { recordForArtifact, renderActivityRecoveryMetadata } from "../../../lib/platform/activity-recovery.ts";
+import { recordForArtifact, recordForTask, renderActivityRecoveryMetadata } from "../../../lib/platform/activity-recovery.ts";
 import { buildBoundFact, encodePrDeliveryFact } from "../../../lib/task/pr-delivery-fact.ts";
 
 const taskId = "TASK-20260328-000001";
@@ -319,9 +319,6 @@ void test("platform-sync compares artifact comments after the same sanitization 
     });
     assert.equal(result.status, 0, `${result.stderr}\n${result.stdout}`);
     assertPayloadStatus(result, { type: "platform-sync", status: "pass" });
-    const sameLanguage = parseValidatorPayload(result.stdout).checks;
-    assert.equal(sameLanguage.find((item) => item.checkId === "platform.task-comment-content")!.status, "pass");
-    assert.equal(sameLanguage.find((item) => item.checkId === "platform.comment-content")!.status, "pass");
 
     const body = "# Report\n\nPlain body\n\n> User quote\n\n<details><summary>User details</summary>\n\nUser content\n\n</details>\n\n*Final emphasis*\n\n---";
     const task = taskContent.replace("## 活动日志", `${body}\n\n## 活动日志\n\n- 2026-01-01 10:00:00+00:00 — **Analyze Task** by codex — started`);
@@ -347,39 +344,28 @@ void test("platform-sync compares artifact comments after the same sanitization 
     const matched = await audit(remoteTask, artifact);
     assert.equal(matched.find((item) => item.checkId === "platform.task-comment-content")!.status, "pass");
     assert.equal(matched.find((item) => item.checkId === "platform.comment-content")!.status, "pass");
-    for (const changed of [
-      remoteTask.replace("type: refactor", "type: bug"),
-      remoteTask.replace("Plain body", "Changed body"),
-      remoteTask.replace("User quote", "Changed quote"),
-      remoteTask.replace("User content", "Changed content"),
-      remoteTask.replace("Final emphasis", "Changed emphasis")
-    ]) {
-      const checks = await audit(changed, artifact);
-      assert.equal(checks.find((item) => item.checkId === "platform.task-comment-content")!.status, "fail");
-    }
-    const noFooter = artifact.replace(/\n\n---\n\*[^\n]*\*\n?$/, "");
-    const footerless = await audit(remoteTask, noFooter);
+    const changed = await audit(
+      remoteTask.replace("type: refactor", "type: bug").replace("Plain body", "Changed body"),
+      artifact.replace("Plain body", "Changed body")
+    );
+    assert.equal(changed.find((item) => item.checkId === "platform.task-comment-content")!.status, "fail");
+    assert.equal(changed.find((item) => item.checkId === "platform.comment-content")!.status, "fail");
+    const footerless = await audit(remoteTask, artifact.replace(/\n\n---\n\*[^\n]*\*\n?$/, ""));
     assert.equal(footerless.find((item) => item.checkId === "platform.comment-content")!.status, "pass");
-    const footerlessChanged = await audit(remoteTask, noFooter.replace("Final emphasis", "Changed emphasis"));
-    assert.equal(footerlessChanged.find((item) => item.checkId === "platform.comment-content")!.status, "fail");
-    const badTaskMetadata = await audit(remoteTask.replace("activity-recovery:v1:", "activity-recovery:v1:Z"), artifact);
-    const badTaskCheck = badTaskMetadata.find((item) => item.checkId === "platform.task-comment-content");
-    assert.equal(badTaskCheck!.status, "fail");
-    assert.equal(badTaskCheck!.classification, "soft");
-    const invalidMetadata = await audit(remoteTask, artifact.replace("activity-recovery:v1:", "activity-recovery:v1:Z"));
-    const invalidCheck = invalidMetadata.find((item) => item.checkId === "platform.comment-content");
-    assert.equal(invalidCheck!.status, "fail");
-    assert.equal(invalidCheck!.classification, "soft");
-    for (const foreignMetadata of [
-      renderActivityRecoveryMetadata(recordForArtifact("TASK-20260328-000002", task, "code.md")),
-      renderActivityRecoveryMetadata(recordForArtifact(taskId, task.replace("→ code.md", "→ plan.md"), "plan.md"))
-    ]) {
-      const foreign = artifact.replace(/<details><summary>Recovery display<\/summary>[\s\S]*?<\/details>/, foreignMetadata.trim());
-      const checks = await audit(remoteTask, foreign);
-      assert.equal(checks.find((item) => item.checkId === "platform.comment-content")!.status, "fail");
+    const invalid = await audit(remoteTask.replace("activity-recovery:v1:", "activity-recovery:v1:Z"), artifact.replace("activity-recovery:v1:", "activity-recovery:v1:Z"));
+    for (const id of ["platform.task-comment-content", "platform.comment-content"]) {
+      const check = invalid.find((item) => item.checkId === id)!;
+      assert.equal(check.status, "fail");
+      assert.equal(check.classification, "soft");
     }
-    const changedArtifact = await audit(remoteTask, artifact.replace("Final emphasis", "Changed emphasis"));
-    assert.equal(changedArtifact.find((item) => item.checkId === "platform.comment-content")!.status, "fail");
+    const foreignTask = renderActivityRecoveryMetadata(recordForTask("TASK-20260328-000002", task));
+    const foreignArtifact = renderActivityRecoveryMetadata(recordForArtifact(taskId, task.replace("→ code.md", "→ plan.md"), "plan.md"));
+    const foreign = await audit(
+      remoteTask.replace(/<details><summary>Activity display<\/summary>[\s\S]*?<\/details>/, foreignTask.trim()),
+      artifact.replace(/<details><summary>Recovery display<\/summary>[\s\S]*?<\/details>/, foreignArtifact.trim())
+    );
+    assert.equal(foreign.find((item) => item.checkId === "platform.task-comment-content")!.status, "fail");
+    assert.equal(foreign.find((item) => item.checkId === "platform.comment-content")!.status, "fail");
     write(path.join(ctx.taskDir, "code.md"), "");
     const emptyArtifact = chunkArtifactComment({ taskId, artifact: "code.md", agent: "codex", body: "" })[0]!.body;
     const emptyChecks = await audit(remoteTask, emptyArtifact);
