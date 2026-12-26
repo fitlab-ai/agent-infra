@@ -49,35 +49,7 @@ function writePlatformConfig(repoRoot: string, platform: Record<string, unknown>
   fs.writeFileSync(configPath, JSON.stringify({ ...current, delivery: { remote: 'origin', baseRef: 'main' }, platform }));
 }
 
-void test('recovery supersedes an old comment digest when its task projection changed', async () => {
-  const f = fixture();
-  try {
-    const first = inspectPlatformCommentOperation(TASK_ID, { kind: 'task', agent: 'codex', cwd: f.repoRoot });
-    assert.ok(first);
-    recordPlatformOperation({ taskRef: TASK_ID, cwd: f.repoRoot, ...first, dependency: 'deferred', state: 'pending' });
-    const later = recordPlatformOperation({
-      taskRef: TASK_ID, cwd: f.repoRoot, kind: 'artifact-comment', target: 'later.md', expectedDigest: 'b'.repeat(64),
-      dependency: 'deferred', state: 'queued'
-    });
-    fs.appendFileSync(f.taskFile, '\n## Description\nUpdated projection.\n');
-
-    const recovered = await recoverPlatformOperations(TASK_ID, 'deferred', { agent: 'codex', cwd: f.repoRoot });
-    const journal = readPlatformOperationJournal(TASK_ID, f.repoRoot);
-    const current = journal.operations[0];
-    assert.notEqual(current?.id, first.id);
-    assert.ok(current);
-    assert.notEqual(current.expectedDigest, first.expectedDigest);
-    assert.equal(current.attempts, 4);
-    assert.equal(current.state, 'unknown');
-    assert.deepEqual(recovered.pending, [current.id, later.id]);
-    assert.equal(journal.operations[1]?.id, later.id);
-    assert.equal(journal.operations[1]?.state, 'queued');
-  } finally {
-    fs.rmSync(f.repoRoot, { recursive: true, force: true });
-  }
-});
-
-void test('recovery removes an already queued replacement and continues to the next comment', async () => {
+void test('recovery preserves an unresolved task before a queued replacement', async () => {
   const f = fixture();
   try {
     fs.mkdirSync(path.join(f.repoRoot, '.agents'), { recursive: true });
@@ -87,7 +59,7 @@ void test('recovery removes an already queued replacement and continues to the n
     });
     const old = inspectPlatformCommentOperation(TASK_ID, { kind: 'task', agent: 'codex', cwd: f.repoRoot });
     assert.ok(old);
-    recordPlatformOperation({ taskRef: TASK_ID, cwd: f.repoRoot, ...old, dependency: 'deferred', state: 'pending' });
+    const pending = recordPlatformOperation({ taskRef: TASK_ID, cwd: f.repoRoot, ...old, dependency: 'deferred', state: 'pending' });
     fs.appendFileSync(f.taskFile, '\n## Description\nUpdated projection.\n');
     const replacement = inspectPlatformCommentOperation(TASK_ID, { kind: 'task', agent: 'codex', cwd: f.repoRoot });
     assert.ok(replacement);
@@ -100,10 +72,11 @@ void test('recovery removes an already queued replacement and continues to the n
     const recovered = await recoverPlatformOperations(TASK_ID, 'deferred', { agent: 'codex', cwd: f.repoRoot });
     const journal = readPlatformOperationJournal(TASK_ID, f.repoRoot);
 
-    assert.equal(recovered.status, 'applied');
-    assert.deepEqual(recovered.pending, []);
-    assert.deepEqual(journal.operations.map((operation) => operation.id), [replacement.id, later.id]);
-    assert.deepEqual(journal.operations.map((operation) => operation.state), ['succeeded', 'succeeded']);
+    assert.equal(recovered.status, 'blocked');
+    assert.deepEqual(recovered.pending, [pending.id, replacement.id, later.id]);
+    assert.deepEqual(journal.operations[0], pending);
+    assert.deepEqual(journal.operations.map((operation) => operation.id), [pending.id, replacement.id, later.id]);
+    assert.deepEqual(journal.operations.map((operation) => operation.state), ['pending', 'queued', 'queued']);
   } finally {
     fs.rmSync(f.repoRoot, { recursive: true, force: true });
   }

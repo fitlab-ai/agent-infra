@@ -430,7 +430,8 @@ function recoveryOutcomeInput(task: ResolvedTask, operation: RecoveryOperation, 
   return {
     taskRef: task.taskId, cwd: task.repoRoot, kind: operation.kind, target: operation.target,
     expectedDigest: targetOperation.expectedDigest, ...recoveryIntentFields(operation, targetOperation),
-    dependency: operation.dependency, state: succeeded ? 'succeeded' as const : 'unknown' as const,
+    dependency: operation.dependency, state: succeeded ? 'succeeded' as const
+      : remote.operations.some((item) => item.name === 'comment:prepare' && item.reasonCode === 'PREWRITE_REJECTED') ? 'failed' as const : 'unknown' as const,
     lastCode: remote.error?.code ?? remote.operations.find((item) => item.status === 'skipped' && item.reasonCode === 'PUSH_REQUIRED')?.reasonCode ?? (succeeded ? null : latestOperation?.lastCode) ?? null
   };
 }
@@ -446,6 +447,9 @@ function persistRecoveryOutcome(task: ResolvedTask, operation: RecoveryOperation
 }
 
 async function recoverSelectedOperation(task: ResolvedTask, operation: RecoveryOperation, options: RecoveryOptions): Promise<RecoveryResult> {
+  if (operation.kind === 'task-comment' && (operation.state === 'pending' || operation.state === 'unknown')) {
+    return pendingResult(operation.id, 'PLATFORM_OPERATION_OUTCOME_UNKNOWN', 'The previous task comment outcome cannot be attributed from the journal');
+  }
   try { recordPendingOperation(task, operation); }
   catch (error) {
     const value = error as { code?: string; message?: string };
@@ -513,7 +517,8 @@ function recoveryHeadSucceeded(last: RecoveryResult | null): boolean {
 }
 
 function selectedHeadMismatch(candidates: ReturnType<typeof recoveryCandidates>, selection: 'required' | 'deferred' | 'all'): boolean {
-  return selection !== 'all' && candidates[0]?.dependency !== selection;
+  const head = candidates[0];
+  return selection !== 'all' && head?.dependency !== selection;
 }
 
 function initialRecoveryState(taskRef: string, options: RecoveryOptions): { task: ResolvedTask; candidates: ReturnType<typeof recoveryCandidates> } | { failure: RecoveryResult } {

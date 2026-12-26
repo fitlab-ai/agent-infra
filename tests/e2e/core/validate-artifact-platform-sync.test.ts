@@ -52,7 +52,8 @@ function assertSoftAudit(result: Awaited<ReturnType<typeof runValidator>>, check
   assert.match(String(check.message), message);
 }
 import { CONTROL_MARKER_PATTERN, sanitizeMarkdownDocument } from "../../../lib/platform/comment-safety.ts";
-import { COMMENT_BYTE_LIMIT, renderTaskComment } from "../../../lib/platform/issue-comments.ts";
+import { COMMENT_BYTE_LIMIT, chunkArtifactComment, renderTaskComment } from "../../../lib/platform/issue-comments.ts";
+import { recordForArtifact, recordForTask, renderActivityRecoveryMetadata } from "../../../lib/platform/activity-recovery.ts";
 import { buildBoundFact, encodePrDeliveryFact } from "../../../lib/task/pr-delivery-fact.ts";
 
 const taskId = "TASK-20260328-000001";
@@ -309,7 +310,7 @@ void test("platform-sync compares artifact comments after the same sanitization 
     writeJson(ctx.issuePath, buildIssuePayload());
     writeJson(ctx.commentsPath, [
       { body: buildArtifactComment(taskId, "code.md", "实现报告", artifactContent) },
-      { body: buildTaskComment(taskId, taskContent) }
+      { body: buildTaskComment(taskId, taskContent), user: { login: "fixture-user" } }
     ]);
 
     const result = await runValidatorWithFakeGh(["check", "platform-sync", ctx.taskDir, "code.md", "--skill", "code-task"], ctx, {
@@ -318,6 +319,57 @@ void test("platform-sync compares artifact comments after the same sanitization 
     });
     assert.equal(result.status, 0, `${result.stderr}\n${result.stdout}`);
     assertPayloadStatus(result, { type: "platform-sync", status: "pass" });
+
+    const body = "# Report\n\nPlain body\n\n> User quote\n\n<details><summary>User details</summary>\n\nUser content\n\n</details>\n\n*Final emphasis*\n\n---";
+    const task = taskContent.replace("## 活动日志", `${body}\n\n## 活动日志\n\n- 2026-01-01 10:00:00+00:00 — **Analyze Task** by codex — started`);
+    write(path.join(ctx.taskDir, "task.md"), task);
+    write(path.join(ctx.taskDir, "code.md"), body);
+    const metadata = renderActivityRecoveryMetadata(recordForArtifact(taskId, task, "code.md"));
+    const artifact = chunkArtifactComment({ taskId, artifact: "code.md", agent: "codex", body, recoveryMetadata: metadata })[0]!.body
+      .replace(/^## [^\n]+/m, "## Report display title")
+      .replace("<summary>恢复元数据</summary>", "<summary>Recovery display</summary>")
+      .replace("- 动作：", "- Action: ");
+    const remoteTask = renderTaskComment(task, taskId, "codex", "zh-CN")
+      .replace("## 任务文件", "## Task display title")
+      .replace(`> 任务同步 · ${taskId}`, `> Task sync · ${taskId}`)
+      .replace("<summary>恢复元数据</summary>", "<summary>Activity display</summary>")
+      .replace("- 动作：", "- Action: ");
+    const env = { GH_FAKE_ISSUE_PATH: ctx.issuePath, GH_FAKE_COMMENTS_PATH: ctx.commentsPath, VALIDATE_ARTIFACT_LANGUAGE: "en" };
+    const audit = async (taskBody: string, artifactBody: string) => {
+      writeJson(ctx.commentsPath, [{ body: artifactBody }, { body: taskBody, user: { login: "fixture-user" } }]);
+      const checked = await runValidatorWithFakeGh(["check", "platform-sync", ctx.taskDir, "code.md", "--skill", "code-task"], ctx, env);
+      assert.equal(checked.status, 0, checked.stderr || checked.stdout);
+      return parseValidatorPayload(checked.stdout).checks;
+    };
+    const matched = await audit(remoteTask, artifact);
+    assert.equal(matched.find((item) => item.checkId === "platform.task-comment-content")!.status, "pass");
+    assert.equal(matched.find((item) => item.checkId === "platform.comment-content")!.status, "pass");
+    const changed = await audit(
+      remoteTask.replace("type: refactor", "type: bug").replace("Plain body", "Changed body"),
+      artifact.replace("Plain body", "Changed body")
+    );
+    assert.equal(changed.find((item) => item.checkId === "platform.task-comment-content")!.status, "fail");
+    assert.equal(changed.find((item) => item.checkId === "platform.comment-content")!.status, "fail");
+    const footerless = await audit(remoteTask, artifact.replace(/\n\n---\n\*[^\n]*\*\n?$/, ""));
+    assert.equal(footerless.find((item) => item.checkId === "platform.comment-content")!.status, "pass");
+    const invalid = await audit(remoteTask.replace("activity-recovery:v1:", "activity-recovery:v1:Z"), artifact.replace("activity-recovery:v1:", "activity-recovery:v1:Z"));
+    for (const id of ["platform.task-comment-content", "platform.comment-content"]) {
+      const check = invalid.find((item) => item.checkId === id)!;
+      assert.equal(check.status, "fail");
+      assert.equal(check.classification, "soft");
+    }
+    const foreignTask = renderActivityRecoveryMetadata(recordForTask("TASK-20260328-000002", task));
+    const foreignArtifact = renderActivityRecoveryMetadata(recordForArtifact(taskId, task.replace("→ code.md", "→ plan.md"), "plan.md"));
+    const foreign = await audit(
+      remoteTask.replace(/<details><summary>Activity display<\/summary>[\s\S]*?<\/details>/, foreignTask.trim()),
+      artifact.replace(/<details><summary>Recovery display<\/summary>[\s\S]*?<\/details>/, foreignArtifact.trim())
+    );
+    assert.equal(foreign.find((item) => item.checkId === "platform.task-comment-content")!.status, "fail");
+    assert.equal(foreign.find((item) => item.checkId === "platform.comment-content")!.status, "fail");
+    write(path.join(ctx.taskDir, "code.md"), "");
+    const emptyArtifact = chunkArtifactComment({ taskId, artifact: "code.md", agent: "codex", body: "" })[0]!.body;
+    const emptyChecks = await audit(remoteTask, emptyArtifact);
+    assert.equal(emptyChecks.find((item) => item.checkId === "platform.comment-content")!.status, "pass");
   });
 });
 
@@ -406,7 +458,7 @@ const implementSyncCases = [
     comments(taskContent: string, artifactContent: string) {
       return [
         { body: buildArtifactComment(taskId, "code.md", "实现报告", artifactContent) },
-        { body: buildTaskComment(taskId, taskContent, { rawBody: true }) }
+        { body: buildTaskComment(taskId, taskContent.replace("## 需求", "## 需求\n\nDifferent task content.")), user: { login: "fixture-user" } }
       ];
     },
     assertResult(result: Awaited<ReturnType<typeof runValidator>>) {

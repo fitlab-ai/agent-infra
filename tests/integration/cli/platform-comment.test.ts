@@ -101,7 +101,7 @@ void test('platform internal commands expose stable JSON and idempotent task com
   assert.match(restored, /# Task/);
 });
 
-void test('platform-comment owner reports ownership conflicts and duplicate task markers without writes', () => {
+void test('platform-comment owner permits authorized handoff and rejects duplicate task markers', () => {
   const f = fixture();
   try {
     const synced = runComment(['sync', f.taskId, '--kind', 'task', '--agent', 'codex'], f);
@@ -116,8 +116,8 @@ void test('platform-comment owner reports ownership conflicts and duplicate task
     f.env.GH_FAKE_USER = 'antigravity';
     f.env.GH_FAKE_PERMISSIONS = JSON.stringify({ triage: false, push: false, admin: false });
     const conflict = runComment(['owner', f.taskId], f);
-    assert.equal(conflict.status, 2, conflict.stderr || conflict.stdout);
-    assert.equal(JSON.parse(conflict.stdout).error.code, 'COMMENT_OWNER_CONFLICT');
+    assert.equal(conflict.status, 0, conflict.stderr || conflict.stdout);
+    assert.equal(JSON.parse(conflict.stdout).status, 'no-op');
     assert.equal(JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')).length, 1);
 
     fs.writeFileSync(f.commentsPath, JSON.stringify([...comments, { ...comments[0]!, id: 2 }]));
