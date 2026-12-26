@@ -130,16 +130,15 @@ function objectSizes(files, options) {
   return sizes;
 }
 
-function numericLineCount(value) {
-  return value === "-" ? null : Number(value);
-}
-
 function changedRanges(patch) {
   const ranges = [];
   let oldLine = 0;
   let newLine = 0;
   let inHunk = false;
-  for (const line of patch.toString('utf8').split('\n')) {
+  const text = patch.toString('utf8');
+  const lines = text.split('\n');
+  if (text.endsWith('\n')) lines.pop();
+  for (const line of lines) {
     if (line.startsWith('diff --git ')) {
       inHunk = false;
       continue;
@@ -156,7 +155,7 @@ function changedRanges(patch) {
       appendPosition(ranges, 'new', newLine++);
     } else if (line.startsWith('-')) {
       appendPosition(ranges, 'old', oldLine++);
-    } else if (line.startsWith(' ')) {
+    } else if (line === '' || line.startsWith(' ')) {
       oldLine += 1;
       newLine += 1;
     }
@@ -198,7 +197,7 @@ function main() {
       fail(`Unable to resolve blob size for ${file.newPath || file.oldPath}`);
     }
 
-    const filePatch = git(["diff", "--no-ext-diff", "--find-renames", "--unified=0", from, to, "--", ...(file.oldPath && file.newPath && file.oldPath !== file.newPath ? [file.oldPath, file.newPath] : [file.oldPath || file.newPath])], options, null);
+    const filePatch = git(["diff", "--no-ext-diff", "--find-renames", from, to, "--", ...(file.oldPath && file.newPath && file.oldPath !== file.newPath ? [file.oldPath, file.newPath] : [file.oldPath || file.newPath])], options, null);
     const locations = lines.additions === '-' && lines.deletions === '-' ? [] : changedRanges(filePatch);
     const addedPositions = locations.filter((range) => range.side === 'new').reduce((sum, range) => sum + range.endLine - range.startLine + 1, 0);
     const deletedPositions = locations.filter((range) => range.side === 'old').reduce((sum, range) => sum + range.endLine - range.startLine + 1, 0);
@@ -208,8 +207,8 @@ function main() {
       status: file.status,
       oldPath: file.oldPath,
       newPath: file.newPath,
-      additions: numericLineCount(lines.additions),
-      deletions: numericLineCount(lines.deletions),
+      additions: lines.additions === '-' ? null : addedPositions,
+      deletions: lines.deletions === '-' ? null : deletedPositions,
       oldBytes,
       newBytes,
       netBytes: newBytes - oldBytes,
