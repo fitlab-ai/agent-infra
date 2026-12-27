@@ -427,7 +427,7 @@ void test("writeSanitizedGitconfig rewrites the mounted gitconfig without replac
     });
     const inodeBefore = fs.statSync(targetPath).ino;
 
-    fs.writeFileSync(path.join(tmpDir, ".gitconfig"), "[user]\n  name = Updated User\n  signingkey = A\n[commit]\n  gpgsign = true\n", "utf8");
+    fs.writeFileSync(path.join(tmpDir, ".gitconfig"), "[user]\n  name = Updated User\n  signingkey = A\n[commit]\n  gpgsign = true\n[gpg \"openpgp\"] # comment\n  program = /host/quoted\n[gpg.openpgp]\n  program = /host/dotted\n[gpg]\n  program = /host/legacy\n", "utf8");
     const rewrittenPath = sandboxCreate.writeSanitizedGitconfig({
       home: tmpDir,
       hostConfigDir,
@@ -444,6 +444,9 @@ void test("writeSanitizedGitconfig rewrites the mounted gitconfig without replac
       "  signingkey = A",
       "[commit]",
       "  gpgsign = true",
+      "[gpg \"openpgp\"] # comment",
+      "[gpg.openpgp]",
+      "[gpg]",
       "[safe]",
       "\tdirectory = /workspace",
       "\tdirectory = /repo",

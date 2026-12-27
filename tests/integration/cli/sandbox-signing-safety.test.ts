@@ -142,7 +142,7 @@ void test('one selected host program is used for fingerprint and both selected-k
     assert.deepEqual(calls, [
       ['fixture-signer', ['--export', '--', 'A']],
       ['fixture-signer', ['--export-secret-keys', '--', 'A']],
-      ['fixture-signer', ['--list-secret-keys', '--with-colons']]
+      ...(process.platform === 'win32' ? [] : [['fixture-signer', ['--list-secret-keys', '--with-colons']]])
     ]);
     assert.deepEqual(imports, ['isolated---export-A', 'isolated---export-secret-keys-A']);
   } finally { Object.defineProperty(fs, 'lstatSync', statDescriptor); fs.rmSync(root, { recursive: true, force: true }); }

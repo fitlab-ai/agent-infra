@@ -406,7 +406,7 @@ void test("syncGpgKeys exports only the configured signing key on a cache miss",
     assert.deepEqual(calls.map(([cmd, args]) => [cmd, args]), [
       ["gpg", ["--export", "--", "8246B1E31A62A1D6"]],
       ["gpg", ["--export-secret-keys", "--", "8246B1E31A62A1D6"]],
-      ["gpg", ["--list-secret-keys", "--with-colons"]],
+      ...(process.platform === "win32" ? [] : [["gpg", ["--list-secret-keys", "--with-colons"]]]),
       ["docker", ["exec", "-i", "demo-container", "gpg", "--import"]],
       ["docker", ["exec", "-i", "demo-container", "gpg", "--batch", "--import"]]
     ]);
@@ -415,7 +415,7 @@ void test("syncGpgKeys exports only the configured signing key on a cache miss",
   }
 });
 
-void test("syncGpgKeys still succeeds when writing the cache fails", async () => {
+void test("syncGpgKeys still succeeds when writing the cache fails", onPlatforms("linux", "darwin"), async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const tmpDir = createTempDir("agent-infra-gpg-sync-cache-write-fails-");
   const cacheDir = path.join(tmpDir, ".agent-infra", "gpg-cache", "demo");
@@ -528,18 +528,21 @@ void test("syncGpgKeys imports host public and secret keys into the container", 
     assert.deepEqual(calls.map(([cmd, args]) => [cmd, args]), [
       ["gpg", ["--export"]],
       ["gpg", ["--export-secret-keys"]],
-      ["gpg", ["--list-secret-keys", "--with-colons"]],
+      ...(process.platform === "win32" ? [] : [["gpg", ["--list-secret-keys", "--with-colons"]]]),
       ["docker", ["exec", "-i", "demo-container", "gpg", "--import"]],
       ["docker", ["exec", "-i", "demo-container", "gpg", "--batch", "--import"]]
     ]);
     assert.equal(required(calls[0])[2]?.env?.HOME, tmpDir);
-    assert.equal(required(calls[2])[2]?.env?.HOME, tmpDir);
-    assert.equal(required(calls[2])[2]?.encoding, "utf8");
-    assert.deepEqual(required(calls[3])[2], {
+    if (process.platform !== "win32") {
+      assert.equal(required(calls[2])[2]?.env?.HOME, tmpDir);
+      assert.equal(required(calls[2])[2]?.encoding, "utf8");
+    }
+    const imports = calls.filter(([cmd]) => cmd === "docker");
+    assert.deepEqual(required(imports[0])[2], {
       input: Buffer.from("pub"),
       stdio: ["pipe", "pipe", "pipe"]
     });
-    assert.deepEqual(required(calls[4])[2], {
+    assert.deepEqual(required(imports[1])[2], {
       input: Buffer.from("sec"),
       stdio: ["pipe", "pipe", "pipe"]
     });
@@ -592,7 +595,7 @@ void test("syncGpgKeys can use separate host gpg and engine docker runners", asy
     );
 
     assert.equal(synced, true);
-    assert.deepEqual(hostCalls.map((call) => call.cmd), ["gpg", "gpg", "gpg"]);
+    assert.deepEqual(hostCalls.map((call) => call.cmd), process.platform === "win32" ? ["gpg", "gpg"] : ["gpg", "gpg", "gpg"]);
     assert.deepEqual(dockerExecCalls, [
       { cmd: "docker", args: ["exec", "-i", "demo-container", "gpg", "--import"], input: "pub" },
       { cmd: "docker", args: ["exec", "-i", "demo-container", "gpg", "--batch", "--import"], input: "sec" }

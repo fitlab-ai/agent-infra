@@ -352,12 +352,12 @@ export function sanitizeGitConfig(
   let currentSectionName = '';
 
   for (const line of lines) {
-    const sectionMatch = line.match(/^\s*\[([^\]]+)\]\s*$/);
+    const sectionMatch = line.match(/^\s*\[([^\]]+)\]\s*(?:[#;].*)?$/);
     if (sectionMatch) {
       const sectionName = (sectionMatch[1] ?? '').trim();
       currentSectionName = sectionName;
       currentSection = ((sectionName.match(/^([^\s"]+)/)?.[1]) ?? '').toLowerCase();
-      inGpgSection = /^gpg(?:\s+"[^"]+")?$/i.test(sectionName);
+      inGpgSection = /^gpg(?:\.openpgp|\s+"[^"]+")?$/i.test(sectionName);
       if (stripGpg && inGpgSection) {
         continue;
       }
