@@ -63,6 +63,10 @@ void test('effective Git settings respect conditional includes and local opt-out
       assert.ok(calls.length > 0 && calls.every((cmd) => cmd === 'git'));
       assert.equal(cacheAccesses, 0);
     } finally { Object.defineProperty(fs, 'lstatSync', statDescriptor); }
+    execFileSync('git', ['-C', repo, 'config', '--local', 'user.signingkey', ''], { env, stdio: 'ignore' });
+    assert.throws(() => sandbox.readHostSigningConfig(home, repo, env, invoke), /Git signing key is empty/);
+    fs.writeFileSync(env.GIT_CONFIG_GLOBAL, '[broken\n');
+    assert.throws(() => sandbox.readHostSigningConfig(home, repo, env, invoke));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -102,6 +106,7 @@ void test('Windows does not read or persist a cache without ACL proof', async ()
     assert.equal(sandbox.resolveHostGpgProgram('gpg', { Path: bin }, git, root), program);
     assert.equal(sandbox.resolveHostGpgProgram('gpg.exe', { Path: bin }, git, root), program);
     assert.equal(sandbox.resolveHostGpgProgram('custom', { Path: bin }, git, root), custom);
+
   } finally {
     Object.defineProperty(process, 'platform', descriptor);
     Object.defineProperty(fs, 'lstatSync', statDescriptor);
@@ -143,62 +148,15 @@ void test('one selected host program is used for fingerprint and both selected-k
   } finally { Object.defineProperty(fs, 'lstatSync', statDescriptor); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-void test('container Git projection overrides shared repository signing settings', async () => {
-  const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-git-projection-'));
-  const repo = path.join(root, 'repo');
-  const env = { PATH: process.env.PATH ?? '', ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}), HOME: root, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(root, 'global') };
-  try {
-    fs.writeFileSync(env.GIT_CONFIG_GLOBAL, '');
-    execFileSync('git', ['init', '-q', repo], { env, stdio: 'ignore' });
-    execFileSync('git', ['-C', repo, 'config', '--local', 'commit.gpgsign', 'false'], { env, stdio: 'ignore' });
-    execFileSync('git', ['-C', repo, 'config', '--local', 'user.signingkey', 'B'], { env, stdio: 'ignore' });
-    execFileSync('git', ['-C', repo, 'config', '--local', 'gpg.program', '/host/legacy-signer'], { env, stdio: 'ignore' });
-    const projection = sandbox.signingProjectionEntries({ commitSign: true, tagSign: false, format: 'openpgp', signingKey: 'A', configured: true });
-    const containerEnv = { ...env, ...Object.fromEntries(projection) };
-    const output = path.join(root, 'out');
-    const read = (key: string) => {
-      const fd = fs.openSync(output, 'w+');
-      try {
-        execFileSync('git', ['-C', repo, 'config', '--get', key], { env: containerEnv, stdio: ['ignore', fd, 'ignore'] });
-        return fs.readFileSync(output, 'utf8').trim();
-      } finally { fs.closeSync(fd); }
-    };
-    assert.equal(read('commit.gpgsign'), 'true');
-    assert.equal(read('gpg.format'), 'openpgp');
-    assert.equal(read('user.signingkey'), 'A');
-    assert.equal(read('gpg.openpgp.program'), 'gpg');
-    const sanitized = sandbox.sanitizeGitConfig('[includeIf "gitdir:/host/repo"] # comment\n path = /host/private\n[gpg.openpgp]\n program = /host/dotted\n[gpg "openpgp"]\n program = /host/quoted\n[user] ; comment\n name = Fixture\n[core]\n bare\n[alias]\n multi = "line\\ntext"\n', '/host/home', { stripIncludes: true });
-    assert.equal(sanitized.includes('/host/private'), false);
-    assert.equal(sanitized.includes('/host/dotted'), false);
-    assert.equal(sanitized.includes('/host/quoted'), false);
-    const sanitizedFile = path.join(root, 'sanitized');
-    fs.writeFileSync(sanitizedFile, sanitized);
-    const readSanitized = (...args: string[]) => {
-      const fd = fs.openSync(output, 'w+');
-      try {
-        execFileSync('git', ['config', '--file', sanitizedFile, ...args], { env, stdio: ['ignore', fd, 'ignore'] });
-        return fs.readFileSync(output, 'utf8').trim();
-      } finally { fs.closeSync(fd); }
-    };
-    assert.equal(readSanitized('--get', 'user.name'), 'Fixture');
-    assert.equal(readSanitized('--bool', '--get', 'core.bare'), 'true');
-    assert.equal(readSanitized('--get', 'alias.multi'), 'line\ntext');
-    const effective = sandbox.readHostSigningConfig(root, repo, containerEnv, (cmd: string, args: string[], options: { env: NodeJS.ProcessEnv }) => {
-      const fd = fs.openSync(output, 'w+');
-      try { execFileSync(cmd, args, { env: options.env, stdio: ['ignore', fd, 'ignore'] }); return fs.readFileSync(output, 'utf8'); }
-      finally { fs.closeSync(fd); }
-    });
-    assert.equal(effective.program, 'gpg');
-  } finally { fs.rmSync(root, { recursive: true, force: true }); }
-});
-
 void test('a selected key export failure never imports or falls back to all keys', async () => {
   const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-signing-failure-'));
   const calls: string[][] = [];
   let imports = 0;
   try {
+    assert.throws(() => sandbox.syncGpgKeys('container', root, 'fixture', () => {
+      throw new Error('unexpected key operation');
+    }, () => '', {}), /Git signing key state is unavailable/);
     assert.throws(() => sandbox.syncGpgKeys('container', root, 'fixture', (command: string, args: string[]) => {
       calls.push([command, ...args]);
       if (args[0] === '--export') return Buffer.from('isolated-public');
@@ -297,85 +255,6 @@ void test('POSIX cache validates files and rejects unsafe directory or linked se
   }
 });
 
-void test('include-only opt-in reaches an ordinary Git commit; local opt-out does not invoke the signer', onPlatforms('linux', 'darwin'), async () => {
-  const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-ordinary-commit-'));
-  const home = path.join(root, 'home');
-  const repo = path.join(root, 'repo');
-  const bin = path.join(root, 'container-bin');
-  const hostBin = path.join(root, 'host-bin');
-  const trace = path.join(root, 'signer-trace');
-  fs.mkdirSync(home); fs.mkdirSync(bin); fs.mkdirSync(hostBin);
-  const signer = path.join(hostBin, 'gpg');
-  fs.writeFileSync(signer, '#!/bin/sh\nprintf "%s\\n" "$@" >> "$FIXTURE_TRACE"\nexit 73\n', { mode: 0o700 });
-  fs.copyFileSync(signer, path.join(bin, 'gpg'));
-  fs.chmodSync(path.join(bin, 'gpg'), 0o700);
-  const global = path.join(home, '.gitconfig');
-  const env = { ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}), HOME: home, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: global,
-    XDG_CONFIG_HOME: path.join(root, 'xdg'), GNUPGHOME: path.join(root, 'empty-gnupg'),
-    PATH: `${hostBin}${path.delimiter}${process.env.PATH ?? ''}`, FIXTURE_TRACE: trace,
-    GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
-    GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid' };
-  const invoke = (cmd: string, args: string[], selectedEnv = env) => {
-    const output = path.join(root, 'command-output');
-    const fd = fs.openSync(output, 'w+');
-    try {
-      execFileSync(cmd, args, { env: selectedEnv, stdio: ['ignore', fd, 'ignore'] });
-      return fs.readFileSync(output, 'utf8');
-    } finally { fs.closeSync(fd); }
-  };
-  try {
-    execFileSync('git', ['init', '-q', repo], { env, stdio: 'ignore' });
-    const include = path.join(root, 'host-only-include');
-    fs.writeFileSync(include, `[commit]\n gpgsign = true\n[gpg]\n format = openpgp\n program = ${signer}\n[user]\n signingkey = A\n`);
-    fs.writeFileSync(global, `[includeIf "gitdir:${repo}/.git"]\n path = ${include}\n`);
-    for (const key of ['commit.gpgsign', 'gpg.format', 'user.signingkey']) {
-      const origin = invoke('git', ['-C', repo, 'config', '--includes', '--show-origin', '--show-scope', '--get-all', key]);
-      assert.ok(origin.startsWith(`global\tfile:${include}\t`));
-      assert.equal(origin.trim().split('\n').length, 1);
-    }
-    const queryConfig = path.join(root, 'query-only');
-    fs.writeFileSync(queryConfig, '[user]\n signingkey = B\n');
-    const queryEnv = { ...env, GIT_CONFIG: queryConfig };
-    assert.equal(invoke('git', ['-C', repo, 'config', '--get', 'user.signingkey'], queryEnv).trim(), 'B');
-    const signing = sandbox.readHostSigningConfig(home, repo, queryEnv, (cmd: string, args: string[], options: { env: typeof env }) => invoke(cmd, args, options.env));
-    assert.throws(() => execFileSync('git', ['-C', repo, 'commit', '--allow-empty', '-m', 'host dispatch'], { env: queryEnv, stdio: 'ignore' }));
-    assert.ok(fs.readFileSync(trace, 'utf8').split('\n').includes('A'));
-    fs.unlinkSync(trace);
-    assert.equal(signing.commitSign, true);
-    assert.equal(signing.signingKey, 'A');
-    const outputDir = path.join(root, 'projected');
-    const projected = sandbox.writeSanitizedGitconfig({ home, hostConfigDir: outputDir, stripGpg: false, stripIncludes: true, repoRoot: repo });
-    assert.equal(fs.readFileSync(projected, 'utf8').includes(include), false);
-    assert.equal(fs.readFileSync(projected, 'utf8').includes(signer), false);
-    const projectedEnv = { ...env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}`, GIT_CONFIG_GLOBAL: projected, ...Object.fromEntries(sandbox.signingProjectionEntries(signing)) };
-    const containerQueryEnv = { ...projectedEnv, GIT_CONFIG: queryConfig };
-    const containerSigning = sandbox.readHostSigningConfig(home, repo, {}, (cmd: string, args: string[]) =>
-      invoke('env', ['-u', 'GIT_CONFIG', cmd, ...args], containerQueryEnv));
-    assert.equal(containerSigning.signingKey, 'A');
-    assert.equal(containerSigning.commitSign, true);
-    assert.equal(containerSigning.program, 'gpg');
-    const overrideEnv = { ...containerQueryEnv, GIT_CONFIG_PARAMETERS: "'user.signingkey'='B'" };
-    const overridden = sandbox.readHostSigningConfig(home, repo, {}, (cmd: string, args: string[]) =>
-      invoke('env', ['-u', 'GIT_CONFIG', cmd, ...args], overrideEnv));
-    assert.equal(overridden.signingKey, 'B');
-    assert.equal(Object.values(projectedEnv).some((value) => String(value).includes(signer) || String(value).includes(include)), false);
-    for (const [key, value] of [['commit.gpgsign', 'true'], ['gpg.format', 'openpgp'], ['user.signingkey', 'A'], ['gpg.openpgp.program', 'gpg']]) {
-      assert.equal(invoke('git', ['-C', repo, 'config', '--get', key!], projectedEnv).trim(), value);
-    }
-    assert.throws(() => execFileSync('git', ['-C', repo, 'commit', '--allow-empty', '-m', 'isolated fixture'], { env: projectedEnv, stdio: 'ignore' }));
-    assert.ok(fs.readFileSync(trace, 'utf8').split('\n').includes('A'));
-    fs.unlinkSync(trace);
-    execFileSync('git', ['-C', repo, 'config', '--local', 'commit.gpgsign', 'false'], { env, stdio: 'ignore' });
-    const disabled = sandbox.readHostSigningState(home, repo, 'fixture', env, (cmd: string, args: string[]) => invoke(cmd, args));
-    assert.equal(disabled.needsGpg, false);
-    const disabledEnv = { ...env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}`, GIT_CONFIG_GLOBAL: projected, ...Object.fromEntries(sandbox.signingProjectionEntries(disabled.signing)) };
-    execFileSync('git', ['-C', repo, 'commit', '--allow-empty', '-m', 'isolated opt-out'], { env: disabledEnv, stdio: 'ignore' });
-    assert.equal(fs.existsSync(trace), false);
-    assert.equal(invoke('git', ['-C', repo, 'cat-file', 'commit', 'HEAD'], disabledEnv).includes('\ngpgsig '), false);
-  } finally { fs.rmSync(root, { recursive: true, force: true }); }
-});
-
 void test('the cache fingerprint changes when the selected program target changes', onPlatforms('linux', 'darwin'), async () => {
   const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-program-identity-'));
@@ -434,11 +313,12 @@ void test('manual OpenPGP signing requires a selected key when no switch is conf
   const calls: string[] = [];
   let selectedKey = false;
   let commitSigning = false;
+  let configuredProgram = true;
   const invoke = (cmd: string, args: string[]) => {
     calls.push(cmd);
     if (cmd !== 'git') throw new Error('unexpected keyring probe or export');
     if (args.includes('--exec-path')) return root;
-    if (args.includes('--get-regexp')) return `gpg.program\n${program}\0`;
+    if (args.includes('--get-regexp') && configuredProgram) return `gpg.program\n${program}\0`;
     if (args.includes('gpg.format')) return 'openpgp\n';
     if (commitSigning && args.includes('commit.gpgsign')) return 'true\n';
     if (selectedKey && args.includes('user.signingkey')) return 'A\n';
@@ -460,20 +340,11 @@ void test('manual OpenPGP signing requires a selected key when no switch is conf
     const optedIn = sandbox.readHostSigningState(root, root, 'fixture', { HOME: root, PATH: root }, invoke);
     assert.equal(optedIn.needsGpg, true);
     assert.equal(optedIn.signing.signingKey, null);
+    commitSigning = false;
+    configuredProgram = false;
+    const formatOnly = sandbox.readHostSigningState(root, root, 'fixture', { HOME: root, PATH: root }, invoke);
+    assert.equal(formatOnly.needsGpg, false);
+    assert.equal(formatOnly.cachedGpg, null);
+    assert.equal(calls.every((cmd) => cmd === 'git'), true);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
-});
-
-
-void test('format alone does not opt into key probing or export', async () => {
-  const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
-  const calls: string[] = [];
-  const state = sandbox.readHostSigningState('/unused', '/unused', 'fixture', {}, (cmd: string, args: string[]) => {
-    calls.push(cmd);
-    if (cmd !== 'git') throw new Error('unexpected signer probe');
-    if (args.includes('gpg.format')) return 'openpgp\n';
-    throw Object.assign(new Error('not configured'), { status: 1 });
-  });
-  assert.equal(state.needsGpg, false);
-  assert.equal(state.cachedGpg, null);
-  assert.ok(calls.every((cmd) => cmd === 'git'));
 });

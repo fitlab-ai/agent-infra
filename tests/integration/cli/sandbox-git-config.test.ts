@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { detectGpgConfig, hostHasGpgKeys } from "../../../lib/sandbox/commands/create.ts";
 
 import {
   createTempDir,
@@ -71,13 +70,6 @@ const managedGitHubConfig = [
   "[url \"https://github.com/\"]",
   "\tinsteadOf = git@github.com:"
 ];
-
-void test("hostHasGpgKeys reports whether the host keyring is available", () => {
-  assert.equal(hostHasGpgKeys("/Users/demo", () => "sec:u:255:22:ABCDEF:1700000000:0::::::23::0:\n"), true);
-  assert.equal(hostHasGpgKeys("/Users/demo", () => {
-    throw new Error("gpg failed");
-  }), false);
-});
 
 void test("ensureShellConfigSymlinks wires all four $HOME entries without a shell command", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
@@ -150,8 +142,10 @@ void test("prepareHostShellConfig writes sanitized config files and returns read
     assert.deepEqual(
       fs.readFileSync(path.join(prepared.hostDir, ".gitconfig"), "utf8").split("\n").filter(Boolean),
       [
+        "[commit]",
+        "[user]",
         "[core]",
-        "\texcludesfile = /home/devuser/.gitignore_global",
+        "  excludesfile = /home/devuser/.gitignore_global",
         "[safe]",
         "\tdirectory = /workspace",
         "\tdirectory = /repo",
@@ -224,13 +218,6 @@ void test("prepareHostShellConfig removes stale files from the previous host con
   }
 });
 
-void test("detectGpgConfig identifies host gitconfig that requires GPG support", () => {
-  assert.equal(detectGpgConfig("[commit]\n  gpgsign = true\n"), true);
-  assert.equal(detectGpgConfig("[gpg]\n  program = /opt/homebrew/bin/gpg\n"), true);
-  assert.equal(detectGpgConfig("[gpg \"ssh\"]\n  program = /opt/homebrew/bin/ssh-keygen\n"), true);
-  assert.equal(detectGpgConfig("[user]\n  name = Demo User\n"), false);
-});
-
 void test("sanitizeGitConfig rewrites host paths and appends safe.directory entries", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const home = "/Users/demo";
@@ -252,12 +239,12 @@ void test("sanitizeGitConfig rewrites host paths and appends safe.directory entr
 
   assert.deepEqual(sanitized.split("\n").filter(Boolean), [
     "[user]",
-    "\tname = Demo User",
-    "\tsigningkey = /home/devuser/.gnupg/pubring.kbx",
+    "  name = Demo User",
+    "  signingKey = /home/devuser/.gnupg/pubring.kbx",
     "[gpg]",
-    "\tformat = openpgp",
+    "  format = openpgp",
     "[core]",
-    "\texcludesfile = /home/devuser/.gitignore_global",
+    "  excludesfile = /home/devuser/.gitignore_global",
     "[safe]",
     "\tdirectory = /workspace",
     "\tdirectory = /repo",
@@ -356,10 +343,12 @@ void test("sanitizeGitConfig strips GPG settings from non-gpg sections when host
   });
 
   assert.deepEqual(sanitized.split("\n").filter(Boolean), [
+    "[commit]",
+    "[tag]",
     "[user]",
-    "\tname = Demo User",
+    "  name = Demo User",
     "[core]",
-    "\teditor = vim",
+    "  editor = vim",
     "[safe]",
     "\tdirectory = /workspace",
     "\tdirectory = /repo",
@@ -438,7 +427,7 @@ void test("writeSanitizedGitconfig rewrites the mounted gitconfig without replac
     });
     const inodeBefore = fs.statSync(targetPath).ino;
 
-    fs.writeFileSync(path.join(tmpDir, ".gitconfig"), "[user]\n  name = Updated User\n", "utf8");
+    fs.writeFileSync(path.join(tmpDir, ".gitconfig"), "[user]\n  name = Updated User\n  signingkey = A\n[commit]\n  gpgsign = true\n", "utf8");
     const rewrittenPath = sandboxCreate.writeSanitizedGitconfig({
       home: tmpDir,
       hostConfigDir,
@@ -452,6 +441,9 @@ void test("writeSanitizedGitconfig rewrites the mounted gitconfig without replac
     assert.deepEqual(fs.readFileSync(rewrittenPath, "utf8").split("\n").filter(Boolean), [
       "[user]",
       "  name = Updated User",
+      "  signingkey = A",
+      "[commit]",
+      "  gpgsign = true",
       "[safe]",
       "\tdirectory = /workspace",
       "\tdirectory = /repo",
