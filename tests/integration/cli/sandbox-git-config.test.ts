@@ -71,15 +71,6 @@ const managedGitHubConfig = [
   "\tinsteadOf = git@github.com:"
 ];
 
-void test("hostHasGpgKeys reports whether the host keyring is available", async () => {
-  const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
-
-  assert.equal(sandboxCreate.hostHasGpgKeys("/Users/demo", () => "sec:u:255:22:ABCDEF:1700000000:0::::::23::0:\n"), true);
-  assert.equal(sandboxCreate.hostHasGpgKeys("/Users/demo", () => {
-    throw new Error("gpg failed");
-  }), false);
-});
-
 void test("ensureShellConfigSymlinks wires all four $HOME entries without a shell command", async () => {
   const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
   const calls: Array<{ engine: string; cmd: string; args: string[] }> = [];
@@ -225,15 +216,6 @@ void test("prepareHostShellConfig removes stale files from the previous host con
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
-});
-
-void test("detectGpgConfig identifies host gitconfig that requires GPG support", async () => {
-  const sandboxCreate = await loadFreshEsm<SandboxCreateModule>("lib/sandbox/commands/create.js");
-
-  assert.equal(sandboxCreate.detectGpgConfig("[commit]\n  gpgsign = true\n"), true);
-  assert.equal(sandboxCreate.detectGpgConfig("[gpg]\n  program = /opt/homebrew/bin/gpg\n"), true);
-  assert.equal(sandboxCreate.detectGpgConfig("[gpg \"ssh\"]\n  program = /opt/homebrew/bin/ssh-keygen\n"), true);
-  assert.equal(sandboxCreate.detectGpgConfig("[user]\n  name = Demo User\n"), false);
 });
 
 void test("sanitizeGitConfig rewrites host paths and appends safe.directory entries", async () => {
@@ -445,7 +427,7 @@ void test("writeSanitizedGitconfig rewrites the mounted gitconfig without replac
     });
     const inodeBefore = fs.statSync(targetPath).ino;
 
-    fs.writeFileSync(path.join(tmpDir, ".gitconfig"), "[user]\n  name = Updated User\n", "utf8");
+    fs.writeFileSync(path.join(tmpDir, ".gitconfig"), "[user]\n  name = Updated User\n  signingkey = A\n[commit]\n  gpgsign = true\n[gpg \"openpgp\"] # comment\n  program = /host/quoted\n[gpg.openpgp]\n  program = /host/dotted\n[gpg]\n  program = /host/legacy\n", "utf8");
     const rewrittenPath = sandboxCreate.writeSanitizedGitconfig({
       home: tmpDir,
       hostConfigDir,
@@ -459,6 +441,12 @@ void test("writeSanitizedGitconfig rewrites the mounted gitconfig without replac
     assert.deepEqual(fs.readFileSync(rewrittenPath, "utf8").split("\n").filter(Boolean), [
       "[user]",
       "  name = Updated User",
+      "  signingkey = A",
+      "[commit]",
+      "  gpgsign = true",
+      "[gpg \"openpgp\"] # comment",
+      "[gpg.openpgp]",
+      "[gpg]",
       "[safe]",
       "\tdirectory = /workspace",
       "\tdirectory = /repo",
