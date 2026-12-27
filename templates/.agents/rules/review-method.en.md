@@ -30,7 +30,7 @@ Run these five passes in order. Record each pass's scope, evidence, result, and
 gaps/assumptions in the report coverage table.
 
 1. **Pass 1 — Raw evidence**: read source requests, upstream artifacts, changes, and tests before executor summaries can anchor the review; form independent candidate issues.
-2. **Pass 2 — Traceability and boundaries**: map source → requirement → plan → implementation → test, looking for omissions, broken links, and unexpected scope.
+2. **Pass 2 — Traceability and boundaries**: trace source ↔ requirement ↔ plan ↔ implementation ↔ test, looking for omissions, broken links, and unexpected scope.
 3. **Pass 3 — Risk lenses**: evaluate every registry trigger against the complete context, load every matched reference, and record trigger evidence and results.
 4. **Pass 4 — Counterevidence**: seek evidence that disproves or downgrades each candidate finding and counterexamples that could invalidate an approval.
 5. **Pass 5 — Classification and convergence**: classify issues as findings, manual-validation, or advisories; reconcile evidence contracts, ledger intents, unverified assumptions, and the verdict.
@@ -85,7 +85,7 @@ Reports must also contain the shared traceability matrix:
 
 Analysis traces sources to requirements, acceptance, impact, and risk. Plan traces
 approved requirements to decisions, implementation steps, and test strategy. Code
-traces requirements and plan steps to the diff and automated tests or human checks.
+traces requirements and plan steps to the diff and automated tests or human checks. For the objects actually reviewed at this stage, trace each substantial added behavior, responsibility or mechanism, and test back to its requirement or approved decision, the gap in existing capability, and verification evidence. For tests, also trace the behavior or risk protected and the gap in existing coverage. Group items sharing a requirement and verification purpose without omitting specific objects; tasks such as pure lint with no business behavior change do not require line-by-line tracing. Handle missing upstream artifacts as existing gaps. Classify gaps or duplication through existing finding and other mechanisms using their evidence and severity rules; do not judge necessity by line count.
 
 ## Finding Evidence Contract
 

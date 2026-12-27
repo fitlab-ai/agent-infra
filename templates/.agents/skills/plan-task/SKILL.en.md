@@ -97,7 +97,7 @@ Follow the `technical-design` step in `.agents/workflows/feature-development.yam
 
 **Required tasks**:
 - [ ] Define the technical approach and rationale
-- [ ] Consider alternatives and explain the tradeoffs
+- [ ] Compare the applicability and cost of direct reuse, extension, and necessary refactoring around the existing responsible module; explain inapplicable options. For new mechanisms or responsibilities, identify the confirmed scenario, gap in existing capability, and necessity, in proportion to the actual scope
 - [ ] List implementation steps in detailed order
 - [ ] List all files that need to be created or modified
 - [ ] Define the verification strategy (tests, manual checks)
