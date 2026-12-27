@@ -37,7 +37,7 @@ void test('sandbox execution termination waits for the entire POSIX process grou
   let startTime: number | null = null;
   const readyDeadline = Date.now() + 2_000;
   while (Date.now() < readyDeadline) {
-    startTime = getProcessStartTime(leader.pid!);
+    startTime = getProcessStartTime(leader.pid);
     if (startTime && fs.existsSync(childPidPath)) break;
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
   }
@@ -49,7 +49,7 @@ void test('sandbox execution termination waits for the entire POSIX process grou
     generation: 'test',
     requestId: '12345678-1234-1234-1234-123456789abc',
     nonce: 'nonce',
-    child: { pid: leader.pid!, startTime: startTime!, processGroupId: leader.pid! },
+    child: { pid: leader.pid, startTime: startTime, processGroupId: leader.pid },
     phase: 'running',
     updatedAt: Date.now()
   };
@@ -57,7 +57,7 @@ void test('sandbox execution termination waits for the entire POSIX process grou
     assert.equal(terminateSandboxControlExecution(execution, { timeoutMs: 500 }), true);
     assert.equal(isProcessAlive(childPid), false);
   } finally {
-    try { process.kill(-leader.pid!, 'SIGKILL'); } catch { /* already gone */ }
+    try { process.kill(-leader.pid, 'SIGKILL'); } catch { /* already gone */ }
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

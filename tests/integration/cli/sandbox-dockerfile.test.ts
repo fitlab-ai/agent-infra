@@ -106,7 +106,7 @@ type SandboxAdapterFixture = {
   syncResources(config?: SandboxResourceConfig, onMessage?: (message: string) => void, runFns?: Record<string, unknown>, options?: Record<string, unknown>): void;
 };
 type NativeModule = AdapterModule<"native"> & {
-  isRootlessDocker(options: Record<string, unknown>): boolean;
+  isRootlessDocker: typeof import("../../../lib/sandbox/engines/native.ts").isRootlessDocker;
 };
 
 function required<T>(value: T | undefined, message = "expected value"): T {
@@ -496,8 +496,7 @@ void test("buildImage uses verbose docker build output while keeping host UID/GI
     "sig-123",
     {
       engine: "native",
-      runFn() {
-        const [, actualCmd, actualArgs] = arguments;
+      runFn(_engine: string, actualCmd: string, actualArgs: string[]) {
         calls.push({ type: "run", cmd: actualCmd, args: actualArgs });
         if (actualCmd === "id" && actualArgs[0] === "-u") {
           return "501";

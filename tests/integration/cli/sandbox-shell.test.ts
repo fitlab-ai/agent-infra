@@ -83,11 +83,11 @@ function withTTY<T>(value: boolean, fn: () => T): T {
 }
 
 function captureStdoutWrite(fn: () => void): string {
-  const originalWrite = process.stdout.write;
+  const originalWrite = Reflect.get<typeof process.stdout, "write">(process.stdout, "write");
   let output = "";
 
   try {
-    process.stdout.write = ((chunk: string | Uint8Array, ...args: Array<string | BufferEncoding | WriteCallback>) => {
+    process.stdout.write = ((chunk: string | Uint8Array, ...args: Array<string | WriteCallback>) => {
       output += String(chunk);
       const callback = args.find((arg): arg is WriteCallback => typeof arg === "function");
       callback?.();
@@ -264,7 +264,7 @@ void test("run captures stdout with no input", () => {
 
 void test("runSafe forwards stderr on non-zero exit while preserving stdout return", async () => {
   const { runSafe } = await loadFreshEsm<typeof import("../../../lib/sandbox/shell.ts")>("lib/sandbox/shell.js");
-  const originalWrite = process.stderr.write;
+  const originalWrite = Reflect.get<typeof process.stderr, "write">(process.stderr, "write");
   const writes: Array<string | Uint8Array> = [];
 
   try {
@@ -287,7 +287,7 @@ void test("runSafe forwards stderr on non-zero exit while preserving stdout retu
 
 void test("runSafe does not forward stderr on zero exit", async () => {
   const { runSafe } = await loadFreshEsm<typeof import("../../../lib/sandbox/shell.ts")>("lib/sandbox/shell.js");
-  const originalWrite = process.stderr.write;
+  const originalWrite = Reflect.get<typeof process.stderr, "write">(process.stderr, "write");
   const writes: Array<string | Uint8Array> = [];
 
   try {
