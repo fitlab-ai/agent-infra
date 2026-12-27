@@ -102,8 +102,6 @@ Use only the structured result from step 4: read `{lifecycle-input-artifact}` fr
 
 Extract implementation steps, files, test strategy, constraints, risks, and approved tradeoffs from `{lifecycle-input-artifact}`. In decision mode, also read the `{input-id}` row and its `{decision-evidence}` record in task.md, and implement only that ruling's requested behavior change.
 
-For the streamlined path, before implementation use the analysis evidence to identify the existing responsible path, what can be reused or extended, and the actual gap addressed by any new responsibility. Summarize or group this in the existing implementation report in proportion to the task; tasks with no business behavior change need no additional comparison.
-
 ### 7. Implement the Code
 
 Follow the plan in order.
