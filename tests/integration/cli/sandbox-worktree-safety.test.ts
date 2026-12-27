@@ -992,7 +992,7 @@ void test("sandbox rm adds owner-write to read-only tool directories and retries
           && fs.lstatSync(path.join(candidate, "adjacent-link")).isSymbolicLink();
       }
       return originalRmSync(target, options);
-    }) as typeof fs.rmSync;
+    });
 
     await withFixtureDocker(fixture, () => rm.rmOne(config, [], branch, {
       assumeYes: true,
@@ -1058,7 +1058,7 @@ void test("sandbox rm preserves task short id after inaccessible tool cleanup an
         throw Object.assign(new Error("Permission denied"), { code: "EACCES" });
       }
       return originalRmSync(target, options);
-    }) as typeof fs.rmSync;
+    });
     mutableFs.lstatSync = ((target: fs.PathLike, options?: { bigint?: boolean }) => {
       if (denyCandidateLookup && path.resolve(String(target)) === candidate) {
         throw Object.assign(new Error("Permission denied"), { code: "EACCES" });
@@ -1077,7 +1077,7 @@ void test("sandbox rm preserves task short id after inaccessible tool cleanup an
       /SANDBOX_TOOL_CLEANUP_INCOMPLETE:.*EACCES/s
     ));
     assert.equal(fs.existsSync(candidate), true);
-    assert.deepEqual(JSON.parse(fs.readFileSync(registryPath, "utf8")).ids, { "07": taskId });
+    assert.deepEqual((JSON.parse(fs.readFileSync(registryPath, "utf8")) as { version: number; ids: Record<string, string> }).ids, { "07": taskId });
 
     denyCandidateLookup = false;
     mutableFs.lstatSync = originalLstatSync;
@@ -1090,7 +1090,7 @@ void test("sandbox rm preserves task short id after inaccessible tool cleanup an
     }));
 
     assert.equal(fs.existsSync(candidate), false);
-    assert.deepEqual(JSON.parse(fs.readFileSync(registryPath, "utf8")).ids, {});
+    assert.deepEqual((JSON.parse(fs.readFileSync(registryPath, "utf8")) as { version: number; ids: Record<string, string> }).ids, {});
   } finally {
     fs.rmSync = originalRmSync;
     mutableFs.lstatSync = originalLstatSync;
@@ -1120,7 +1120,7 @@ void test("sandbox rm retries only EACCES and EPERM tool removal errors", onPlat
             throw Object.assign(new Error("injected removal failure"), { code });
           }
           return originalRmSync(target, options);
-        }) as typeof fs.rmSync;
+        });
 
         await withFixtureDocker(fixture, () => rm.rmOne(config, [], branch, {
           assumeYes: true,
@@ -1161,7 +1161,7 @@ void test("sandbox rm retries only EACCES and EPERM tool removal errors", onPlat
           throw Object.assign(new Error("injected I/O failure"), { code: "EIO" });
         }
         return originalRmSync(target, options);
-      }) as typeof fs.rmSync;
+      });
 
       await withFixtureDocker(fixture, () => assert.rejects(
         rm.rmOne(config, [], branch, {
@@ -1222,7 +1222,7 @@ void test("sandbox rm continues cleanup and reports tool directories that remain
         throw error;
       }
       return originalRmSync(target, options);
-    }) as typeof fs.rmSync;
+    });
 
     await withFixtureDocker(fixture, () => assert.rejects(
       rm.rmOne(config, [], branch, {
@@ -1262,7 +1262,7 @@ void test("sandbox rm continues cleanup and reports tool directories that remain
     assert.equal(fs.existsSync(share), false);
     assert.equal(fs.existsSync(worktree), false);
     assert.equal(git(fixture.repoDir, "branch", "--list", branch), "");
-    assert.deepEqual(JSON.parse(fs.readFileSync(registryPath, "utf8")).ids, { "07": taskId });
+    assert.deepEqual((JSON.parse(fs.readFileSync(registryPath, "utf8")) as { version: number; ids: Record<string, string> }).ids, { "07": taskId });
   } finally {
     fs.rmSync = originalRmSync;
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -1338,7 +1338,7 @@ void test("sandbox rm releases a stale short id after task-bound cleanup", onPla
       target: evidence.target
     }));
 
-    assert.deepEqual(JSON.parse(fs.readFileSync(registryPath, "utf8")).ids, {
+    assert.deepEqual((JSON.parse(fs.readFileSync(registryPath, "utf8")) as { version: number; ids: Record<string, string> }).ids, {
       "08": "TASK-20260824-000016"
     });
   } finally {
@@ -1377,7 +1377,7 @@ void test("sandbox rm preserves a stale short id when container removal cannot b
       /SANDBOX_REMOVAL_CONTAINER_STILL_PRESENT/
     );
 
-    assert.deepEqual(JSON.parse(fs.readFileSync(registryPath, "utf8")).ids, { "07": taskId });
+    assert.deepEqual((JSON.parse(fs.readFileSync(registryPath, "utf8")) as { version: number; ids: Record<string, string> }).ids, { "07": taskId });
   } finally {
     if (previousRmId === undefined) delete process.env.DOCKER_EXIT_FOR_RM_ID;
     else process.env.DOCKER_EXIT_FOR_RM_ID = previousRmId;
@@ -1423,7 +1423,7 @@ void test("sandbox rm deletes an active task sandbox without auxiliary preflight
     assert.deepEqual(fs.readFileSync(activeIntentPath), intentBytes);
     assert.deepEqual(fs.readFileSync(path.join(activeDir, "task.md")), taskBytes);
     assert.deepEqual(
-      JSON.parse(fs.readFileSync(path.join(taskWorkspaceRoot(config.repoRoot, config.home), "active", ".short-ids.json"), "utf8")).ids,
+      (JSON.parse(fs.readFileSync(path.join(taskWorkspaceRoot(config.repoRoot, config.home), "active", ".short-ids.json"), "utf8")) as { version: number; ids: Record<string, string> }).ids,
       { "07": taskId }
     );
     assert.deepEqual(fixture.readDockerCalls().filter((call) => call[0] === "rm"), []);

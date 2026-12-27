@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { quiesceSandboxControlRoot } from "../../../lib/sandbox/control/lifecycle.ts";
+import type { SandboxControlManifest } from "../../../lib/sandbox/control/protocol.ts";
 import { sandboxControlPaths } from "../../../lib/sandbox/workspace-view.ts";
 import { AGENT_CLIENT_IDS } from "../../../lib/agent-clients/types.ts";
 
@@ -1818,7 +1819,7 @@ for (const containerPresent of [true, false]) {
       assert.ok(calls.some((call) => call[0] === "run"));
       assert.equal(calls.some((call) => call[0] === "exec" && call.at(-1) === "npm ci"), false);
       const manifestPath = path.join(controlRoot, 'manifest.json');
-      assert.equal(JSON.parse(fs.readFileSync(manifestPath, 'utf8')).containerIdentity.id, 'f'.repeat(64));
+      assert.equal((JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as SandboxControlManifest).containerIdentity.id, 'f'.repeat(64));
       if (!containerPresent) {
         fs.symlinkSync(path.dirname(fs.realpathSync.native(tmpDir)), aliasParent, process.platform === 'win32' ? 'junction' : 'dir');
         const aliased = spawnSandboxCli(fixture, aliasHome, ['start', '--recreate', 'feature/restart'], { DOCKER_REMOVAL_UPDATES_INSPECT: '1' });

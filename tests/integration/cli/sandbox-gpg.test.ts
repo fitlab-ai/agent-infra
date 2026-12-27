@@ -421,7 +421,7 @@ void test("syncGpgKeys still succeeds when writing the cache fails", onPlatforms
   const cacheDir = path.join(tmpDir, ".agent-infra", "gpg-cache", "demo");
   const calls: CommandCall[] = [];
   const writes: Array<string | Uint8Array> = [];
-  const originalWrite = process.stderr.write;
+  const originalWrite = Reflect.get<typeof process.stderr, "write">(process.stderr, "write");
 
   try {
     fs.mkdirSync(path.dirname(cacheDir), { recursive: true });

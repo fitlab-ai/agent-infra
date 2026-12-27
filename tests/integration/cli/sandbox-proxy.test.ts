@@ -142,7 +142,7 @@ void test("collectHostProxyEntries does not duplicate case-insensitive environme
   }, {
     get(target, property) {
       if (typeof property !== "string") {
-        return Reflect.get(target, property);
+        return Reflect.get(target, property) as unknown;
       }
       const exactKey = Object.keys(target).find((key) => key.toLowerCase() === property.toLowerCase());
       return exactKey === undefined ? undefined : target[exactKey];

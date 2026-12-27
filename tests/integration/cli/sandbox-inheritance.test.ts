@@ -11,6 +11,29 @@ import {
   supportsPosixModeBits
 } from "../../helpers.ts";
 
+type ClaudeOnboardingFixture = {
+  hasCompletedOnboarding?: boolean;
+  theme?: string;
+  userID?: string;
+  model?: string;
+  unpinOpus47LaunchEffort?: boolean;
+  unpinOpus48LaunchEffort?: boolean;
+  unpinOpus49LaunchEffort?: boolean;
+};
+type ClaudeSettingsFixture = {
+  skipDangerousModePermissionPrompt?: boolean;
+  effortLevel?: unknown;
+  env?: unknown;
+  model?: unknown;
+  fallbackModel?: unknown;
+  availableModels?: unknown;
+  modelOverrides?: unknown;
+  enforceAvailableModels?: unknown;
+  advisorModel?: unknown;
+  apiKeyHelper?: unknown;
+  theme?: unknown;
+};
+type OpenCodeConfigFixture = { model?: string; small_model?: string };
 type CommandOptions = Record<string, unknown> & {
   env?: NodeJS.ProcessEnv;
   input?: Buffer | string;
@@ -98,7 +121,7 @@ void test("ensureClaudeOnboarding creates .claude.json with onboarding and works
 
   try {
     (await loadClaudeSandbox()).ensureClaudeOnboarding(tmpDir);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8")) as { hasCompletedOnboarding: boolean; projects: { "/workspace": { hasTrustDialogAccepted: boolean } } };
     assert.equal(data.hasCompletedOnboarding, true);
     assert.equal(data.projects["/workspace"].hasTrustDialogAccepted, true);
   } finally {
@@ -113,7 +136,7 @@ void test("ensureClaudeOnboarding preserves existing fields", async () => {
   try {
     fs.writeFileSync(path.join(tmpDir, ".claude.json"), JSON.stringify({ theme: "dark", userID: "abc" }), "utf8");
     (await loadClaudeSandbox()).ensureClaudeOnboarding(tmpDir);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8")) as ClaudeOnboardingFixture;
     assert.equal(data.hasCompletedOnboarding, true);
     assert.equal(data.theme, "dark");
     assert.equal(data.userID, "abc");
@@ -137,7 +160,7 @@ void test("ensureClaudeOnboarding populates workspace trust when only hasComplet
       "utf8"
     );
     (await loadClaudeSandbox()).ensureClaudeOnboarding(tmpDir);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8")) as { hasCompletedOnboarding: boolean; projects: { "/workspace": { hasTrustDialogAccepted: boolean } } };
     assert.equal(data.hasCompletedOnboarding, true);
     assert.equal(data.projects["/workspace"].hasTrustDialogAccepted, true);
   } finally {
@@ -172,7 +195,7 @@ void test("ensureClaudeOnboarding inherits host model when sandbox model is abse
   try {
     fs.writeFileSync(path.join(hostHome, ".claude.json"), JSON.stringify({ model: "claude-opus-4-7" }), "utf8");
     (await loadClaudeSandbox()).ensureClaudeOnboarding(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8")) as ClaudeOnboardingFixture;
     assert.equal(data.model, "claude-opus-4-7");
     assert.equal(data.hasCompletedOnboarding, true);
   } finally {
@@ -190,7 +213,7 @@ void test("ensureClaudeOnboarding preserves existing sandbox model", async () =>
     fs.writeFileSync(path.join(hostHome, ".claude.json"), JSON.stringify({ model: "claude-opus-4-7" }), "utf8");
     fs.writeFileSync(path.join(tmpDir, ".claude.json"), JSON.stringify({ model: "claude-sonnet-4-5" }), "utf8");
     (await loadClaudeSandbox()).ensureClaudeOnboarding(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8")) as ClaudeOnboardingFixture;
     assert.equal(data.model, "claude-sonnet-4-5");
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -206,7 +229,7 @@ void test("ensureClaudeOnboarding skips host model when it is missing", async ()
   try {
     fs.writeFileSync(path.join(hostHome, ".claude.json"), JSON.stringify({ theme: "dark" }), "utf8");
     (await loadClaudeSandbox()).ensureClaudeOnboarding(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8")) as ClaudeOnboardingFixture;
     assert.equal(Object.hasOwn(data, "model"), false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -222,7 +245,7 @@ void test("ensureClaudeOnboarding skips empty host model", async () => {
   try {
     fs.writeFileSync(path.join(hostHome, ".claude.json"), JSON.stringify({ model: "" }), "utf8");
     (await loadClaudeSandbox()).ensureClaudeOnboarding(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8")) as ClaudeOnboardingFixture;
     assert.equal(Object.hasOwn(data, "model"), false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -239,7 +262,7 @@ void test("ensureClaudeOnboarding ignores malformed host json", async () => {
     fs.writeFileSync(path.join(hostHome, ".claude.json"), "{", "utf8");
     const claudeSandbox = await loadClaudeSandbox();
     assert.doesNotThrow(() => claudeSandbox.ensureClaudeOnboarding(tmpDir, hostHome));
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8")) as ClaudeOnboardingFixture;
     assert.equal(Object.hasOwn(data, "model"), false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -259,7 +282,7 @@ void test("ensureClaudeOnboarding inherits host launch-pin flag when sandbox is 
       "utf8"
     );
     (await loadClaudeSandbox()).ensureClaudeOnboarding(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8")) as ClaudeOnboardingFixture;
     assert.equal(data.unpinOpus47LaunchEffort, true);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -284,7 +307,7 @@ void test("ensureClaudeOnboarding preserves existing sandbox launch-pin flag val
       "utf8"
     );
     (await loadClaudeSandbox()).ensureClaudeOnboarding(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8")) as ClaudeOnboardingFixture;
     assert.equal(data.unpinOpus47LaunchEffort, false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -300,7 +323,7 @@ void test("ensureClaudeOnboarding skips launch-pin flag when host omits it", asy
   try {
     fs.writeFileSync(path.join(hostHome, ".claude.json"), JSON.stringify({ theme: "dark" }), "utf8");
     (await loadClaudeSandbox()).ensureClaudeOnboarding(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8")) as ClaudeOnboardingFixture;
     assert.equal(Object.hasOwn(data, "unpinOpus47LaunchEffort"), false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -323,7 +346,7 @@ void test("ensureClaudeOnboarding inherits all matching launch-pin flags for fut
       "utf8"
     );
     (await loadClaudeSandbox()).ensureClaudeOnboarding(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8")) as ClaudeOnboardingFixture;
     assert.equal(data.unpinOpus47LaunchEffort, true);
     assert.equal(data.unpinOpus48LaunchEffort, true);
   } finally {
@@ -348,7 +371,7 @@ void test("ensureClaudeOnboarding skips launch-pin flag values that are not stri
       "utf8"
     );
     (await loadClaudeSandbox()).ensureClaudeOnboarding(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".claude.json"), "utf8")) as ClaudeOnboardingFixture;
     assert.equal(Object.hasOwn(data, "unpinOpus47LaunchEffort"), false);
     assert.equal(Object.hasOwn(data, "unpinOpus48LaunchEffort"), false);
     assert.equal(Object.hasOwn(data, "unpinOpus49LaunchEffort"), false);
@@ -364,7 +387,7 @@ void test("ensureClaudeSettings creates settings.json with skipDangerousModePerm
 
   try {
     (await loadClaudeSandbox()).ensureClaudeSettings(tmpDir);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8")) as ClaudeSettingsFixture;
     assert.equal(data.skipDangerousModePermissionPrompt, true);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -402,7 +425,7 @@ void test("ensureClaudeSettings inherits host effort level when sandbox field is
       "utf8"
     );
     (await loadClaudeSandbox()).ensureClaudeSettings(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8")) as ClaudeSettingsFixture;
     assert.equal(data.effortLevel, "high");
     assert.equal(data.skipDangerousModePermissionPrompt, true);
   } finally {
@@ -429,7 +452,7 @@ void test("ensureClaudeSettings preserves existing sandbox effort level", async 
       "utf8"
     );
     (await loadClaudeSandbox()).ensureClaudeSettings(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8")) as ClaudeSettingsFixture;
     assert.equal(data.effortLevel, "low");
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -446,7 +469,7 @@ void test("ensureClaudeSettings skips missing host effort level", async () => {
     fs.mkdirSync(path.join(hostHome, ".claude"), { recursive: true });
     fs.writeFileSync(path.join(hostHome, ".claude", "settings.json"), JSON.stringify({ theme: "dark" }), "utf8");
     (await loadClaudeSandbox()).ensureClaudeSettings(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8")) as ClaudeSettingsFixture;
     assert.equal(Object.hasOwn(data, "effortLevel"), false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -463,7 +486,7 @@ void test("ensureClaudeSettings skips empty host effort level", async () => {
     fs.mkdirSync(path.join(hostHome, ".claude"), { recursive: true });
     fs.writeFileSync(path.join(hostHome, ".claude", "settings.json"), JSON.stringify({ effortLevel: "" }), "utf8");
     (await loadClaudeSandbox()).ensureClaudeSettings(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8")) as ClaudeSettingsFixture;
     assert.equal(Object.hasOwn(data, "effortLevel"), false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -509,7 +532,7 @@ void test("ensureClaudeSettings inherits host provider env and model settings", 
     );
 
     (await loadClaudeSandbox()).ensureClaudeSettings(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8")) as ClaudeSettingsFixture;
     assert.deepEqual(data.env, {
       ANTHROPIC_BASE_URL: "https://api.deepseek.example/anthropic",
       ANTHROPIC_AUTH_TOKEN: "test-token-redacted",
@@ -572,7 +595,7 @@ void test("ensureClaudeSettings preserves sandbox provider fields and fills miss
     );
 
     (await loadClaudeSandbox()).ensureClaudeSettings(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8")) as ClaudeSettingsFixture;
     assert.deepEqual(data.env, {
       ANTHROPIC_MODEL: "sandbox-model",
       ANTHROPIC_SMALL_FAST_MODEL: "host-fast-model"
@@ -614,7 +637,7 @@ void test("ensureClaudeSettings skips invalid host env values and non-object san
     );
 
     (await loadClaudeSandbox()).ensureClaudeSettings(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8")) as ClaudeSettingsFixture;
     assert.equal(data.env, "keep-local-env-value");
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -631,7 +654,7 @@ void test("ensureClaudeSettings skips non-object host env without defaulting eff
     fs.mkdirSync(path.join(hostHome, ".claude"), { recursive: true });
     fs.writeFileSync(path.join(hostHome, ".claude", "settings.json"), JSON.stringify({ env: "invalid" }), "utf8");
     (await loadClaudeSandbox()).ensureClaudeSettings(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8")) as ClaudeSettingsFixture;
     assert.equal(Object.hasOwn(data, "env"), false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -648,7 +671,7 @@ void test("ensureClaudeSettings skips malformed host settings", async () => {
     fs.mkdirSync(path.join(hostHome, ".claude"), { recursive: true });
     fs.writeFileSync(path.join(hostHome, ".claude", "settings.json"), "{not-json:test-token-redacted", "utf8");
     (await loadClaudeSandbox()).ensureClaudeSettings(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, "settings.json"), "utf8")) as ClaudeSettingsFixture;
     assert.deepEqual(data, { skipDangerousModePermissionPrompt: true });
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -1448,7 +1471,7 @@ void test("ensureOpenCodeSandboxState creates config with host model fields", as
       "utf8"
     );
     opencodeSandbox.ensureOpenCodeSandboxState(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".xdg", "config", "opencode", "opencode.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".xdg", "config", "opencode", "opencode.json"), "utf8")) as OpenCodeConfigFixture;
     assert.equal(data.model, "anthropic/claude-opus-4-7");
     assert.equal(data.small_model, "openai/gpt-5.5-mini");
   } finally {
@@ -1487,7 +1510,7 @@ void test("ensureOpenCodeSandboxState preserves existing sandbox model fields", 
       "utf8"
     );
     opencodeSandbox.ensureOpenCodeSandboxState(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".xdg", "config", "opencode", "opencode.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".xdg", "config", "opencode", "opencode.json"), "utf8")) as OpenCodeConfigFixture;
     assert.equal(data.model, "openai/gpt-5.5");
     assert.equal(data.small_model, "anthropic/claude-sonnet-4-5");
   } finally {
@@ -1509,7 +1532,7 @@ void test("ensureOpenCodeSandboxState inherits small model when host model is mi
       "utf8"
     );
     opencodeSandbox.ensureOpenCodeSandboxState(tmpDir, hostHome);
-    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".xdg", "config", "opencode", "opencode.json"), "utf8"));
+    const data = JSON.parse(fs.readFileSync(path.join(tmpDir, ".xdg", "config", "opencode", "opencode.json"), "utf8")) as OpenCodeConfigFixture;
     assert.equal(Object.hasOwn(data, "model"), false);
     assert.equal(data.small_model, "openai/gpt-5.5-mini");
   } finally {
