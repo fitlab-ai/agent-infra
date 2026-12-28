@@ -28,8 +28,18 @@ import { canonicalSemanticDigest } from '../../../lib/task/artifact-operations.t
 import { hasValidArtifactCompletion } from '../../../lib/task/completion-facts.ts';
 import { inspectArtifactDirectory } from '../../../lib/task/artifact-lifecycle.ts';
 import { parseTypedTaskFrontmatter } from '../../../lib/task/frontmatter.ts';
+import type { TaskEventResult } from '../../../lib/task/events.ts';
+import type { ArtifactContextResult } from '../../../lib/task/artifact-lifecycle.ts';
+import type { LocalArtifactFinalizationResult } from '../../../lib/task/local-artifact-finalization.ts';
+import type { ReviewFinalizationResult } from '../../../lib/task/review-finalization.ts';
+import type { CompletionFact } from '../../../lib/task/completion-facts.ts';
+import type { LifecycleExecution } from '../../../lib/task/lifecycle-execution.ts';
 
 const FULL_ANALYSIS = '# Analysis\n\n## 流程裁定\n\n- **本任务路径**：完整路径。\n- **判定依据**：夹具覆盖完整生命周期。\n- **未满足的更高路径条件**：没有更高路径。\n- **升级触发条件**：生命周期事实发生变化。\n';
+
+function parseTaskEventResult(stdout: string): TaskEventResult {
+  return JSON.parse(stdout) as TaskEventResult;
+}
 
 function lifecycleInput(name: string, suffix = ''): string {
   return name.startsWith('analysis') ? `${FULL_ANALYSIS}${suffix}` : `# ${name}${suffix}\n`;
@@ -46,7 +56,7 @@ void test('review completion accepts the current valid review artifact', () => {
       '--artifact', 'review-analysis.md', '--verdict', 'approved', '--blockers', '0', '--major', '0', '--minor', '0', '--manual-validation', '0'
     ]);
     assert.equal(completed.status, 0, completed.stdout || completed.stderr);
-    assert.equal(JSON.parse(completed.stdout).toStep, 'requirement-analysis-review');
+    assert.equal(parseTaskEventResult(completed.stdout).toStep, 'requirement-analysis-review');
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
@@ -302,10 +312,10 @@ function recordFixtureCompletion(taskDir: string, name: string) {
   const taskPath = path.join(taskDir, 'task.md');
   let task = fs.readFileSync(taskPath, 'utf8');
   const current = task.match(/^completion_facts: '(.+)'$/m)?.[1];
-  const facts = current ? JSON.parse(current) as Array<{ output?: string }> : [];
+  const facts = current ? JSON.parse(current) as CompletionFact[] : [];
   const event = identity.family === 'analysis' ? 'analyze.completed' : `${identity.family}.completed`;
   const inputs = fixtureInputs(taskDir, identity.family, identity.round);
-  const fact = {
+  const fact: CompletionFact = {
     event, output: name, outputSha256: sha256File(artifactPath), semanticDigest: canonicalSemanticDigest(artifactContent),
     requestId: `fixture-${name}`, result: 'completed',
     lifecycleInputs: inputs.map((input) => ({ name: input, sha256: sha256File(path.join(taskDir, input)) }))
@@ -478,10 +488,10 @@ void test('internal task-event rejects a non-standard --agent token', () => {
   const before = fs.readFileSync(f.file);
   const out = run(f.root, [f.id, 'plan.started', '--agent', 'devuser']);
   assert.equal(out.status, 1);
-  const result = JSON.parse(out.stdout);
+  const result = JSON.parse(out.stdout) as Pick<TaskEventResult, 'status' | 'error'>;
   assert.equal(result.status, 'failed');
-  assert.equal(result.error.code, 'EVENT_PAYLOAD_INVALID');
-  assert.match(result.error.message, /invalid --agent 'devuser'/);
+  assert.equal(result.error!.code, 'EVENT_PAYLOAD_INVALID');
+  assert.match(result.error!.message, /invalid --agent 'devuser'/);
   assert.deepEqual(fs.readFileSync(f.file), before);
 });
 
@@ -489,7 +499,7 @@ void test('internal task-event normalizes a long --agent to the short token on w
   const f = fixture();
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'claude-code']);
   assert.equal(started.status, 0, started.stderr);
-  assert.equal(JSON.parse(started.stdout).status, 'applied');
+  assert.equal(parseTaskEventResult(started.stdout).status, 'applied');
   const content = fs.readFileSync(f.file, 'utf8');
   assert.match(content, /Plan Task \(Round 1\) \[started\]/);
   assert.match(content, /by claude — started/);
@@ -500,7 +510,7 @@ void test('internal task-event accepts the human manual-executor token', () => {
   const f = fixture();
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'human']);
   assert.equal(started.status, 0, started.stderr);
-  assert.equal(JSON.parse(started.stdout).status, 'applied');
+  assert.equal(parseTaskEventResult(started.stdout).status, 'applied');
   assert.match(fs.readFileSync(f.file, 'utf8'), /by human — started/);
 });
 
@@ -517,9 +527,9 @@ void test('internal task-event keeps a blocked task state mismatch closed', () =
       '--agent', 'codex', '--initiator', 'model', '--request-id', `blocked:${id}:analyze`, '--reason-code', 'user-request'
     ], { cwd: root, encoding: 'utf8', env: sandboxControlSafeEnv() });
     assert.equal(applied.status, 1, applied.stderr || applied.stdout);
-    const result = JSON.parse(applied.stdout) as { status: string; error: { code: string } };
+    const result = parseTaskEventResult(applied.stdout);
     assert.equal(result.status, 'failed');
-    assert.equal(result.error.code, 'TASK_STATE_MISMATCH');
+    assert.equal(result.error!.code, 'TASK_STATE_MISMATCH');
     assert.deepEqual(fs.readFileSync(path.join(dir, 'task.md')), before);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -530,17 +540,17 @@ void test('internal task-event applies a started/completed pair and replays as n
   const f = fixture();
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'codex', '--round', '1']);
   assert.equal(started.status, 0, started.stderr);
-  assert.equal(JSON.parse(started.stdout).status, 'applied');
+  assert.equal(parseTaskEventResult(started.stdout).status, 'applied');
   const repeated = run(f.root, [f.id, 'plan.started', '--agent', 'codex', '--round', '1']);
-  assert.equal(JSON.parse(repeated.stdout).status, 'no-op');
+  assert.equal(parseTaskEventResult(repeated.stdout).status, 'no-op');
   fs.writeFileSync(path.join(f.dir, 'plan.md'), localArtifact('plan'));
   const done = run(f.root, [f.id, 'plan.completed', '--agent', 'codex', '--round', '1', '--artifact', 'plan.md', ...completionDigestArgs(f.root, f.dir, 'plan.md', 'plan')]);
   assert.equal(done.status, 0, done.stderr);
-  assert.equal(JSON.parse(done.stdout).toStep, 'technical-design');
+  assert.equal(parseTaskEventResult(done.stdout).toStep, 'technical-design');
   const beforeReplay = fs.readFileSync(f.file, 'utf8');
   const replayed = run(f.root, [f.id, 'plan.completed', '--agent', 'codex', '--round', '1', '--artifact', 'plan.md', ...completionDigestArgs(f.root, f.dir, 'plan.md', 'plan')]);
   assert.equal(replayed.status, 0, replayed.stderr);
-  assert.equal(JSON.parse(replayed.stdout).status, 'no-op');
+  assert.equal(parseTaskEventResult(replayed.stdout).status, 'no-op');
   assert.deepEqual(fs.readFileSync(f.file, 'utf8'), beforeReplay);
   const content = fs.readFileSync(f.file, 'utf8');
   assert.match(content, /Plan Task \(Round 1\) \[started\]/);
@@ -563,7 +573,7 @@ void test('completed replay uses the valid completion fact when its done row is 
         ...completionDigestArgs(f.root, f.dir, 'plan.md', 'plan')];
       const completed = run(f.root, completedArgs);
       assert.equal(completed.status, 0, completed.stderr || completed.stdout);
-      assert.equal(JSON.parse(completed.stdout).status, 'applied');
+      assert.equal(parseTaskEventResult(completed.stdout).status, 'applied');
 
       const task = fs.readFileSync(f.file, 'utf8');
       const changedLog = task.split('\n').filter((line) => {
@@ -576,7 +586,7 @@ void test('completed replay uses the valid completion fact when its done row is 
 
       const replayed = run(f.root, completedArgs);
       assert.equal(replayed.status, 0, replayed.stderr || replayed.stdout);
-      assert.equal(JSON.parse(replayed.stdout).status, 'no-op');
+      assert.equal(parseTaskEventResult(replayed.stdout).status, 'no-op');
       assert.equal(fs.readFileSync(f.file, 'utf8'), changedLog);
     } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
   }
@@ -619,14 +629,14 @@ void test('task-event rejects a different lifecycle start while one execution is
   const beforeBlocked = fs.readFileSync(f.file);
   const blocked = run(f.root, [f.id, 'review-analysis.started', '--agent', 'codex']);
   assert.equal(blocked.status, 1);
-  const blockedResult = JSON.parse(blocked.stdout) as { error: { code: string; message: string } };
-  assert.equal(blockedResult.error.code, 'EVENT_TRANSITION_INVALID');
-  assert.match(blockedResult.error.message, /EXECUTION_BUSY/);
+  const blockedResult = parseTaskEventResult(blocked.stdout);
+  assert.equal(blockedResult.error!.code, 'EVENT_TRANSITION_INVALID');
+  assert.match(blockedResult.error!.message, /EXECUTION_BUSY/);
   assert.deepEqual(fs.readFileSync(f.file), beforeBlocked);
 
   const replay = run(f.root, [f.id, 'plan.started', '--agent', 'codex']);
   assert.equal(replay.status, 0, replay.stderr);
-  assert.equal(JSON.parse(replay.stdout).status, 'no-op');
+  assert.equal(parseTaskEventResult(replay.stdout).status, 'no-op');
   assert.deepEqual(fs.readFileSync(f.file), beforeBlocked);
 });
 
@@ -637,9 +647,9 @@ void test('task-event applies the same execution lock to both manual validation 
   for (const event of ['manual-validation.started', 'validation-run.started']) {
     const blocked = run(f.root, [f.id, event, '--agent', 'codex']);
     assert.equal(blocked.status, 1, blocked.stderr);
-    const result = JSON.parse(blocked.stdout) as { error: { code: string; message: string } };
-    assert.equal(result.error.code, 'EVENT_TRANSITION_INVALID');
-    assert.match(result.error.message, /EXECUTION_BUSY/);
+    const result = parseTaskEventResult(blocked.stdout);
+    assert.equal(result.error!.code, 'EVENT_TRANSITION_INVALID');
+    assert.match(result.error!.message, /EXECUTION_BUSY/);
   }
 });
 
@@ -656,7 +666,7 @@ void test('started replay is idempotent despite request identity and input drift
     '--request-id', 'plan-request-2', '--reason-code', 'user-request'
   ]);
   assert.equal(requestConflict.status, 0, requestConflict.stderr);
-  assert.equal(JSON.parse(requestConflict.stdout).status, 'no-op');
+  assert.equal(parseTaskEventResult(requestConflict.stdout).status, 'no-op');
 
   fs.appendFileSync(f.file, '\n## Task Input\n\nChanged after start.\n');
   const drifted = run(f.root, [
@@ -664,7 +674,7 @@ void test('started replay is idempotent despite request identity and input drift
     '--request-id', 'plan-request-1', '--reason-code', 'user-request'
   ]);
   assert.equal(drifted.status, 0, drifted.stderr);
-  assert.equal(JSON.parse(drifted.stdout).status, 'no-op');
+  assert.equal(parseTaskEventResult(drifted.stdout).status, 'no-op');
 });
 
 void test('completion accepts the skill result when task input changes after started', () => {
@@ -682,7 +692,7 @@ void test('completion accepts the skill result when task input changes after sta
     '--request-id', 'plan-request-1', '--reason-code', 'user-request', '--artifact', 'plan.md', ...digestArgs
   ]);
   assert.equal(completed.status, 0, completed.stderr);
-  assert.equal(JSON.parse(completed.stdout).status, 'applied');
+  assert.equal(parseTaskEventResult(completed.stdout).status, 'applied');
 });
 
 void test('task-event blocks other lifecycle starts while either manual validation family is open', () => {
@@ -693,9 +703,9 @@ void test('task-event blocks other lifecycle starts while either manual validati
 
     const blocked = run(f.root, [f.id, 'review-analysis.started', '--agent', 'codex']);
     assert.equal(blocked.status, 1, blocked.stderr);
-    const result = JSON.parse(blocked.stdout) as { error: { code: string; message: string } };
-    assert.equal(result.error.code, 'EVENT_TRANSITION_INVALID');
-    assert.match(result.error.message, /EXECUTION_BUSY/);
+    const result = parseTaskEventResult(blocked.stdout);
+    assert.equal(result.error!.code, 'EVENT_TRANSITION_INVALID');
+    assert.match(result.error!.message, /EXECUTION_BUSY/);
   }
 });
 
@@ -708,11 +718,11 @@ void test('manual-validation started persists its transaction identity for idemp
 
   const replay = run(f.root, args);
   assert.equal(replay.status, 0, replay.stderr);
-  assert.equal(JSON.parse(replay.stdout).status, 'no-op');
+  assert.equal(parseTaskEventResult(replay.stdout).status, 'no-op');
 
   const conflict = run(f.root, [...args.slice(0, -1), 'mv-generation-2']);
   assert.equal(conflict.status, 1);
-  assert.equal(JSON.parse(conflict.stdout).error.code, 'EVENT_LOG_CONFLICT');
+  assert.equal(parseTaskEventResult(conflict.stdout).error!.code, 'EVENT_LOG_CONFLICT');
 });
 
 void test('standalone manual validation does not require an approved code review', () => {
@@ -721,7 +731,7 @@ void test('standalone manual validation does not require an approved code review
     fs.writeFileSync(path.join(f.dir, 'review-code.md'), reviewArtifact('Code Review', 'code.md', '拒绝'));
     const started = run(f.root, [f.id, event, '--agent', 'codex']);
     assert.equal(started.status, 0, started.stderr);
-    assert.equal(JSON.parse(started.stdout).status, 'applied');
+    assert.equal(parseTaskEventResult(started.stdout).status, 'applied');
   }
 });
 
@@ -732,20 +742,20 @@ void test('task-event requires an explicit trigger for lifecycle events', () => 
     cwd: f.root, encoding: 'utf8', env: sandboxControlSafeEnv()
   });
   assert.equal(out.status, 1);
-  assert.equal(JSON.parse(out.stdout).error.code, 'EVENT_TRIGGER_REQUIRED');
+  assert.equal(parseTaskEventResult(out.stdout).error!.code, 'EVENT_TRIGGER_REQUIRED');
   assert.deepEqual(fs.readFileSync(f.file), before);
 });
 
 void test('started derives its round and completion rejects an unlanded artifact', () => {
   const f = fixture();
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'codex']);
-  const startedResult = JSON.parse(started.stdout);
+  const startedResult = parseTaskEventResult(started.stdout);
   assert.equal(startedResult.round, 1);
   assert.equal(startedResult.artifact, 'plan.md');
   const before = fs.readFileSync(f.file);
   const done = run(f.root, [f.id, 'plan.completed', '--agent', 'codex', '--artifact', 'plan.md', '--artifact-sha256', '0'.repeat(64), '--semantic-digest', '0'.repeat(64)]);
   assert.equal(done.status, 1);
-  assert.equal(JSON.parse(done.stdout).error.code, 'ARTIFACT_NOT_FOUND');
+  assert.equal(parseTaskEventResult(done.stdout).error!.code, 'ARTIFACT_NOT_FOUND');
   assert.deepEqual(fs.readFileSync(f.file), before);
 });
 
@@ -764,7 +774,7 @@ void test('local completion rejects a stale finalizer digest before mutating tas
     const completed = run(f.root, [f.id, 'plan.completed', '--agent', 'codex', '--artifact', 'plan.md', ...stale]);
 
     assert.equal(completed.status, 1);
-    assert.equal(JSON.parse(completed.stdout).error.code, 'EVENT_ARTIFACT_CONFLICT');
+    assert.equal(parseTaskEventResult(completed.stdout).error!.code, 'EVENT_ARTIFACT_CONFLICT');
     assert.deepEqual(fs.readFileSync(f.file), before);
   }
 });
@@ -782,7 +792,7 @@ void test('local completion accepts a valid current artifact without finalizer p
   ]);
 
   assert.equal(completed.status, 0, completed.stderr || completed.stdout);
-  assert.equal(JSON.parse(completed.stdout).status, 'applied');
+  assert.equal(parseTaskEventResult(completed.stdout).status, 'applied');
   assert.match(fs.readFileSync(f.file, 'utf8'), /current_step: technical-design/);
 });
 
@@ -804,7 +814,7 @@ void test('local completion remains valid after a direct artifact revalidation',
   ]);
 
   assert.equal(completed.status, 0, completed.stderr || completed.stdout);
-  assert.equal(JSON.parse(completed.stdout).status, 'applied');
+  assert.equal(parseTaskEventResult(completed.stdout).status, 'applied');
 });
 
 void test('local completion accepts a direct formal artifact repair', () => {
@@ -819,7 +829,7 @@ void test('local completion accepts a direct formal artifact repair', () => {
   fs.writeFileSync(artifact, fs.readFileSync(artifact, 'utf8').replace('## 验证策略：', '## 验证策略'));
   const second = inspect(f.root, [f.id, 'finalize-local', '--family', 'plan', '--artifact', 'plan.md']);
   assert.equal(second.status, 0, second.stderr);
-  const secondResult = JSON.parse(second.stdout);
+  const secondResult = JSON.parse(second.stdout) as LocalArtifactFinalizationResult;
   assert.equal(secondResult.status, 'passed');
 
   fs.chmodSync(artifact, 0o644);
@@ -831,7 +841,7 @@ void test('local completion accepts a direct formal artifact repair', () => {
     '--artifact-sha256', sha256File(artifact), '--semantic-digest', local.semanticDigest
   ]);
   assert.equal(completed.status, 0, completed.stderr || completed.stdout);
-  assert.equal(JSON.parse(completed.stdout).status, 'applied');
+  assert.equal(parseTaskEventResult(completed.stdout).status, 'applied');
 });
 
 void test('local completion uses the repository verification config for its language', () => {
@@ -863,7 +873,7 @@ void test('local completion uses the repository verification config for its lang
   ]);
 
   assert.equal(completed.status, 0, completed.stderr || completed.stdout);
-  assert.equal(JSON.parse(completed.stdout).status, 'applied');
+  assert.equal(parseTaskEventResult(completed.stdout).status, 'applied');
 });
 
 void test('completed event preserves source @ content without blocking task state', () => {
@@ -883,7 +893,7 @@ void test('started replay keeps the open identity after its artifact lands', () 
   assert.equal(started.status, 0, started.stderr);
   fs.writeFileSync(path.join(f.dir, 'plan.md'), localArtifact('plan'));
   const repeated = run(f.root, [f.id, 'plan.started', '--agent', 'codex']);
-  const result = JSON.parse(repeated.stdout);
+  const result = parseTaskEventResult(repeated.stdout);
   assert.equal(result.status, 'no-op');
   assert.equal(result.round, 1);
   assert.equal(result.artifact, 'plan.md');
@@ -895,13 +905,13 @@ void test('started replay retains its identity when the activity row is damaged'
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'codex']);
   assert.equal(started.status, 0, started.stderr);
   const content = fs.readFileSync(f.file, 'utf8');
-  const state = JSON.parse(parseTypedTaskFrontmatter(content).lifecycle_execution as string);
-  assert.equal(state.open[0].family, 'plan');
-  assert.equal(state.open[0].round, 1);
+  const state = JSON.parse(parseTypedTaskFrontmatter(content).lifecycle_execution as string) as { open: readonly LifecycleExecution[] };
+  assert.equal(state.open[0]!.family, 'plan');
+  assert.equal(state.open[0]!.round, 1);
   fs.writeFileSync(f.file, content.split('\n').filter((line) => !line.includes('**Plan Task (Round 1) [started]**')).join('\n'));
   const repeated = run(f.root, [f.id, 'plan.started', '--agent', 'codex']);
   assert.equal(repeated.status, 0, repeated.stderr || repeated.stdout);
-  assert.equal(JSON.parse(repeated.stdout).status, 'no-op');
+  assert.equal(parseTaskEventResult(repeated.stdout).status, 'no-op');
 });
 
 void test('manual validation replay retains its structured round when completed history changes', () => {
@@ -915,7 +925,7 @@ void test('manual validation replay retains its structured round when completed 
   fs.writeFileSync(f.file, content.replace('## Activity Log\n', `## Activity Log\n${history}`));
   const repeated = run(f.root, args);
   assert.equal(repeated.status, 0, repeated.stderr || repeated.stdout);
-  const result = JSON.parse(repeated.stdout);
+  const result = parseTaskEventResult(repeated.stdout);
   assert.equal(result.status, 'no-op');
   assert.equal(result.round, 1);
 });
@@ -928,7 +938,7 @@ void test('valid completion facts close a started row for event mutual exclusion
 
   const started = run(f.root, [f.id, 'review-analysis.started', '--agent', 'codex', '--dry-run']);
   assert.equal(started.status, 0, started.stdout || started.stderr);
-  assert.equal(JSON.parse(started.stdout).status, 'planned');
+  assert.equal(parseTaskEventResult(started.stdout).status, 'planned');
 });
 
 void test('plan event reopens technical design after commit preparation', () => {
@@ -941,7 +951,7 @@ void test('plan event reopens technical design after commit preparation', () => 
     '--request-id', `${f.id}:plan-rework`, '--initiator', 'human'
   ]);
   assert.equal(started.status, 0, started.stdout || started.stderr);
-  const startedResult = JSON.parse(started.stdout);
+  const startedResult = parseTaskEventResult(started.stdout);
   assert.equal(startedResult.status, 'applied');
   assert.equal(startedResult.fromStep, 'commit');
   assert.equal(startedResult.toStep, 'commit');
@@ -954,7 +964,7 @@ void test('plan event reopens technical design after commit preparation', () => 
     '--reason-code', 'new-requirement', '--request-id', `${f.id}:plan-rework`, '--initiator', 'human'
   ]);
   assert.equal(completed.status, 0, completed.stdout || completed.stderr);
-  assert.equal(JSON.parse(completed.stdout).toStep, 'technical-design');
+  assert.equal(parseTaskEventResult(completed.stdout).toStep, 'technical-design');
   const content = fs.readFileSync(f.file, 'utf8');
   assert.match(content, /current_step: technical-design/);
   assert.match(content, /Plan Task \(Round 2\) \[started\]/);
@@ -974,7 +984,7 @@ void test('plan event reopens technical design after code review', () => {
 
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'codex']);
   assert.equal(started.status, 0, started.stdout || started.stderr);
-  const startedResult = JSON.parse(started.stdout);
+  const startedResult = parseTaskEventResult(started.stdout);
   assert.equal(startedResult.status, 'applied');
   assert.equal(startedResult.fromStep, 'code-review');
   assert.equal(startedResult.toStep, 'code-review');
@@ -986,7 +996,7 @@ void test('plan event reopens technical design after code review', () => {
     f.id, 'plan.completed', '--agent', 'codex', '--artifact', 'plan-r2.md', ...completionDigestArgs(f.root, f.dir, 'plan-r2.md', 'plan')
   ]);
   assert.equal(completed.status, 0, completed.stdout || completed.stderr);
-  const completedResult = JSON.parse(completed.stdout);
+  const completedResult = parseTaskEventResult(completed.stdout);
   assert.equal(completedResult.fromStep, 'code-review');
   assert.equal(completedResult.toStep, 'technical-design');
   const content = fs.readFileSync(f.file, 'utf8');
@@ -1009,7 +1019,7 @@ void test('standalone plan start does not require a fresh analysis review', () =
 
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'codex']);
   assert.equal(started.status, 0, started.stderr);
-  assert.equal(JSON.parse(started.stdout).status, 'applied');
+  assert.equal(parseTaskEventResult(started.stdout).status, 'applied');
 });
 
 void test('manual validation completion requires coordinator evidence and receipt identity', () => {
@@ -1019,7 +1029,7 @@ void test('manual validation completion requires coordinator evidence and receip
   fs.writeFileSync(path.join(f.dir, 'manual-validation.md'), '# Manual validation\n');
   const done = run(f.root, [f.id, 'manual-validation.completed', '--agent', 'codex', '--artifact', 'manual-validation.md', '--summary-result', 'summary updated']);
   assert.equal(done.status, 1);
-  assert.equal(JSON.parse(done.stdout).error.code, 'EVENT_PAYLOAD_INVALID');
+  assert.equal(parseTaskEventResult(done.stdout).error!.code, 'EVENT_PAYLOAD_INVALID');
   const content = fs.readFileSync(f.file, 'utf8');
   assert.match(content, /Complete Manual Validation \[started\]/);
 });
@@ -1028,7 +1038,7 @@ void test('dry-run returns planned without changing task bytes for start and com
   const f = fixture();
   const before = fs.readFileSync(f.file);
   const out = run(f.root, [f.id, 'plan.started', '--agent', 'codex', '--round', '1', '--dry-run']);
-  assert.equal(JSON.parse(out.stdout).status, 'planned');
+  assert.equal(parseTaskEventResult(out.stdout).status, 'planned');
   assert.deepEqual(fs.readFileSync(f.file), before);
 
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'codex']);
@@ -1036,7 +1046,7 @@ void test('dry-run returns planned without changing task bytes for start and com
   fs.writeFileSync(path.join(f.dir, 'plan.md'), localArtifact('plan'));
   const beforeCompletion = fs.readFileSync(f.file);
   const completed = run(f.root, [f.id, 'plan.completed', '--agent', 'codex', '--artifact', 'plan.md', ...completionDigestArgs(f.root, f.dir, 'plan.md', 'plan'), '--dry-run']);
-  const completedResult = JSON.parse(completed.stdout);
+  const completedResult = parseTaskEventResult(completed.stdout);
   assert.equal(completedResult.status, 'planned');
   assert.equal(completedResult.operations.length, 5);
   assert.deepEqual(fs.readFileSync(f.file), beforeCompletion);
@@ -1047,9 +1057,9 @@ void test('task-event timestamps keep an ASCII offset in negative-offset timezon
   const env = { ...sandboxControlSafeEnv(), TZ: 'America/Los_Angeles' };
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'codex', '--round', '1'], env);
   assert.equal(started.status, 0, started.stderr);
-  assert.match(JSON.parse(started.stdout).timestamp, /-\d{2}:\d{2}$/);
+  assert.match(parseTaskEventResult(started.stdout).timestamp!, /-\d{2}:\d{2}$/);
   const repeated = run(f.root, [f.id, 'plan.started', '--agent', 'codex', '--round', '1'], env);
-  assert.equal(JSON.parse(repeated.stdout).status, 'no-op');
+  assert.equal(parseTaskEventResult(repeated.stdout).status, 'no-op');
 });
 
 void test('completion without an open start fails without changing the file', () => {
@@ -1057,7 +1067,7 @@ void test('completion without an open start fails without changing the file', ()
   const before = fs.readFileSync(f.file);
   const out = run(f.root, [f.id, 'plan.completed', '--agent', 'codex', '--round', '1', '--artifact', 'plan.md', '--artifact-sha256', '0'.repeat(64), '--semantic-digest', '0'.repeat(64)]);
   assert.equal(out.status, 1);
-  assert.equal(JSON.parse(out.stdout).error.code, 'EVENT_START_MISSING');
+  assert.equal(parseTaskEventResult(out.stdout).error!.code, 'EVENT_START_MISSING');
   assert.deepEqual(fs.readFileSync(f.file), before);
 });
 
@@ -1070,7 +1080,7 @@ void test('historical done-only activity does not suppress a new current start',
 
   const started = run(f.root, [f.id, 'plan.started', '--agent', 'codex']);
   assert.equal(started.status, 0, started.stderr);
-  assert.equal(JSON.parse(started.stdout).status, 'applied');
+  assert.equal(parseTaskEventResult(started.stdout).status, 'applied');
   assert.match(fs.readFileSync(f.file, 'utf8'), /Plan Task \(Round 1\) \[started\]/);
 });
 
@@ -1082,7 +1092,7 @@ void test('analysis can restart from code when task requirements expand', () => 
     '--request-id', `${f.id}:requirements-expanded`, '--initiator', 'human'
   ]);
   assert.equal(started.status, 0, started.stderr);
-  const startedResult = JSON.parse(started.stdout);
+  const startedResult = parseTaskEventResult(started.stdout);
   assert.equal(startedResult.status, 'applied');
   assert.equal(startedResult.fromStep, 'code');
   assert.equal(startedResult.toStep, 'code');
@@ -1095,14 +1105,14 @@ void test('analysis can restart from code when task requirements expand', () => 
     '--reason-code', 'new-requirement', '--request-id', `${f.id}:requirements-expanded`, '--initiator', 'human'
   ]);
   assert.equal(completed.status, 0, completed.stderr);
-  assert.equal(JSON.parse(completed.stdout).toStep, 'requirement-analysis');
+  assert.equal(parseTaskEventResult(completed.stdout).toStep, 'requirement-analysis');
   const beforeReplay = fs.readFileSync(f.file, 'utf8');
   const replayed = run(f.root, [
     f.id, 'analyze.completed', '--agent', 'codex', '--artifact', 'analysis-r2.md', ...completionDigestArgs(f.root, f.dir, 'analysis-r2.md', 'analysis'),
     '--reason-code', 'new-requirement', '--request-id', `${f.id}:requirements-expanded`, '--initiator', 'human'
   ]);
   assert.equal(replayed.status, 0, replayed.stderr);
-  assert.equal(JSON.parse(replayed.stdout).status, 'no-op');
+  assert.equal(parseTaskEventResult(replayed.stdout).status, 'no-op');
   assert.deepEqual(fs.readFileSync(f.file, 'utf8'), beforeReplay);
   const content = fs.readFileSync(f.file, 'utf8');
   assert.match(content, /current_step: requirement-analysis/);
@@ -1192,14 +1202,14 @@ void test('standalone started events may skip qualification recovery ordering', 
     '--request-id', `${f.id}:recovery`, '--initiator', 'human'
   ]);
   assert.equal(planned.status, 0, planned.stdout || planned.stderr);
-  assert.equal(JSON.parse(planned.stdout).artifact, 'analysis-r2.md');
+  assert.equal(parseTaskEventResult(planned.stdout).artifact, 'analysis-r2.md');
 
   const started = run(f.root, [
     f.id, 'analyze.started', '--agent', 'codex', '--reason-code', 'new-requirement',
     '--request-id', `${f.id}:recovery`, '--initiator', 'human'
   ]);
   assert.equal(started.status, 0, started.stdout || started.stderr);
-  assert.equal(JSON.parse(started.stdout).artifact, 'analysis-r2.md');
+  assert.equal(parseTaskEventResult(started.stdout).artifact, 'analysis-r2.md');
 });
 
 void test('analysis restart is authorized by explicit intent without current-step adjacency', () => {
@@ -1209,7 +1219,7 @@ void test('analysis restart is authorized by explicit intent without current-ste
     '--request-id', `${f.id}:restart`, '--initiator', 'human'
   ]);
   assert.equal(started.status, 0, started.stdout || started.stderr);
-  assert.equal(JSON.parse(started.stdout).artifact, 'analysis-r2.md');
+  assert.equal(parseTaskEventResult(started.stdout).artifact, 'analysis-r2.md');
 });
 
 void test('explicit trigger can start analysis without a current_step adjacency match', () => {
@@ -1219,7 +1229,7 @@ void test('explicit trigger can start analysis without a current_step adjacency 
     '--request-id', 'req-new-requirement', '--reason-code', 'new-requirement'
   ]);
   assert.equal(started.status, 0, started.stdout || started.stderr);
-  assert.equal(JSON.parse(started.stdout).artifact, 'analysis-r2.md');
+  assert.equal(parseTaskEventResult(started.stdout).artifact, 'analysis-r2.md');
 });
 
 for (const scenario of [
@@ -1244,7 +1254,7 @@ for (const scenario of [
       '--request-id', `${f.id}:${scenario.family}-supplement`, '--reason-code', 'upstream-fact-doubt'
     ]);
     assert.equal(started.status, 0, started.stdout || started.stderr);
-    const startedResult = JSON.parse(started.stdout);
+    const startedResult = parseTaskEventResult(started.stdout);
     assert.equal(startedResult.status, 'applied');
     assert.equal(startedResult.fromStep, scenario.step);
     assert.equal(startedResult.toStep, scenario.step);
@@ -1262,7 +1272,7 @@ for (const scenario of [
       '--verdict', 'approved', '--blockers', '0', '--major', '0', '--minor', '0', '--manual-validation', '0'
     ]);
     assert.equal(completed.status, 0, completed.stderr);
-    assert.equal(JSON.parse(completed.stdout).toStep, scenario.step);
+    assert.equal(parseTaskEventResult(completed.stdout).toStep, scenario.step);
     const content = fs.readFileSync(f.file, 'utf8');
     assert.match(content, new RegExp(scenario.second.replace('.', '\\.')));
     assert.match(content, new RegExp(`current_step: ${scenario.step}`));
@@ -1290,7 +1300,7 @@ void test('review-code event completes the regular code review path', () => {
 
   const started = run(f.root, [f.id, 'review-code.started', '--agent', 'codex']);
   assert.equal(started.status, 0, started.stderr);
-  assert.equal(JSON.parse(started.stdout).status, 'applied');
+  assert.equal(parseTaskEventResult(started.stdout).status, 'applied');
 
   fs.writeFileSync(path.join(f.dir, 'review-code.md'), reviewCodeArtifact());
   const finalized = finalizeReview(f, reviewScenarios[2]);
@@ -1300,7 +1310,7 @@ void test('review-code event completes the regular code review path', () => {
     '--verdict', 'approved', '--blockers', '0', '--major', '0', '--minor', '0', '--manual-validation', '0'
   ]);
   assert.equal(completed.status, 0, completed.stderr);
-  assert.equal(JSON.parse(completed.stdout).toStep, 'code-review');
+  assert.equal(parseTaskEventResult(completed.stdout).toStep, 'code-review');
   const content = fs.readFileSync(f.file, 'utf8');
   assert.match(content, /current_step: code-review/);
   assert.match(content, /`review-code\.md`/);
@@ -1332,11 +1342,11 @@ void test('review completion rejects the same missing schema pattern used by fin
   assert.equal(started.status, 0, started.stderr);
   fs.writeFileSync(path.join(f.dir, 'review-analysis.md'), reviewArtifact('Analysis Review', 'analysis.md').replace('\n### 审查决定\n通过\n', '\n'));
 
-  const completed = completeReview(f, reviewScenarios[0]!, 'approved', { blockers: 0, major: 0, minor: 0 });
+  const completed = completeReview(f, reviewScenarios[0], 'approved', { blockers: 0, major: 0, minor: 0 });
 
   assert.equal(completed.status, 1);
-  assert.equal(JSON.parse(completed.stdout).error.code, 'EVENT_ARTIFACT_CONFLICT');
-  assert.match(JSON.parse(completed.stdout).error.message, /ARTIFACT_REQUIRED_PATTERN_MISSING/);
+  assert.equal(parseTaskEventResult(completed.stdout).error!.code, 'EVENT_ARTIFACT_CONFLICT');
+  assert.match(parseTaskEventResult(completed.stdout).error!.message, /ARTIFACT_REQUIRED_PATTERN_MISSING/);
 });
 
 for (const scenario of reviewScenarios) {
@@ -1363,13 +1373,13 @@ for (const scenario of reviewScenarios) {
 
     const finalized = finalizeReview(f, scenario);
     assert.equal(finalized.status, 0, finalized.stderr || finalized.stdout);
-    const finalization = JSON.parse(finalized.stdout);
+    const finalization = JSON.parse(finalized.stdout) as ReviewFinalizationResult;
     assert.equal(finalization.status, 'no-op');
-    assert.equal(finalization.stageStatus.canAdvance, false);
+    assert.equal(finalization.stageStatus!.canAdvance, false);
 
     const completed = completeReview(f, scenario, 'changes-requested', { blockers: 0, major: 0, minor: 1 });
     assert.equal(completed.status, 0, completed.stderr || completed.stdout);
-    assert.equal(JSON.parse(completed.stdout).status, 'applied');
+    assert.equal(parseTaskEventResult(completed.stdout).status, 'applied');
   });
 }
 
@@ -1387,16 +1397,16 @@ for (const scenario of reviewScenarios) {
 
     const finalized = finalizeReview(f, scenario);
     assert.equal(finalized.status, 0, finalized.stderr || finalized.stdout);
-    const finalization = JSON.parse(finalized.stdout);
+    const finalization = JSON.parse(finalized.stdout) as ReviewFinalizationResult;
     assert.equal(finalization.status, 'applied');
     assert.equal(finalization.changed, true);
-    assert.equal(finalization.stageStatus.canAdvance, false);
+    assert.equal(finalization.stageStatus!.canAdvance, false);
     assert.match(fs.readFileSync(artifactPath, 'utf8'), /0 阻塞项，0 主要，0 次要/);
     assert.match(fs.readFileSync(artifactPath, 'utf8'), /### HD-1: Decision \[needs-human-decision\]/);
 
     const completed = completeReview(f, scenario, 'changes-requested', { blockers: 0, major: 0, minor: 0 });
     assert.equal(completed.status, 0, completed.stderr || completed.stdout);
-    assert.equal(JSON.parse(completed.stdout).status, 'applied');
+    assert.equal(parseTaskEventResult(completed.stdout).status, 'applied');
   });
 }
 
@@ -1406,11 +1416,11 @@ for (const scenario of reviewScenarios) {
     fs.writeFileSync(path.join(f.dir, scenario.input), lifecycleInput(scenario.input, 'changed\n'));
     const before = fs.readFileSync(f.file);
     const completed = completeReview(f, scenario, 'approved', { blockers: 0, major: 0, minor: 0 });
-    const result = JSON.parse(completed.stdout);
+    const result = parseTaskEventResult(completed.stdout);
 
     assert.equal(completed.status, 1);
     assert.equal(result.status, 'failed');
-    assert.equal(result.error.code, 'EVENT_ARTIFACT_CONFLICT');
+    assert.equal(result.error!.code, 'EVENT_ARTIFACT_CONFLICT');
     assert.deepEqual(fs.readFileSync(f.file), before);
   });
 }
@@ -1422,14 +1432,14 @@ for (const scenario of reviewScenarios) {
     ]);
     const before = fs.readFileSync(f.file);
     const completed = completeReview(f, scenario, 'approved', { blockers: 0, major: 0, minor: 0 });
-    const result = JSON.parse(completed.stdout);
+    const result = parseTaskEventResult(completed.stdout);
 
     assert.equal(completed.status, 1);
     assert.equal(result.status, 'failed');
     assert.equal(result.changed, false);
-    assert.equal(result.error.code, 'EVENT_FINDING_COUNT_MISMATCH');
-    assert.match(result.error.message, new RegExp(`${scenario.stage} ledger`));
-    assert.match(result.error.message, /minor ledger 1, payload 0/);
+    assert.equal(result.error!.code, 'EVENT_FINDING_COUNT_MISMATCH');
+    assert.match(result.error!.message, new RegExp(`${scenario.stage} ledger`));
+    assert.match(result.error!.message, /minor ledger 1, payload 0/);
     assert.deepEqual(fs.readFileSync(f.file), before);
   });
 }
@@ -1445,8 +1455,8 @@ void test('approved review completion rejects non-zero finding counts even when 
   const completed = completeReview(f, scenario, 'approved', { blockers: 1, major: 1, minor: 1 });
 
   assert.equal(completed.status, 1);
-  const result = JSON.parse(completed.stdout);
-  assert.equal(result.error.code, 'EVENT_VERDICT_INVALID');
+  const result = parseTaskEventResult(completed.stdout);
+  assert.equal(result.error!.code, 'EVENT_VERDICT_INVALID');
   assert.deepEqual(fs.readFileSync(f.file), before);
 });
 
@@ -1462,7 +1472,7 @@ for (const verdict of ['changes-requested', 'rejected'] as const) {
     const completed = completeReview(f, scenario, verdict, { blockers: 0, major: 0, minor: 0 });
 
     assert.equal(completed.status, 1);
-    assert.equal(JSON.parse(completed.stdout).error.code, 'EVENT_FINDING_COUNT_MISMATCH');
+    assert.equal(parseTaskEventResult(completed.stdout).error!.code, 'EVENT_FINDING_COUNT_MISMATCH');
     assert.deepEqual(fs.readFileSync(f.file), before);
   });
 }
@@ -1480,7 +1490,7 @@ void test('review completion rejects unresolved summary placeholders before muta
   const completed = completeReview(f, scenario, 'approved', { blockers: 0, major: 0, minor: 0 });
 
   assert.equal(completed.status, 1);
-  assert.equal(JSON.parse(completed.stdout).error.code, 'EVENT_FINDING_COUNT_MISMATCH');
+  assert.equal(parseTaskEventResult(completed.stdout).error!.code, 'EVENT_FINDING_COUNT_MISMATCH');
   assert.deepEqual(fs.readFileSync(f.file), before);
 });
 
@@ -1493,11 +1503,11 @@ void test('approved dry-run rejects mismatched finding counts without changing t
   const completed = completeReview(
     f, scenario, 'approved', { blockers: 0, major: 0, minor: 0 }, ['--dry-run']
   );
-  const result = JSON.parse(completed.stdout);
+  const result = parseTaskEventResult(completed.stdout);
 
   assert.equal(completed.status, 1);
   assert.equal(result.status, 'failed');
-  assert.equal(result.error.code, 'EVENT_FINDING_COUNT_MISMATCH');
+  assert.equal(result.error!.code, 'EVENT_FINDING_COUNT_MISMATCH');
   assert.deepEqual(fs.readFileSync(f.file), before);
 });
 
@@ -1510,12 +1520,12 @@ void test('approved review completion reports an invalid ledger as an invalid ta
   ));
   const before = fs.readFileSync(f.file);
   const completed = completeReview(f, scenario, 'approved', { blockers: 0, major: 0, minor: 0 });
-  const result = JSON.parse(completed.stdout);
+  const result = parseTaskEventResult(completed.stdout);
 
   assert.equal(completed.status, 1);
   assert.equal(result.status, 'failed');
-  assert.equal(result.error.code, 'TASK_DOCUMENT_INVALID');
-  assert.match(result.error.message, /LEDGER_ID_INVALID/);
+  assert.equal(result.error!.code, 'TASK_DOCUMENT_INVALID');
+  assert.match(result.error!.message, /LEDGER_ID_INVALID/);
   assert.deepEqual(fs.readFileSync(f.file), before);
 });
 
@@ -1539,7 +1549,7 @@ void test('completed approved review rejects stale finding counts after the ledg
   const replayed = completeReview(f, scenario, 'approved', { blockers: 0, major: 0, minor: 0 });
 
   assert.equal(replayed.status, 1);
-  assert.equal(JSON.parse(replayed.stdout).error.code, 'EVENT_FINDING_COUNT_MISMATCH');
+  assert.equal(parseTaskEventResult(replayed.stdout).error!.code, 'EVENT_FINDING_COUNT_MISMATCH');
   assert.deepEqual(fs.readFileSync(f.file), beforeReplay);
 });
 
@@ -1554,7 +1564,7 @@ void test('review completion replays the same current result without another act
   const beforeReplay = fs.readFileSync(f.file);
   const replayed = completeReview(f, scenario, 'approved', { blockers: 0, major: 0, minor: 0 });
   assert.equal(replayed.status, 0, replayed.stderr || replayed.stdout);
-  assert.equal(JSON.parse(replayed.stdout).status, 'no-op');
+  assert.equal(parseTaskEventResult(replayed.stdout).status, 'no-op');
   assert.deepEqual(fs.readFileSync(f.file), beforeReplay);
 });
 
@@ -1568,7 +1578,7 @@ void test('review completion refuses to rewrite a completed review artifact', ()
   const changedArtifact = fs.readFileSync(path.join(f.dir, scenario.artifact));
   const finalized = finalizeReview(f, scenario);
   assert.equal(finalized.status, 1);
-  assert.match(JSON.parse(finalized.stdout).error.message, /completed artifact|completion evidence/u);
+  assert.match((JSON.parse(finalized.stdout) as ReviewFinalizationResult).error!.message, /completed artifact|completion evidence/u);
   assert.deepEqual(fs.readFileSync(path.join(f.dir, scenario.artifact)), changedArtifact);
   assert.equal(fs.readFileSync(f.file, 'utf8'), beforeTask);
 });
@@ -1582,7 +1592,7 @@ void test('review completion rejects replay when its reviewed input later change
   const before = fs.readFileSync(f.file, 'utf8');
   const repeated = completeReview(f, scenario, 'approved', { blockers: 0, major: 0, minor: 0 });
   assert.equal(repeated.status, 1);
-  assert.equal(JSON.parse(repeated.stdout).error.code, 'EVENT_ARTIFACT_CONFLICT');
+  assert.equal(parseTaskEventResult(repeated.stdout).error!.code, 'EVENT_ARTIFACT_CONFLICT');
   assert.deepEqual(fs.readFileSync(f.file, 'utf8'), before);
 });
 
@@ -1598,7 +1608,7 @@ void test('review completion dry-run leaves current task bytes unchanged', () =>
     f, scenario, 'approved', { blockers: 0, major: 0, minor: 0 }, ['--dry-run']
   );
   assert.equal(planned.status, 0, planned.stderr || planned.stdout);
-  assert.equal(JSON.parse(planned.stdout).status, 'planned');
+  assert.equal(parseTaskEventResult(planned.stdout).status, 'planned');
   assert.deepEqual(fs.readFileSync(f.file), beforeTask);
 });
 
@@ -1613,7 +1623,7 @@ void test('review completion dry-run is repeatable with current review facts', (
     f, scenario, 'approved', { blockers: 0, major: 0, minor: 0 }, ['--dry-run']
   );
   assert.equal(replayed.status, 0, replayed.stderr || replayed.stdout);
-  assert.equal(JSON.parse(replayed.stdout).status, 'planned');
+  assert.equal(parseTaskEventResult(replayed.stdout).status, 'planned');
   assert.deepEqual(fs.readFileSync(f.file), beforeTask);
 });
 
@@ -1631,17 +1641,17 @@ void test('review-code event completes a supplemental round against the latest c
     '--source-artifact', 'review-code.md', '--source-sha256', 'a'.repeat(64)
   ]);
   assert.equal(artifact.status, 0, artifact.stderr);
-  const artifactResult = JSON.parse(artifact.stdout);
+  const artifactResult = JSON.parse(artifact.stdout) as ArtifactContextResult;
   assert.equal(artifactResult.status, 'ready');
   assert.deepEqual(artifactResult.next, { round: 2, name: 'review-code-r2.md' });
-  assert.equal(artifactResult.inputs[0].name, 'code.md');
+  assert.equal(artifactResult.inputs[0]!.name, 'code.md');
 
   const started = run(f.root, [
     f.id, 'review-code.started', '--agent', 'codex', '--reason-code', 'upstream-fact-doubt',
     '--request-id', `${f.id}:supplemental-review`, '--initiator', 'human'
   ]);
   assert.equal(started.status, 0, started.stderr);
-  const startedResult = JSON.parse(started.stdout);
+  const startedResult = parseTaskEventResult(started.stdout);
   assert.equal(startedResult.status, 'applied');
   assert.equal(startedResult.fromStep, 'code-review');
   assert.equal(startedResult.toStep, 'code-review');
@@ -1656,7 +1666,7 @@ void test('review-code event completes a supplemental round against the latest c
     '--verdict', 'approved', '--blockers', '0', '--major', '0', '--minor', '0', '--manual-validation', '0'
   ]);
   assert.equal(completed.status, 0, completed.stderr);
-  assert.equal(JSON.parse(completed.stdout).toStep, 'code-review');
+  assert.equal(parseTaskEventResult(completed.stdout).toStep, 'code-review');
   const content = fs.readFileSync(f.file, 'utf8');
   assert.match(content, /Review Code \(Round 2\) \[started\]/);
   assert.match(content, /`review-code-r2\.md`/);
@@ -1757,7 +1767,7 @@ void test('review-code completion records the result without authorizing a chang
     '--verdict', 'approved', '--blockers', '0', '--major', '0', '--minor', '0', '--manual-validation', '0'
   ]);
   assert.equal(completed.status, 1, completed.stdout || completed.stderr);
-  assert.match(JSON.parse(completed.stdout).error.message, /uncommitted changes/i);
+  assert.match(parseTaskEventResult(completed.stdout).error!.message, /uncommitted changes/i);
   assert.match(fs.readFileSync(f.file, 'utf8'), new RegExp(`^last_reviewed_commit: ${head}$`, 'm'));
 });
 
@@ -1775,7 +1785,7 @@ void test('review-code event allows a supplemental round after commit preparatio
     '--request-id', `${f.id}:supplemental-review`, '--initiator', 'human'
   ]);
   assert.equal(started.status, 0, started.stdout || started.stderr);
-  const startedResult = JSON.parse(started.stdout);
+  const startedResult = parseTaskEventResult(started.stdout);
   assert.equal(startedResult.status, 'applied');
   assert.equal(startedResult.fromStep, 'commit');
   assert.equal(startedResult.toStep, 'commit');
@@ -1797,7 +1807,7 @@ void test('decision code event clears the review baseline and consumes its input
     f.id, 'code.started', '--agent', 'codex', '--implementation-input', 'II-1'
   ]);
   assert.equal(started.status, 0, started.stdout || started.stderr);
-  const startedResult = JSON.parse(started.stdout);
+  const startedResult = parseTaskEventResult(started.stdout);
   assert.equal(startedResult.status, 'applied');
   assert.equal(startedResult.implementationInput, 'II-1');
   let content = fs.readFileSync(f.file, 'utf8');
@@ -1814,7 +1824,7 @@ void test('decision code event clears the review baseline and consumes its input
     '--implementation-input', 'II-1', '--files-modified', '1', '--tests-passed', '4', ...digests
   ]);
   assert.equal(completed.status, 0, completed.stderr || completed.stdout);
-  assert.equal(JSON.parse(completed.stdout).implementationInput, 'II-1');
+  assert.equal(parseTaskEventResult(completed.stdout).implementationInput, 'II-1');
   content = fs.readFileSync(f.file, 'utf8');
   assert.match(content, /\| II-1 .*\| consumed \| code-r2\.md \|/);
   assert.match(content, /Code Task \(Round 2, decision II-1\).*Code implemented/);
@@ -1824,7 +1834,7 @@ void test('decision code event clears the review baseline and consumes its input
     f.id, 'code.completed', '--agent', 'codex', '--artifact', 'code-r2.md',
     '--implementation-input', 'II-1', '--files-modified', '1', '--tests-passed', '4', ...digests
   ]);
-  assert.equal(JSON.parse(repeated.stdout).status, 'no-op');
+  assert.equal(parseTaskEventResult(repeated.stdout).status, 'no-op');
 });
 
 void test('internal event preserves a human decision in the same task directory', () => {
@@ -1902,12 +1912,12 @@ void test('code completion keeps its original result counts and permits only exa
     const completedArgs = [...args, '--files-modified', '1', '--tests-passed', '10'];
     const completed = run(f.root, completedArgs);
     assert.equal(completed.status, 0, completed.stderr || completed.stdout);
-    assert.equal(JSON.parse(completed.stdout).status, 'applied');
+    assert.equal(parseTaskEventResult(completed.stdout).status, 'applied');
     const after = fs.readFileSync(f.file, 'utf8');
     assert.ok(after.includes('Code implemented, 1 files modified, 10 tests passed → code.md'));
     const replay = run(f.root, completedArgs);
     assert.equal(replay.status, 0, replay.stderr || replay.stdout);
-    assert.equal(JSON.parse(replay.stdout).status, 'no-op');
+    assert.equal(parseTaskEventResult(replay.stdout).status, 'no-op');
     assert.equal(fs.readFileSync(f.file, 'utf8'), after);
     assert.match(after, /lifecycleInputs/);
     const withoutOptionalReceipt = after.split('\n')
@@ -1917,7 +1927,7 @@ void test('code completion keeps its original result counts and permits only exa
     fs.writeFileSync(f.file, withoutOptionalReceipt);
     const missingOptionalReceipt = run(f.root, completedArgs);
     assert.notEqual(missingOptionalReceipt.status, 0);
-    assert.equal(JSON.parse(missingOptionalReceipt.stdout).error.code, 'EVENT_ARTIFACT_CONFLICT');
+    assert.equal(parseTaskEventResult(missingOptionalReceipt.stdout).error!.code, 'EVENT_ARTIFACT_CONFLICT');
     assert.equal(fs.readFileSync(f.file, 'utf8'), withoutOptionalReceipt);
     const correctedCounts = run(f.root, [...args, '--files-modified', '2', '--tests-passed', '20']);
     assert.notEqual(correctedCounts.status, 0);
@@ -1947,7 +1957,7 @@ void test('code completion rejects a plan changed after code started', () => {
     '--files-modified', '1', '--tests-passed', '1', ...digests
   ]);
   assert.equal(completed.status, 1);
-  assert.equal(JSON.parse(completed.stdout).error.code, 'EVENT_ARTIFACT_CONFLICT');
+  assert.equal(parseTaskEventResult(completed.stdout).error!.code, 'EVENT_ARTIFACT_CONFLICT');
   assert.deepEqual(fs.readFileSync(f.file), before);
 });
 
@@ -1967,7 +1977,7 @@ void test('code completion accepts the current valid artifact without finalizer 
     '--artifact-sha256', sha256File(artifact), '--semantic-digest', local.semanticDigest
   ]);
   assert.equal(completed.status, 0, completed.stderr || completed.stdout);
-  assert.equal(JSON.parse(completed.stdout).status, 'applied');
+  assert.equal(parseTaskEventResult(completed.stdout).status, 'applied');
 });
 
 void test('code-r7 completion accepts a directly repaired report', () => {
@@ -2024,14 +2034,14 @@ void test('code-r7 completion accepts a directly repaired report', () => {
 
   const started = run(f.root, [f.id, 'code.started', '--agent', 'codex']);
   assert.equal(started.status, 0, started.stdout || started.stderr);
-  assert.equal(JSON.parse(started.stdout).artifact, 'code-r7.md');
+  assert.equal(parseTaskEventResult(started.stdout).artifact, 'code-r7.md');
   const resumed = run(f.root, [
     f.id, 'code.started', '--agent', 'codex', '--initiator', 'model',
     '--request-id', `${f.id}:code-resume-fix`, '--reason-code', 'review-finding',
     '--fix-for', 'review-code-r6.md'
   ]);
   assert.equal(resumed.status, 0, resumed.stdout || resumed.stderr);
-  assert.equal(JSON.parse(resumed.stdout).status, 'applied');
+  assert.equal(parseTaskEventResult(resumed.stdout).status, 'applied');
   const resumedContent = fs.readFileSync(f.file, 'utf8');
   assert.match(resumedContent, /Code Task \(Round 7\) \[aborted\].*superseded by Code Task \(Round 7, fix for review-code-r6\.md\)/);
   assert.match(resumedContent, /Code Task \(Round 7, fix for review-code-r6\.md\) \[started\]/);
@@ -2067,7 +2077,7 @@ void test('code-r7 completion accepts a directly repaired report', () => {
   assert.equal((afterCompletion.match(/^.* — \*\*Code Task \(Round 7, fix for review-code-r6\.md\) \[started\]\*\* by codex — started$/gm) ?? []).length, 1);
   const replayed = run(f.root, completedArgs);
   assert.equal(replayed.status, 0, replayed.stdout || replayed.stderr);
-  assert.equal(JSON.parse(replayed.stdout).status, 'no-op');
+  assert.equal(parseTaskEventResult(replayed.stdout).status, 'no-op');
   assert.equal((fs.readFileSync(f.file, 'utf8').match(/^.* — \*\*Code Task \(Round 7, fix for review-code-r6\.md\)\*\* by codex — Fixed /gm) ?? []).length, 1);
 });
 
@@ -2081,7 +2091,7 @@ void test('awaiting input updates task state when the activity log is missing', 
     const content = fs.readFileSync(f.file, 'utf8');
     assert.match(content, /^current_step: requirement-analysis$/m);
     assert.match(content, /^assigned_to: codex$/m);
-    assert.ok(JSON.parse(result.stdout).warnings?.length > 0);
+    assert.ok((parseTaskEventResult(result.stdout).warnings?.length ?? 0) > 0);
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
@@ -2092,7 +2102,7 @@ void test('awaiting input keeps the same business state across ambiguous and mal
       fs.writeFileSync(f.file, fs.readFileSync(f.file, 'utf8').replace('## Activity Log\n\n', log));
       const result = run(f.root, [f.id, 'analyze.awaiting-input', '--agent', 'codex', '--question', '1']);
       assert.equal(result.status, 0, result.stdout || result.stderr);
-      assert.ok(JSON.parse(result.stdout).warnings?.length);
+      assert.ok(parseTaskEventResult(result.stdout).warnings?.length);
       const task = fs.readFileSync(f.file, 'utf8');
       assert.match(task, /^current_step: requirement-analysis$/m);
       assert.match(task, /^assigned_to: codex$/m);
@@ -2114,11 +2124,11 @@ void test('validation-run completion replays its existing fact without activity 
     fs.writeFileSync(f.file, task);
     const replay = run(f.root, args);
     assert.equal(replay.status, 0, replay.stdout || replay.stderr);
-    assert.equal(JSON.parse(replay.stdout).status, 'no-op');
-    assert.equal(JSON.parse(replay.stdout).warnings[0].code, 'ACTIVITY_LOG_UNAVAILABLE');
+    assert.equal(parseTaskEventResult(replay.stdout).status, 'no-op');
+    assert.equal(parseTaskEventResult(replay.stdout).warnings![0]!.code, 'ACTIVITY_LOG_UNAVAILABLE');
     fs.appendFileSync(path.join(f.dir, 'validation-run.md'), 'Additional evidence.\n');
     const changed = run(f.root, [...args, '--initiator', 'model', '--request-id', 'validation-run-retry', '--reason-code', 'user-request']);
     assert.equal(changed.status, 0, changed.stdout || changed.stderr);
-    assert.equal(JSON.parse(changed.stdout).status, 'applied');
+    assert.equal(parseTaskEventResult(changed.stdout).status, 'applied');
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
