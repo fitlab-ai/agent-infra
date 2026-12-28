@@ -30,10 +30,6 @@ function sandboxRow(name: string, branch: string, project = "demo"): string {
   return `${name}\tUp 1 minute\t${project}.sandbox.branch=${branch},${project}.sandbox=true`;
 }
 
-function dockerCommandArgs(args: string[]): string[] {
-  return args[0] === "--context" && args.length >= 2 ? args.slice(2) : args;
-}
-
 function writeNodeCommandShim(commandPath: string, scriptPath: string): string {
   fs.mkdirSync(path.dirname(commandPath), { recursive: true });
   if (process.platform === "win32") {
@@ -184,9 +180,12 @@ function writeSandboxEngineFixture(
       `const runtimeCapabilitySignature = ${JSON.stringify(runtimeCapabilitySignature)};`,
       "const fixtureContainerId = 'f'.repeat(64);",
       "const rawArgs = process.argv.slice(2);",
-      "const args = rawArgs[0] === '--context' && rawArgs.length >= 2 ? rawArgs.slice(2) : rawArgs;",
+      "let args = rawArgs[0] === '--context' && rawArgs.length >= 2 ? rawArgs.slice(2) : rawArgs;",
+      "if (args.length === 8 && args[0] === 'exec' && args[1] === '--workdir' && args[2] === '/workspace' && args[3] && args[4] === 'bash' && args[5] === '-lc' && args.slice(6).join(' ') === 'npm ci') {",
+      "  args = [...args.slice(0, 6), args.slice(6).join(' ')];",
+      "}",
       "function log() {",
-      "  fs.appendFileSync(process.env.DOCKER_LOG_PATH, JSON.stringify(rawArgs) + '\\n');",
+      "  fs.appendFileSync(process.env.DOCKER_LOG_PATH, JSON.stringify({ rawArgs, args }) + '\\n');",
       "}",
       "function captureEnvFile() {",
       "  if (!process.env.DOCKER_ENV_FILE_LOG_PATH || args[0] !== 'run') return;",
@@ -209,7 +208,7 @@ function writeSandboxEngineFixture(
       "}",
       "function loggedCalls() {",
       "  return fs.existsSync(process.env.DOCKER_LOG_PATH)",
-      "    ? fs.readFileSync(process.env.DOCKER_LOG_PATH, 'utf8').trim().split('\\n').filter(Boolean).map((line) => JSON.parse(line))",
+      "    ? fs.readFileSync(process.env.DOCKER_LOG_PATH, 'utf8').trim().split('\\n').filter(Boolean).map((line) => JSON.parse(line).rawArgs)",
       "    : [];",
       "}",
       "function dockerRows() {",
@@ -341,7 +340,8 @@ function writeSandboxEngineFixture(
       "if (args[0] === 'ps') {",
       "  const rows = dockerRows();",
       "  const formatIndex = args.indexOf('--format');",
-      "  const outputRows = formatIndex >= 0 && args[formatIndex + 1] === '{{.Names}}'",
+      "  const formatValue = formatIndex >= 0 ? args.slice(formatIndex + 1).join(' ') : '';",
+      "  const outputRows = formatIndex >= 0 && formatValue === '{{.Names}}'",
       "    ? rows.map((row) => row.split('\\t')[0])",
       "    : rows;",
       "  if (outputRows.length > 0) {",
@@ -415,12 +415,14 @@ function writeSandboxEngineFixture(
       "    process.exit(0);",
       "  }",
       "  const formatIndex = args.indexOf('--format');",
-      "  if (formatIndex >= 0 && args[formatIndex + 1] === '{{.Id}}') {",
+      "  const formatArgs = formatIndex >= 0 ? args.slice(formatIndex + 1, -1) : [];",
+      "  const formatValue = formatArgs.join(' ').replace(/^['\\\"]|['\\\"]$/g, '');",
+      "  if (formatIndex >= 0 && formatValue === '{{.Id}}') {",
       "    const configuredIds = process.env.DOCKER_INSPECT_IDS ? JSON.parse(process.env.DOCKER_INSPECT_IDS) : {};",
       "    process.stdout.write(`${configuredIds[args.at(-1)] || 'f'.repeat(64)}\\n`);",
       "    process.exit(0);",
       "  }",
-      "  if (formatIndex >= 0 && args[formatIndex + 1] === '{{json .Config.Labels}}') {",
+      "  if (formatIndex >= 0 && formatValue === '{{json .Config.Labels}}') {",
       "    process.stdout.write(`${JSON.stringify(inspectLabels(args.at(-1)))}\\n`);",
       "    process.exit(0);",
       "  }",
@@ -539,7 +541,7 @@ function writeSandboxEngineFixture(
         .trim()
         .split("\n")
         .filter(Boolean)
-        .map((line) => dockerCommandArgs(JSON.parse(line) as string[]));
+        .map((line) => (JSON.parse(line) as { args: string[] }).args);
     },
     readRawDockerCalls() {
       if (!fs.existsSync(logPath)) {
@@ -549,7 +551,7 @@ function writeSandboxEngineFixture(
         .trim()
         .split("\n")
         .filter(Boolean)
-        .map((line) => JSON.parse(line) as string[]);
+        .map((line) => (JSON.parse(line) as { rawArgs: string[] }).rawArgs);
     },
     readCapturedEnvFiles() {
       if (!fs.existsSync(envFileLogPath)) {
