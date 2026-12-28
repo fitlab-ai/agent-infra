@@ -93,7 +93,7 @@ export function resolveTrustedSigningIdentity(config: SigningConfiguration): Hos
     env.GIT_CONFIG_SYSTEM = config.systemConfig;
   }
   for (const [key, value] of Object.entries(config.env)) {
-    if (allowedEnvironment.has(key.toUpperCase()) && value !== undefined) env[key] = value;
+    if ((allowedEnvironment.has(key.toUpperCase()) || key.toUpperCase() === 'GNUPGHOME') && value !== undefined) env[key] = value;
   }
   const gitCandidate = resolveCommandFromAbsolutePath('git', process.platform, env);
   if (!gitCandidate) throw new Error('SANDBOX_CONTROL_SIGNING_PROGRAM_NOT_FOUND');
@@ -146,7 +146,18 @@ export function resolveTrustedSigningIdentity(config: SigningConfiguration): Hos
   const adjacentGpgconf = path.join(path.dirname(gpg), gpgconfName);
   const gpgconf = config.gpgHome ? null : resolveHostGpgProgram(adjacentGpgconf, env, execFileSync, home, { gitCommand: git, accept });
   const gpgHome = config.gpgHome ?? execFileSync(gpgconf!, ['--list-dirs', 'homedir'], { cwd: home, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  if (!path.isAbsolute(gpgHome) || inside(gpgHome, config.untrustedRoots)) throw new Error('SANDBOX_CONTROL_SIGNING_HOME_INVALID');
+  let nativeGpgHome = gpgHome;
+  if (process.platform === 'win32' && /^\/[a-zA-Z]\//u.test(gpgHome)) {
+    const gitExecPath = execFileSync(git, ['--exec-path'], { cwd: home, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    const gitUsrBin = fs.realpathSync.native(path.resolve(gitExecPath, '..', '..', '..', 'usr', 'bin'));
+    if (path.dirname(gpg).toLowerCase() !== gitUsrBin.toLowerCase() || !gpgconf || fs.realpathSync.native(path.dirname(gpgconf)).toLowerCase() !== gitUsrBin.toLowerCase()) {
+      throw new Error('SANDBOX_CONTROL_SIGNING_HOME_INVALID');
+    }
+    const cygpath = fs.realpathSync.native(path.join(gitUsrBin, 'cygpath.exe'));
+    if (path.dirname(cygpath).toLowerCase() !== gitUsrBin.toLowerCase() || inside(cygpath, config.untrustedRoots)) throw new Error('SANDBOX_CONTROL_UNTRUSTED_SIGNING_PROGRAM');
+    nativeGpgHome = execFileSync(cygpath, ['-w', '--', gpgHome], { cwd: home, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  }
+  if (!path.isAbsolute(nativeGpgHome) || inside(nativeGpgHome, config.untrustedRoots)) throw new Error('SANDBOX_CONTROL_SIGNING_HOME_INVALID');
   const listing = execFileSync(gpg, ['--homedir', gpgHome, '--batch', '--with-colons', '--fingerprint', '--fingerprint', '--list-keys', '--', key], {
     cwd: home, env, stdio: ['ignore', 'pipe', 'pipe']
   }).toString('utf8');

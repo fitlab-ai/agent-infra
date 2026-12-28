@@ -95,7 +95,7 @@ void test('writable repository settings cannot grant disabled host signing', () 
 
 void test('host signer signs exact bytes with a protected isolated signing key', { skip: onPlatforms('linux', 'darwin').skip || !available }, async () => {
   const root = createTempDir('sandbox-git-sign-');
-  const home = path.join(root, '.gnupg');
+  const home = path.join(root, 'custom-gpg-home');
   fs.mkdirSync(home, { mode: 0o700 });
   const systemConfig = path.join(root, 'system.gitconfig');
   fs.writeFileSync(systemConfig, '');
@@ -120,6 +120,7 @@ void test('host signer signs exact bytes with a protected isolated signing key',
     const discovered = resolveTrustedSigningIdentity({ home: root, systemConfig, env, untrustedRoots: [path.join(root, 'worktree')] });
     assert.equal(discovered.home, home);
     assert.equal(discovered.fingerprint, fingerprint);
+    assert.throws(() => resolveTrustedSigningIdentity({ home: root, systemConfig, env, untrustedRoots: [home] }), /SANDBOX_CONTROL_SIGNING_HOME_INVALID/);
     const manifest: SandboxControlManifest = { engine: 'test', repoRoot: root, worktreeRoot: root, project: 'test', container: 'test', containerIdentity: { id: 'test', labels: {} }, branch: 'test', mode: 'branch-only', taskId: null, token: 'test-token', generation: 'test-generation', controlRootId: 'a'.repeat(64), channelDir: path.join(root, 'channel'), publicStatusDir: path.join(root, 'public'), processingDir: path.join(root, 'processing'), runtimeDir: path.join(root, 'runtime') };
     const request = { version: 5 as const, id: '12345678-1234-1234-1234-123456789abc', family: 'git-sign' as const, fingerprint, data: payload.toString('base64') };
     const result = await executeRequest(manifest, path.join(root, 'manifest.json'), request, { signingIdentity: identity });
