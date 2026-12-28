@@ -1,10 +1,13 @@
+import fs from 'node:fs';
 import {
   recoverSandboxControl,
   requestSandboxControl,
+  requestSandboxGitSign,
   SandboxControlClientError
 } from '../sandbox/control/client.ts';
 import { serveSandboxControl } from '../sandbox/control/server.ts';
 import { runSandboxControlExecutor } from '../sandbox/control/executor.ts';
+import type { HostSigningIdentity } from '../sandbox/control/git-sign.ts';
 import { ensureInternalHandlerRoute, internalHandlerRoute } from './cli-route-inventory.ts';
 import { parseTaskCreateResult, taskCreateExitCode } from '../task/create-service.ts';
 
@@ -46,7 +49,12 @@ function clientControl(rest: string[]): void {
   const [family = '', ...commandArgs] = rest;
   let response;
   try {
-    response = requestSandboxControl({ family, args: commandArgs });
+    if (family === 'git-sign') {
+      if (commandArgs.length !== 1 || !/^(?:[A-F0-9]{40}|[A-F0-9]{64})$/u.test(commandArgs[0]!)) throw new Error('git-sign requires a full fingerprint');
+      response = requestSandboxGitSign({ fingerprint: commandArgs[0]!, data: fs.readFileSync(0) });
+    } else {
+      response = requestSandboxControl({ family, args: commandArgs });
+    }
   } catch (error) {
     if (!(error instanceof SandboxControlClientError)) throw error;
     writeClientError(error);
@@ -55,6 +63,11 @@ function clientControl(rest: string[]): void {
   }
   process.stdout.write(response.stdout);
   process.stderr.write(response.stderr);
+  if (family === 'git-sign' && response.outputState === 'unavailable') {
+    process.stderr.write('SANDBOX_CONTROL_SIGNING_OUTPUT_UNAVAILABLE\n');
+    process.exitCode = 1;
+    return;
+  }
   if (response.phase === 'rejected') {
     process.stderr.write(response.error?.message ?? response.stderr);
     process.exitCode = response.error?.retryable ? 75 : 1;
@@ -84,7 +97,19 @@ async function sandboxControl(args: string[]): Promise<void> {
     process.once('SIGINT', abort);
     process.once('SIGTERM', abort);
     try {
-      await serveSandboxControl(manifest, controller.signal);
+      const signingIdentity = process.connected ? await new Promise<HostSigningIdentity | undefined>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('SANDBOX_CONTROL_BROKER_STARTUP_TIMEOUT')), 2_000);
+        const disconnected = () => { clearTimeout(timer); reject(new Error('SANDBOX_CONTROL_BROKER_STARTUP_CLOSED')); };
+        process.once('disconnect', disconnected);
+        process.once('message', (message: unknown) => {
+          clearTimeout(timer);
+          process.off('disconnect', disconnected);
+          process.disconnect?.();
+          const value = message as { signingIdentity?: HostSigningIdentity | null } | null;
+          resolve(value?.signingIdentity ?? undefined);
+        });
+      }) : undefined;
+      await serveSandboxControl(manifest, controller.signal, { signingIdentity });
     } finally {
       process.off('SIGINT', abort);
       process.off('SIGTERM', abort);

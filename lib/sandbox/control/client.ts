@@ -458,6 +458,15 @@ export function requestSandboxControl(params: Readonly<{
   return exchangeSandboxControl(request, params);
 }
 
+export function requestSandboxGitSign(params: Readonly<{
+  data: Buffer; fingerprint: string; channelDir?: string; statusDir?: string; timeoutMs?: number;
+}>): SandboxControlResponse {
+  const request: SandboxControlRequest = {
+    version: 5, id: randomUUID(), family: 'git-sign', fingerprint: params.fingerprint, data: params.data.toString('base64')
+  };
+  return exchangeSandboxControl(request, { ...params, timeoutMs: params.timeoutMs ?? 120_000 });
+}
+
 export function requestSandboxTaskCreate(params: Readonly<{
   candidate: TaskCreateCandidateV1; channelDir?: string; statusDir?: string;
   timeoutMs?: number;

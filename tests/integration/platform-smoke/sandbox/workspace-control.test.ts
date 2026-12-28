@@ -359,6 +359,22 @@ void test('control requests are restricted to allowed lifecycle operations and r
   );
 });
 
+void test('git-sign request retains arbitrary bytes and rejects extra authority', () => {
+  const bytes = Buffer.from([0, 255, 128, 10, 42]);
+  const request = {
+    version: 5,
+    id: '12345678-1234-1234-1234-123456789abc',
+    family: 'git-sign',
+    fingerprint: 'A'.repeat(40),
+    data: bytes.toString('base64'),
+  };
+  for (const target of [manifest, { ...manifest, mode: 'branch-only' as const, taskId: null }]) {
+    assert.deepEqual(validateSandboxControlRequest(request, target), request);
+    assert.throws(() => validateSandboxControlRequest({ ...request, key: 'other' }, target));
+    assert.throws(() => validateSandboxControlRequest({ ...request, data: 'not-base64!' }, target));
+  }
+});
+
 void test('control protocol rejects unsupported request versions', () => {
   const request = {
     version: 5,
