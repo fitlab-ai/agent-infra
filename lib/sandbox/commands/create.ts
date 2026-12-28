@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import { readSandboxSigningState } from '../host-signing.ts';
-export { readHostSigningConfig, resolveHostGpgProgram } from '../host-signing.ts';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -804,6 +803,57 @@ function readProjectInitCommandDigest(controlRoot: string): string | null {
 
 function writeProjectInitCommandDigest(controlRoot: string, commandSha256: string): void {
   atomicWriteJson(path.join(controlRoot, 'project-init.json'), { version: 1, commandSha256 });
+}
+
+function prepareSandboxGitSigning(options: {
+  needsGpg: boolean;
+  engine: string;
+  container: string;
+  containerIdentity: { id: string; labels: Record<string, string> };
+  home: string;
+  worktree: string;
+  hostDir: string;
+  signing: ReturnType<typeof readSandboxSigningState>['signing'];
+}) {
+  const { needsGpg, engine, container, containerIdentity, home, worktree, hostDir, signing } = options;
+  if (!needsGpg) return undefined;
+  const identity = resolveSandboxHostSigningIdentity({
+    engine, container: containerIdentity.id, labels: containerIdentity.labels, home
+  });
+  if ((signing.signingKey !== identity.configuredKey && signing.signingKey !== identity.fingerprint)
+    || signing.program !== identity.configuredProgram) {
+    throw new Error('Repository signing configuration conflicts with trusted host configuration');
+  }
+  let selectedConfig = '';
+  try {
+    selectedConfig = execFileSync('git', ['-C', worktree, 'config', '--includes', '--show-scope', '--null', '--get-regexp', '^(user\\.signingkey|gpg\\.(program|openpgp\\.program))$'], {
+      env: identity.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']
+    });
+  } catch (error) {
+    if ((error as { status?: number }).status !== 1) throw error;
+  }
+  const fields = selectedConfig.split('\0').filter(Boolean);
+  if (fields.length % 2 !== 0) throw new Error('Invalid repository signing configuration');
+  for (let index = 0; index < fields.length; index += 2) {
+    if (fields[index] !== 'local' && fields[index] !== 'worktree') continue;
+    const entry = fields[index + 1]!;
+    const separator = entry.indexOf('\n');
+    if (separator < 0 || entry.slice(0, separator) !== 'user.signingkey' || entry.slice(separator + 1) !== identity.fingerprint) {
+      throw new Error('Repository signing configuration conflicts with trusted host configuration');
+    }
+  }
+  const publicKey = execFileSync(identity.program, ['--homedir', identity.home, '--export', '--', identity.fingerprint], {
+    env: identity.env, stdio: ['ignore', 'pipe', 'pipe']
+  });
+  if (!publicKey.length) throw new Error('Unable to export the selected public signing key');
+  execEngine(engine, 'docker', ['exec', '-i', container, 'gpg', '--batch', '--import'], {
+    input: publicKey, stdio: ['pipe', 'pipe', 'pipe']
+  });
+  const adapter = path.join(hostDir, 'sandbox-gpg.sh');
+  fs.copyFileSync(fileURLToPath(new URL('../runtimes/sandbox-gpg.sh', import.meta.url)), adapter);
+  fs.chmodSync(adapter, 0o755);
+  fs.appendFileSync(path.join(hostDir, '.gitconfig'), `\n[user]\n\tsigningkey = ${identity.fingerprint}\n[gpg "openpgp"]\n\tprogram = ${CONTAINER_SHELL_CONFIG_MOUNT}/sandbox-gpg.sh\n[commit]\n\tgpgsign = ${signing.commitSign}\n[tag]\n\tgpgsign = ${signing.tagSign}\n`);
+  return identity;
 }
 
 export async function create(
@@ -1654,46 +1704,10 @@ export async function create(
               ensureShellConfigSymlinks(engine, container);
 
               finalizeSandboxControlManifest(control, containerIdentity);
-              let hostSigningIdentity;
-              if (needsGpg) {
-                const identity = resolveSandboxHostSigningIdentity({
-                  engine, container: containerIdentity.id, labels: containerIdentity.labels, home: effectiveConfig.home
-                });
-                hostSigningIdentity = identity;
-                if ((signing.signingKey !== identity.configuredKey && signing.signingKey !== identity.fingerprint)
-                  || signing.program !== identity.configuredProgram) {
-                  throw new Error('Repository signing configuration conflicts with trusted host configuration');
-                }
-                let selectedConfig = '';
-                try {
-                  selectedConfig = execFileSync('git', ['-C', worktree, 'config', '--includes', '--show-scope', '--null', '--get-regexp', '^(user\\.signingkey|gpg\\.(program|openpgp\\.program))$'], {
-                    env: identity.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']
-                  });
-                } catch (error) {
-                  if ((error as { status?: number }).status !== 1) throw error;
-                }
-                const fields = selectedConfig.split('\0').filter(Boolean);
-                if (fields.length % 2 !== 0) throw new Error('Invalid repository signing configuration');
-                for (let index = 0; index < fields.length; index += 2) {
-                  if (fields[index] !== 'local' && fields[index] !== 'worktree') continue;
-                  const entry = fields[index + 1]!;
-                  const separator = entry.indexOf('\n');
-                  if (separator < 0 || entry.slice(0, separator) !== 'user.signingkey' || entry.slice(separator + 1) !== identity.fingerprint) {
-                    throw new Error('Repository signing configuration conflicts with trusted host configuration');
-                  }
-                }
-                const publicKey = execFileSync(identity.program, ['--homedir', identity.home, '--export', '--', identity.fingerprint], {
-                  env: identity.env, stdio: ['ignore', 'pipe', 'pipe']
-                });
-                if (!publicKey.length) throw new Error('Unable to export the selected public signing key');
-                execEngine(engine, 'docker', ['exec', '-i', container, 'gpg', '--batch', '--import'], {
-                  input: publicKey, stdio: ['pipe', 'pipe', 'pipe']
-                });
-                const adapter = path.join(hostShellConfig.hostDir, 'sandbox-gpg.sh');
-                fs.copyFileSync(fileURLToPath(new URL('../runtimes/sandbox-gpg.sh', import.meta.url)), adapter);
-                fs.chmodSync(adapter, 0o755);
-                fs.appendFileSync(path.join(hostShellConfig.hostDir, '.gitconfig'), `\n[user]\n\tsigningkey = ${identity.fingerprint}\n[gpg "openpgp"]\n\tprogram = ${CONTAINER_SHELL_CONFIG_MOUNT}/sandbox-gpg.sh\n[commit]\n\tgpgsign = ${signing.commitSign}\n[tag]\n\tgpgsign = ${signing.tagSign}\n`);
-              }
+              const hostSigningIdentity = prepareSandboxGitSigning({
+                needsGpg, engine, container, containerIdentity, home: effectiveConfig.home,
+                worktree, hostDir: hostShellConfig.hostDir, signing
+              });
               replacementLease.clearQuiescing();
               await startSandboxControlBroker(effectiveConfig.repoRoot, control.manifestPath, hostSigningIdentity);
               containerPublished = true;

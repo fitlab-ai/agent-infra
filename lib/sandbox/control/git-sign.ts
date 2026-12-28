@@ -79,26 +79,30 @@ function inside(candidate: string, roots: readonly string[]): boolean {
   });
 }
 
-export function resolveTrustedSigningIdentity(config: SigningConfiguration): HostSigningIdentity {
+function trustedSigningEnvironment(config: SigningConfiguration) {
   if (!path.isAbsolute(config.home)) throw new Error('SANDBOX_CONTROL_SIGNING_HOME_INVALID');
   const home = fs.realpathSync.native(config.home);
   const pathValue = process.platform === 'win32' ? config.env.Path ?? config.env.PATH ?? '' : config.env.PATH ?? '';
   const safePath = pathValue.split(path.delimiter)
     .filter((item) => path.isAbsolute(item) && !inside(item, config.untrustedRoots)).join(path.delimiter);
   if (!safePath) throw new Error('SANDBOX_CONTROL_SIGNING_PROGRAM_NOT_FOUND');
-  const allowedEnvironment = new Set(['USER', 'LOGNAME', 'LANG', 'LC_ALL', 'DISPLAY', 'WAYLAND_DISPLAY', 'DBUS_SESSION_BUS_ADDRESS', 'GPG_TTY', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR']);
+  const allowedEnvironment = new Set(['USER', 'LOGNAME', 'LANG', 'LC_ALL', 'DISPLAY', 'WAYLAND_DISPLAY', 'DBUS_SESSION_BUS_ADDRESS', 'GPG_TTY', 'GNUPGHOME', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR']);
   const env: NodeJS.ProcessEnv = { HOME: home, PATH: safePath };
   if (config.systemConfig) {
     if (!path.isAbsolute(config.systemConfig) || inside(config.systemConfig, config.untrustedRoots)) throw new Error('SANDBOX_CONTROL_UNTRUSTED_SIGNING_CONFIG');
     env.GIT_CONFIG_SYSTEM = config.systemConfig;
   }
   for (const [key, value] of Object.entries(config.env)) {
-    if ((allowedEnvironment.has(key.toUpperCase()) || key.toUpperCase() === 'GNUPGHOME') && value !== undefined) env[key] = value;
+    if (allowedEnvironment.has(key.toUpperCase()) && value !== undefined) env[key] = value;
   }
   const gitCandidate = resolveCommandFromAbsolutePath('git', process.platform, env);
   if (!gitCandidate) throw new Error('SANDBOX_CONTROL_SIGNING_PROGRAM_NOT_FOUND');
   const git = fs.realpathSync.native(gitCandidate);
   if (inside(git, config.untrustedRoots)) throw new Error('SANDBOX_CONTROL_UNTRUSTED_SIGNING_PROGRAM');
+  return { home, env, git };
+}
+
+function trustedSigningConfigReader(home: string, env: NodeJS.ProcessEnv, git: string, untrustedRoots: readonly string[]) {
   const read = (args: string[]): string | null => {
     let value: string | null = null;
     const entries: string[] = [];
@@ -121,7 +125,7 @@ export function resolveTrustedSigningIdentity(config: SigningConfiguration): Hos
         const origin = fields[i]!;
         if (!origin.startsWith('file:')) throw new Error('SANDBOX_CONTROL_UNTRUSTED_SIGNING_CONFIG');
         const originPath = path.resolve(home, origin.slice(5));
-        if (inside(originPath, config.untrustedRoots)) throw new Error('SANDBOX_CONTROL_UNTRUSTED_SIGNING_CONFIG');
+        if (inside(originPath, untrustedRoots)) throw new Error('SANDBOX_CONTROL_UNTRUSTED_SIGNING_CONFIG');
         const entry = fields[i + 1]!;
         if (pattern) {
           const separator = entry.indexOf('\n');
@@ -134,14 +138,10 @@ export function resolveTrustedSigningIdentity(config: SigningConfiguration): Hos
     }
     return pattern ? entries.length ? `${entries.join('\0')}\0` : null : value;
   };
-  const signing = parseHostSigningConfig(read);
-  if (!isSandboxSigningEnabled(signing)) throw new Error('SANDBOX_CONTROL_SIGNING_DISABLED');
-  const key = signing.signingKey;
-  const program = signing.program;
-  if (!key) throw new Error('SANDBOX_CONTROL_SIGNING_CONFIG_INVALID');
-  if (program && /[\\/]/u.test(program) && !path.isAbsolute(program)) throw new Error('SANDBOX_CONTROL_UNTRUSTED_SIGNING_PROGRAM');
-  const accept = (candidate: string) => !inside(candidate, config.untrustedRoots);
-  const gpg = fs.realpathSync.native(resolveHostGpgProgram(program, env, execFileSync, home, { gitCommand: git, accept }));
+  return read;
+}
+
+function trustedGpgHome(config: SigningConfiguration, home: string, env: NodeJS.ProcessEnv, git: string, gpg: string, accept: (candidate: string) => boolean): string {
   const gpgconfName = process.platform === 'win32' ? 'gpgconf.exe' : 'gpgconf';
   const adjacentGpgconf = path.join(path.dirname(gpg), gpgconfName);
   const gpgconf = config.gpgHome ? null : resolveHostGpgProgram(adjacentGpgconf, env, execFileSync, home, { gitCommand: git, accept });
@@ -158,9 +158,10 @@ export function resolveTrustedSigningIdentity(config: SigningConfiguration): Hos
     nativeGpgHome = execFileSync(cygpath, ['-w', '--', gpgHome], { cwd: home, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   }
   if (!path.isAbsolute(nativeGpgHome) || inside(nativeGpgHome, config.untrustedRoots)) throw new Error('SANDBOX_CONTROL_SIGNING_HOME_INVALID');
-  const listing = execFileSync(gpg, ['--homedir', gpgHome, '--batch', '--with-colons', '--fingerprint', '--fingerprint', '--list-keys', '--', key], {
-    cwd: home, env, stdio: ['ignore', 'pipe', 'pipe']
-  }).toString('utf8');
+  return gpgHome;
+}
+
+function selectSigningFingerprint(listing: string, key: string): string {
   const fingerprints: string[] = [];
   let canSign = false;
   for (const line of listing.split('\n')) {
@@ -175,7 +176,37 @@ export function resolveTrustedSigningIdentity(config: SigningConfiguration): Hos
   const exact = /^(?:0x)?([A-F0-9]{40}|[A-F0-9]{64})!$/iu.exec(key.trim());
   const selected = exact ? fingerprints.filter((fingerprint) => fingerprint === exact[1]!.toUpperCase()) : fingerprints;
   if (selected.length !== 1) throw new Error('SANDBOX_CONTROL_SIGNING_KEY_AMBIGUOUS');
-  return { program: gpg, fingerprint: selected[0]!, home: gpgHome, env, configuredKey: key, configuredProgram: program };
+  return selected[0]!;
+}
+
+export function resolveTrustedSigningIdentity(config: SigningConfiguration): HostSigningIdentity {
+  const { home, env, git } = trustedSigningEnvironment(config);
+  const read = trustedSigningConfigReader(home, env, git, config.untrustedRoots);
+  const signing = parseHostSigningConfig(read);
+  if (!isSandboxSigningEnabled(signing)) throw new Error('SANDBOX_CONTROL_SIGNING_DISABLED');
+  const key = signing.signingKey;
+  const program = signing.program;
+  if (!key) throw new Error('SANDBOX_CONTROL_SIGNING_CONFIG_INVALID');
+  if (program && /[\\/]/u.test(program) && !path.isAbsolute(program)) throw new Error('SANDBOX_CONTROL_UNTRUSTED_SIGNING_PROGRAM');
+  const accept = (candidate: string) => !inside(candidate, config.untrustedRoots);
+  const gpg = fs.realpathSync.native(resolveHostGpgProgram(program, env, execFileSync, home, { gitCommand: git, accept }));
+  const gpgHome = trustedGpgHome(config, home, env, git, gpg, accept);
+  const listing = execFileSync(gpg, ['--homedir', gpgHome, '--batch', '--with-colons', '--fingerprint', '--fingerprint', '--list-keys', '--', key], {
+    cwd: home, env, stdio: ['ignore', 'pipe', 'pipe']
+  }).toString('utf8');
+  const fingerprint = selectSigningFingerprint(listing, key);
+  return { program: gpg, fingerprint, home: gpgHome, env, configuredKey: key, configuredProgram: program };
+}
+
+function writableMountRoots(mounts: Array<{ Type?: unknown; Source?: unknown; RW?: unknown }>): string[] {
+  const untrustedRoots: string[] = [];
+  for (const mount of mounts) {
+    if (typeof mount.RW !== 'boolean' || typeof mount.Type !== 'string') throw new Error('SANDBOX_CONTROL_MOUNT_IDENTITY_INVALID');
+    if (!mount.RW || mount.Type === 'tmpfs') continue;
+    if (typeof mount.Source !== 'string' || !path.isAbsolute(mount.Source)) throw new Error('SANDBOX_CONTROL_MOUNT_IDENTITY_INVALID');
+    untrustedRoots.push(mount.Source);
+  }
+  return untrustedRoots;
 }
 
 export function resolveSandboxHostSigningIdentity(params: Readonly<{
@@ -192,12 +223,6 @@ export function resolveSandboxHostSigningIdentity(params: Readonly<{
   if (exact.state !== 'found' || Object.entries(params.labels).some(([key, value]) => exact.labels[key] !== value)) {
     throw new Error('SANDBOX_CONTROL_CONTAINER_IDENTITY_INVALID');
   }
-  const untrustedRoots: string[] = [];
-  for (const mount of inspected[0].Mounts) {
-    if (typeof mount.RW !== 'boolean' || typeof mount.Type !== 'string') throw new Error('SANDBOX_CONTROL_MOUNT_IDENTITY_INVALID');
-    if (!mount.RW || mount.Type === 'tmpfs') continue;
-    if (typeof mount.Source !== 'string' || !path.isAbsolute(mount.Source)) throw new Error('SANDBOX_CONTROL_MOUNT_IDENTITY_INVALID');
-    untrustedRoots.push(mount.Source);
-  }
+  const untrustedRoots = writableMountRoots(inspected[0].Mounts);
   return resolveTrustedSigningIdentity({ home: params.home ?? os.homedir(), env: process.env, untrustedRoots, systemConfig: params.systemConfig });
 }

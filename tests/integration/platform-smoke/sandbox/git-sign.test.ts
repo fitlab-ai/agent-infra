@@ -169,7 +169,7 @@ void test('host signer signs exact bytes with a protected isolated signing key',
       signingIdentity: identity,
       internalCliPath: path.resolve('bin/internal-cli.ts'),
       bindingCheck: () => null,
-      inspectContainer: async () => ({ state: 'found', id: containerId, running: true, labels: {} })
+      inspectContainer: () => Promise.resolve({ state: 'found', id: containerId, running: true, labels: {} })
     });
     try {
       const waitFor = async (file: string) => {

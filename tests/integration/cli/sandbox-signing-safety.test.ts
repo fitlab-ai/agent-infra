@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createTempDir, loadFreshEsm, onPlatforms } from '../../helpers.ts';
 
 void test('effective Git settings respect conditional includes and local opt-out', async () => {
-  const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
+  const sandbox = await loadFreshEsm<any>('lib/sandbox/host-signing.js');
   const root = createTempDir('sandbox-signing-config-');
   const home = path.join(root, 'home');
   const repo = path.join(root, 'repo');
@@ -50,7 +50,7 @@ void test('effective Git settings respect conditional includes and local opt-out
 });
 
 void test('Windows discovers Git bundled GPG', async () => {
-  const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
+  const sandbox = await loadFreshEsm<any>('lib/sandbox/host-signing.js');
   const root = createTempDir('sandbox-cache-safety-');
   const descriptor = Object.getOwnPropertyDescriptor(process, 'platform')!;
   try {
@@ -79,7 +79,7 @@ void test('Windows discovers Git bundled GPG', async () => {
 });
 
 void test('resolved default signer matches real Git dispatch in an isolated fixture', onPlatforms('linux', 'darwin'), async () => {
-  const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
+  const sandbox = await loadFreshEsm<any>('lib/sandbox/host-signing.js');
   const root = createTempDir('sandbox-real-git-dispatch-');
   const repo = path.join(root, 'repo');
   const execPath = path.join(root, 'git-exec');
@@ -110,7 +110,7 @@ void test('resolved default signer matches real Git dispatch in an isolated fixt
 });
 
 void test('manual OpenPGP signing requires a selected key when no switch is configured', async () => {
-  const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
+  const sandbox = await loadFreshEsm<any>('lib/sandbox/host-signing.js');
   const root = createTempDir('sandbox-manual-signing-');
   const program = path.join(root, process.platform === 'win32' ? 'signer.exe' : 'signer');
   fs.writeFileSync(program, 'fixture', { mode: 0o700 });

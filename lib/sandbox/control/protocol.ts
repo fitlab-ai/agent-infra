@@ -264,6 +264,17 @@ function isTaskCommandRequestShape(
     && Array.isArray(request.args) && request.args.every((arg) => typeof arg === 'string');
 }
 
+function validateGitSignRequest(request: Record<string, unknown>): SandboxGitSignRequest {
+  if (!hasRequestKeys(request, ['data', 'family', 'fingerprint', 'id', 'version'])
+    || typeof request.fingerprint !== 'string' || !/^(?:[A-F0-9]{40}|[A-F0-9]{64})$/u.test(request.fingerprint)
+    || typeof request.data !== 'string'
+    || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(request.data)
+    || Buffer.from(request.data, 'base64').toString('base64') !== request.data) {
+    fail('SANDBOX_CONTROL_REQUEST_INVALID', 'git-sign request schema is invalid');
+  }
+  return request as SandboxGitSignRequest;
+}
+
 export function validateSandboxControlRequest(
   value: unknown,
   manifest: SandboxControlManifest
@@ -277,14 +288,7 @@ export function validateSandboxControlRequest(
     fail('SANDBOX_CONTROL_REQUEST_TOO_LARGE', 'request exceeds the control limit');
   }
   if (request.family === 'git-sign') {
-    if (!hasRequestKeys(request, ['data', 'family', 'fingerprint', 'id', 'version'])
-      || typeof request.fingerprint !== 'string' || !/^(?:[A-F0-9]{40}|[A-F0-9]{64})$/u.test(request.fingerprint)
-      || typeof request.data !== 'string'
-      || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(request.data)
-      || Buffer.from(request.data, 'base64').toString('base64') !== request.data) {
-      fail('SANDBOX_CONTROL_REQUEST_INVALID', 'git-sign request schema is invalid');
-    }
-    return request as SandboxGitSignRequest;
+    return validateGitSignRequest(request);
   }
   if (request.family === 'task-create') {
     if (!isTaskCreateRequestShape(request)) {

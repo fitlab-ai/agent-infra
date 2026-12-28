@@ -277,6 +277,16 @@ async function waitForSandboxControlBrokerStatus(params: {
   throw new Error('SANDBOX_CONTROL_BROKER_START_TIMEOUT');
 }
 
+function spawnSandboxControlBroker(repoRoot: string, internalCli: string, manifestPath: string, signingIdentity?: HostSigningIdentity) {
+  const child = spawn(
+    process.execPath,
+    nodeEntryArgs(internalCli, ['sandbox-control', 'serve', '--manifest', manifestPath]),
+    { cwd: repoRoot, detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true }
+  );
+  child.send({ signingIdentity: signingIdentity ?? null });
+  return child;
+}
+
 export async function startSandboxControlBroker(repoRoot: string, manifestPath: string, signingIdentity?: HostSigningIdentity): Promise<void> {
   const directory = path.dirname(fileURLToPath(import.meta.url));
   const extension = path.extname(fileURLToPath(import.meta.url));
@@ -331,12 +341,7 @@ export async function startSandboxControlBroker(repoRoot: string, manifestPath: 
       appendControlDiagnosticAudit(manifest, 'broker-observed-crash');
       appendControlDiagnosticAudit(manifest, 'broker-restart');
     }
-    child = spawn(
-      process.execPath,
-      nodeEntryArgs(internalCli, ['sandbox-control', 'serve', '--manifest', manifestPath]),
-      { cwd: repoRoot, detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true }
-    );
-    child.send({ signingIdentity: signingIdentity ?? null });
+    child = spawnSandboxControlBroker(repoRoot, internalCli, manifestPath, signingIdentity);
   } finally {
     releaseStartup();
   }

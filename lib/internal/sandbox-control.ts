@@ -45,13 +45,17 @@ function recoverControl(rest: string[]): void {
     : recoveredExitCode(response);
 }
 
+function requestGitSign(args: string[]) {
+  if (args.length !== 1 || !/^(?:[A-F0-9]{40}|[A-F0-9]{64})$/u.test(args[0]!)) throw new Error('git-sign requires a full fingerprint');
+  return requestSandboxGitSign({ fingerprint: args[0]!, data: fs.readFileSync(0) });
+}
+
 function clientControl(rest: string[]): void {
   const [family = '', ...commandArgs] = rest;
   let response;
   try {
     if (family === 'git-sign') {
-      if (commandArgs.length !== 1 || !/^(?:[A-F0-9]{40}|[A-F0-9]{64})$/u.test(commandArgs[0]!)) throw new Error('git-sign requires a full fingerprint');
-      response = requestSandboxGitSign({ fingerprint: commandArgs[0]!, data: fs.readFileSync(0) });
+      response = requestGitSign(commandArgs);
     } else {
       response = requestSandboxControl({ family, args: commandArgs });
     }

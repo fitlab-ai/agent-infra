@@ -267,6 +267,12 @@ type ExecuteRequestOptions = Readonly<{
   signingIdentity?: HostSigningIdentity;
 }>;
 
+function executeGitSign(request: Extract<SandboxControlRequest, { family: 'git-sign' }>, identity?: HostSigningIdentity) {
+  if (!identity) return { exitCode: 1, stdout: '', stderr: 'SANDBOX_CONTROL_COMMAND_DENIED: git-sign is not configured\n' };
+  if (request.fingerprint !== identity.fingerprint) return { exitCode: 1, stdout: '', stderr: 'SANDBOX_CONTROL_SIGNING_IDENTITY_MISMATCH: Git signing fingerprint does not match the host identity\n' };
+  return signWithHostGpg(identity, Buffer.from(request.data, 'base64'));
+}
+
 async function executeRequestInner(
   manifest: SandboxControlManifest,
   manifestPath: string,
@@ -288,9 +294,7 @@ async function executeRequestInner(
     }
   }
   if (request.family === 'git-sign') {
-    if (!options.signingIdentity) return { exitCode: 1, stdout: '', stderr: 'SANDBOX_CONTROL_COMMAND_DENIED: git-sign is not configured\n' };
-    if (request.fingerprint !== options.signingIdentity.fingerprint) return { exitCode: 1, stdout: '', stderr: 'SANDBOX_CONTROL_SIGNING_IDENTITY_MISMATCH: Git signing fingerprint does not match the host identity\n' };
-    return signWithHostGpg(options.signingIdentity, Buffer.from(request.data, 'base64'));
+    return executeGitSign(request, options.signingIdentity);
   }
   const boundArgs = bindSandboxControlTask(request, manifest.taskId!);
   let operation: TaskControlOperation;
