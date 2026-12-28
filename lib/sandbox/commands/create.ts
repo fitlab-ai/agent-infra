@@ -1,6 +1,6 @@
 import fs from 'node:fs';
-import { readEffectiveGpgProgram } from '../host-signing.ts';
-export { resolveHostGpgProgram } from '../host-signing.ts';
+import { readSandboxSigningState } from '../host-signing.ts';
+export { readHostSigningConfig, resolveHostGpgProgram } from '../host-signing.ts';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -157,13 +157,6 @@ type TmpfsSeedPlanEntry = TmpfsSeedEntry & {
   volumeArgs: string[];
 };
 type RuntimeCheck = { name: string; cmd: string[] };
-type ExecSyncOptions = ExecFileSyncOptions & {
-  input?: Buffer | string;
-  env?: NodeJS.ProcessEnv;
-  stdio?: StdioOptions;
-  encoding?: BufferEncoding;
-};
-type ExecSyncFn = (cmd: string, args: string[], options?: ExecSyncOptions) => Buffer | string;
 type EngineExecFn = (engine: string, cmd: string, args: string[], opts?: ExecFileSyncOptions) => Buffer | string;
 type EngineRunFn = (engine: string, cmd: string, args: string[], opts?: { cwd?: string; env?: NodeJS.ProcessEnv }) => string;
 type EngineRunSafeFn = (engine: string, cmd: string, args: string[], opts?: { cwd?: string; env?: NodeJS.ProcessEnv; stdio?: StdioOptions }) => string;
@@ -475,15 +468,6 @@ export function prepareHostShellConfig({
   return { hostDir, mounts };
 }
 
-function normalizeSigningKey(signingKey: unknown): string | null {
-  if (typeof signingKey !== 'string') {
-    return null;
-  }
-
-  const trimmed = signingKey.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
 function normalizeWorktreePath(worktreePath: string): string {
   if (!worktreePath) {
     return '';
@@ -503,42 +487,6 @@ function normalizeWorktreePath(worktreePath: string): string {
     const normalized = path.resolve(hostPath);
     return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
   }
-}
-
-export function readHostSigningConfig(
-  home: string,
-  repoPath: string,
-  env: NodeJS.ProcessEnv = { ...process.env, HOME: home },
-  execFn: ExecSyncFn = execFileSync
-): { commitSign: boolean; tagSign: boolean; format: string; signingKey: string | null; program: string | null; configured: boolean; manualGpg: boolean } {
-  const gitEnv = { ...env };
-  for (const key of Object.keys(gitEnv)) {
-    if (key.toUpperCase() === 'GIT_CONFIG') delete gitEnv[key];
-  }
-  const read = (args: string[]): string | null => {
-    try {
-      return execFn('git', ['-C', repoPath, 'config', '--includes', ...args], {
-        encoding: 'utf8', env: gitEnv, stdio: ['ignore', 'pipe', 'pipe']
-      }).toString();
-    } catch (error) {
-      if (typeof error === 'object' && error !== null && 'status' in error && error.status === 1) return null;
-      throw error;
-    }
-  };
-  const commitValue = read(['--type=bool', '--get', 'commit.gpgsign']);
-  const tagValue = read(['--type=bool', '--get', 'tag.gpgsign']);
-  const formatValue = read(['--get', 'gpg.format']);
-  const keyValue = read(['--get', 'user.signingkey']);
-  const commitSign = (commitValue ?? 'false').trim() === 'true';
-  const tagSign = (tagValue ?? 'false').trim() === 'true';
-  const format = (formatValue ?? 'openpgp').trim();
-  if (!format) throw new Error('Git signing format is empty');
-  const signingKey = normalizeSigningKey(keyValue);
-  if (keyValue !== null && signingKey === null) throw new Error('Git signing key is empty');
-  const { program, configured: programConfigured } = readEffectiveGpgProgram(read);
-  const configured = [commitValue, tagValue, formatValue, keyValue].some((value) => value !== null) || programConfigured;
-  const manualGpg = commitValue === null && tagValue === null && programConfigured && signingKey !== null;
-  return { commitSign, tagSign, format, signingKey, program, configured, manualGpg };
 }
 
 // Docker `--env-file` parsing has no quoting/escaping support and treats
@@ -1379,8 +1327,7 @@ export async function create(
           };
           prepareDiscovery();
 
-          const signing = readHostSigningConfig(effectiveConfig.home, worktree, { ...process.env, HOME: effectiveConfig.home });
-          const needsGpg = signing.format === 'openpgp' && (signing.commitSign || signing.tagSign || signing.manualGpg);
+          const { signing, needsGpg } = readSandboxSigningState(effectiveConfig.home, worktree, { ...process.env, HOME: effectiveConfig.home });
           const proxyEntries = values['inherit-proxy'] ? collectHostProxyEntries(process.env) : [];
           const envFile = buildContainerEnvFile(effectiveResolvedTools, engine, undefined, {
             additionalEntries: proxyEntries

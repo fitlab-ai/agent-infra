@@ -6,14 +6,50 @@ import path from 'node:path';
 import test from 'node:test';
 import { createTempDir, onPlatforms } from '../../../helpers.ts';
 import { resolveSandboxHostSigningIdentity, resolveTrustedSigningIdentity } from '../../../../lib/sandbox/control/git-sign.ts';
-import { resolveHostGpgProgram } from '../../../../lib/sandbox/host-signing.ts';
+import { readSandboxSigningState, resolveHostGpgProgram } from '../../../../lib/sandbox/host-signing.ts';
 import { executeRequest } from '../../../../lib/sandbox/control/executor.ts';
 import { serveSandboxControl } from '../../../../lib/sandbox/control/server.ts';
 import { writeSandboxControlIdentitySentinel } from '../../../../lib/sandbox/control/identity-sentinel.ts';
-import { startSandboxControlBroker } from '../../../../lib/sandbox/recovery.ts';
+import { resolveRecoverySigningIdentity, startSandboxControlBroker } from '../../../../lib/sandbox/recovery.ts';
+import type { SandboxConfig } from '../../../../lib/sandbox/config.ts';
 import type { SandboxControlManifest } from '../../../../lib/sandbox/control/protocol.ts';
 
 const available = spawnSync('gpg', ['--version'], { stdio: 'ignore' }).status === 0;
+
+void test('sandbox signing enablement respects explicit opt-out and manual signing', () => {
+  const root = createTempDir('sandbox-signing-policy-');
+  const globalConfig = path.join(root, 'gitconfig');
+  const env = { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: globalConfig };
+  const previousGlobal = process.env.GIT_CONFIG_GLOBAL;
+  const previousNoSystem = process.env.GIT_CONFIG_NOSYSTEM;
+  try {
+    execFileSync('git', ['init', '-q', root], { env, stdio: 'ignore' });
+    const common = '[user]\n signingkey = ABCD\n[gpg]\n format = openpgp\n program = gpg\n';
+    process.env.GIT_CONFIG_GLOBAL = globalConfig;
+    process.env.GIT_CONFIG_NOSYSTEM = '1';
+    const params = { config: { home: root, worktreeBase: path.dirname(root), project: 'fixture' } as SandboxConfig,
+      engine: 'native', branch: path.basename(root), container: 'fixture', workspace: { mode: 'branch-only' as const } };
+    const selected = { program: '/fixture/gpg', fingerprint: 'A'.repeat(40), home: root, env: {}, configuredKey: 'ABCD', configuredProgram: 'gpg' };
+    let resolutions = 0;
+    const resolveIdentity = () => { resolutions += 1; return selected; };
+    fs.writeFileSync(globalConfig, `${common}[commit]\n gpgsign = false\n[tag]\n gpgsign = false\n`);
+    assert.equal(readSandboxSigningState(root, root, env).needsGpg, false);
+    assert.equal(resolveRecoverySigningIdentity(params, resolveIdentity), undefined);
+    assert.equal(resolutions, 0);
+    fs.writeFileSync(globalConfig, `${common}[commit]\n gpgsign = false\n[tag]\n gpgsign = true\n`);
+    assert.equal(readSandboxSigningState(root, root, env).needsGpg, true);
+    assert.deepEqual(resolveRecoverySigningIdentity(params, resolveIdentity), selected);
+    assert.equal(resolutions, 1);
+    fs.writeFileSync(globalConfig, common);
+    assert.equal(readSandboxSigningState(root, root, env).needsGpg, true);
+    assert.deepEqual(resolveRecoverySigningIdentity(params, resolveIdentity), selected);
+    assert.equal(resolutions, 2);
+  } finally {
+    if (previousGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = previousGlobal;
+    if (previousNoSystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM; else process.env.GIT_CONFIG_NOSYSTEM = previousNoSystem;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 
 void test('host signer signs exact bytes with a protected isolated signing key', { skip: onPlatforms('linux', 'darwin').skip || !available }, async () => {
   const root = createTempDir('sandbox-git-sign-');
@@ -170,6 +206,29 @@ void test('host signer signs exact bytes with a protected isolated signing key',
       for (const key of Object.keys(process.env)) if (!(key in savedEnv)) delete process.env[key];
       Object.assign(process.env, savedEnv);
     }
+    gpg(['--batch', '--pinentry-mode', 'loopback', '--passphrase-fd', '0', '--quick-add-key', fingerprint, 'ed25519', 'sign', '1d'], 'isolated-test-passphrase\n');
+    const keyLines = gpg(['--batch', '--with-colons', '--fingerprint', '--fingerprint', '--list-keys']).toString('utf8').split('\n');
+    const subIndex = keyLines.findIndex((line) => line.startsWith('sub:'));
+    const subFingerprint = keyLines.slice(subIndex + 1).find((line) => line.startsWith('fpr:'))?.split(':')[9];
+    assert.ok(subIndex >= 0 && subFingerprint);
+    fs.writeFileSync(path.join(root, '.gitconfig'), `[user]\n signingkey = ${subFingerprint}!\n[gpg]\n program = ${program}\n`);
+    const exact = resolveTrustedSigningIdentity({ home: root, gpgHome: home, systemConfig, env, untrustedRoots: [path.join(root, 'worktree')] });
+    assert.equal(exact.fingerprint, subFingerprint);
+    const signedBySubkey = await executeRequest(manifest, path.join(root, 'manifest.json'), { ...request, fingerprint: subFingerprint }, { signingIdentity: exact });
+    assert.equal(signedBySubkey.exitCode, 0, signedBySubkey.stderr);
+    assert.match(signedBySubkey.stderr, /\[GNUPG:\] SIG_CREATED /);
+    assert.ok(signedBySubkey.stderr.includes(subFingerprint));
+    execFileSync(program, ['--homedir', verifyHome, '--batch', '--import'], {
+      env: verifyEnv, input: gpg(['--export', fingerprint]), stdio: ['pipe', 'pipe', 'pipe']
+    });
+    fs.writeFileSync(signature, signedBySubkey.stdout);
+    const subVerified = spawnSync('sh', [path.resolve('lib/sandbox/runtimes/sandbox-gpg.sh'), '--keyid-format=long', '--status-fd=1', '--verify', signature, '-'], {
+      env: verifyEnv, input: payload, encoding: 'utf8'
+    });
+    assert.equal(subVerified.status, 0, subVerified.stderr);
+    assert.ok(subVerified.stdout.includes(`[GNUPG:] VALIDSIG ${subFingerprint}`));
+    fs.writeFileSync(path.join(root, '.gitconfig'), `[user]\n signingkey = ${fingerprint}\n[gpg]\n program = ${program}\n`);
+    assert.throws(() => resolveTrustedSigningIdentity({ home: root, gpgHome: home, systemConfig, env, untrustedRoots: [path.join(root, 'worktree')] }), /SANDBOX_CONTROL_SIGNING_KEY_AMBIGUOUS/);
     const untrusted = path.join(root, 'worktree');
     fs.mkdirSync(untrusted);
     const included = path.join(untrusted, 'config');

@@ -46,3 +46,53 @@ export function resolveHostGpgProgram(program: string | null, env: NodeJS.Proces
   }
   throw new Error('Unable to find the Git OpenPGP signing program');
 }
+
+function normalizeSigningKey(signingKey: unknown): string | null {
+  if (typeof signingKey !== 'string') {
+    return null;
+  }
+
+  const trimmed = signingKey.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function readHostSigningConfig(
+  home: string,
+  repoPath: string,
+  env: NodeJS.ProcessEnv = { ...process.env, HOME: home },
+  execFn: ExecSyncFn = execFileSync
+): { commitSign: boolean; tagSign: boolean; format: string; signingKey: string | null; program: string | null; configured: boolean; manualGpg: boolean } {
+  const gitEnv = { ...env };
+  for (const key of Object.keys(gitEnv)) {
+    if (key.toUpperCase() === 'GIT_CONFIG') delete gitEnv[key];
+  }
+  const read = (args: string[]): string | null => {
+    try {
+      return execFn('git', ['-C', repoPath, 'config', '--includes', ...args], {
+        encoding: 'utf8', env: gitEnv, stdio: ['ignore', 'pipe', 'pipe']
+      }).toString();
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && 'status' in error && error.status === 1) return null;
+      throw error;
+    }
+  };
+  const commitValue = read(['--type=bool', '--get', 'commit.gpgsign']);
+  const tagValue = read(['--type=bool', '--get', 'tag.gpgsign']);
+  const formatValue = read(['--get', 'gpg.format']);
+  const keyValue = read(['--get', 'user.signingkey']);
+  const commitSign = (commitValue ?? 'false').trim() === 'true';
+  const tagSign = (tagValue ?? 'false').trim() === 'true';
+  const format = (formatValue ?? 'openpgp').trim();
+  if (!format) throw new Error('Git signing format is empty');
+  const signingKey = normalizeSigningKey(keyValue);
+  if (keyValue !== null && signingKey === null) throw new Error('Git signing key is empty');
+  const { program, configured: programConfigured } = readEffectiveGpgProgram(read);
+  const configured = [commitValue, tagValue, formatValue, keyValue].some((value) => value !== null) || programConfigured;
+  const manualGpg = commitValue === null && tagValue === null && programConfigured && signingKey !== null;
+  return { commitSign, tagSign, format, signingKey, program, configured, manualGpg };
+}
+
+export function readSandboxSigningState(home: string, repoPath: string, env: NodeJS.ProcessEnv = { ...process.env, HOME: home }): { signing: ReturnType<typeof readHostSigningConfig>; needsGpg: boolean } {
+  const signing = readHostSigningConfig(home, repoPath, env);
+  return { signing, needsGpg: signing.format === 'openpgp' && (signing.commitSign || signing.tagSign || signing.manualGpg) };
+}

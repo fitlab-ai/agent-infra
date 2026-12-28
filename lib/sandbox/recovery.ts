@@ -66,6 +66,7 @@ import { validateSandboxControlIdentity } from './control/identity-sentinel.ts';
 import { appendDiagnosticAudit as appendControlDiagnosticAudit } from './control/audit.ts';
 import { inspectSandboxControlContainer } from './control/container-identity.ts';
 import { resolveSandboxHostSigningIdentity, type HostSigningIdentity } from './control/git-sign.ts';
+import { readSandboxSigningState } from './host-signing.ts';
 import {
   SANDBOX_CONTROL_FUTURE_SKEW_MS,
   SANDBOX_CONTROL_STATUS_STALE_MS,
@@ -357,6 +358,28 @@ export async function startSandboxControlBroker(repoRoot: string, manifestPath: 
   }
 }
 
+export function resolveRecoverySigningIdentity(params: {
+  config: SandboxConfig;
+  engine: string;
+  branch: string;
+  container: string;
+  workspace: SandboxWorkspaceReference;
+}, resolveIdentity = resolveSandboxHostSigningIdentity): HostSigningIdentity | undefined {
+  const worktrees = worktreeDirCandidates(params.config, params.branch).filter((candidate) => fs.existsSync(path.join(candidate, '.git')));
+  if (worktrees.length !== 1) throw new Error('SANDBOX_CONTROL_WORKTREE_INVALID');
+  const { needsGpg } = readSandboxSigningState(params.config.home, worktrees[0]!, { ...process.env, HOME: params.config.home });
+  if (!needsGpg) return undefined;
+  return resolveIdentity({
+    engine: params.engine, container: params.container, home: params.config.home,
+    labels: {
+      [sandboxLabel(params.config)]: '',
+      [sandboxBranchLabel(params.config)]: params.branch,
+      [sandboxWorkspaceModeLabel(params.config)]: params.workspace.mode,
+      ...(params.workspace.mode === 'task-bound' ? { [sandboxTaskIdLabel(params.config)]: params.workspace.taskId } : {})
+    }
+  });
+}
+
 async function ensureSandboxControlBroker(params: {
   config: SandboxConfig;
   engine: string;
@@ -410,15 +433,7 @@ async function ensureSandboxControlBroker(params: {
   }
   let signingIdentity: HostSigningIdentity | undefined;
   try {
-    signingIdentity = resolveSandboxHostSigningIdentity({
-      engine: params.engine, container: params.container, home: params.config.home,
-      labels: {
-        [sandboxLabel(params.config)]: '',
-        [sandboxBranchLabel(params.config)]: params.branch,
-        [sandboxWorkspaceModeLabel(params.config)]: params.workspace.mode,
-        ...(params.workspace.mode === 'task-bound' ? { [sandboxTaskIdLabel(params.config)]: params.workspace.taskId } : {})
-      }
-    });
+    signingIdentity = resolveRecoverySigningIdentity(params);
   } catch { /* A missing or untrusted signing identity leaves only signing unavailable. */ }
   await startSandboxControlBroker(params.config.repoRoot, control.manifestPath, signingIdentity);
 }

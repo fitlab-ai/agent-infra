@@ -158,8 +158,10 @@ export function resolveTrustedSigningIdentity(config: SigningConfiguration): Hos
       canSign = false;
     }
   }
-  if (fingerprints.length !== 1) throw new Error('SANDBOX_CONTROL_SIGNING_KEY_AMBIGUOUS');
-  return { program: gpg, fingerprint: fingerprints[0]!, home: gpgHome, env, configuredKey: key, configuredProgram: program };
+  const exact = /^(?:0x)?([A-F0-9]{40}|[A-F0-9]{64})!$/iu.exec(key.trim());
+  const selected = exact ? fingerprints.filter((fingerprint) => fingerprint === exact[1]!.toUpperCase()) : fingerprints;
+  if (selected.length !== 1) throw new Error('SANDBOX_CONTROL_SIGNING_KEY_AMBIGUOUS');
+  return { program: gpg, fingerprint: selected[0]!, home: gpgHome, env, configuredKey: key, configuredProgram: program };
 }
 
 export function resolveSandboxHostSigningIdentity(params: Readonly<{
