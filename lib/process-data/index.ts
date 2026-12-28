@@ -74,7 +74,7 @@ function dataRoot(repoRoot: string, requested?: string): string {
   const relative = path.relative(repoRoot, resolved);
   if (requested !== undefined && (!relative || relative.startsWith('..') || path.isAbsolute(relative))) throw new Error('data root must be inside the repository');
   let current = resolved;
-  while (current !== boundary) {
+  while (path.relative(boundary, current) !== '') {
     if (fs.existsSync(current) && fs.lstatSync(current).isSymbolicLink()) throw new Error('data root cannot traverse a symlink');
     current = path.dirname(current);
   }
