@@ -4,11 +4,11 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { loadFreshEsm, onPlatforms } from '../../helpers.ts';
+import { createTempDir, loadFreshEsm, onPlatforms } from '../../helpers.ts';
 
 void test('effective Git settings respect conditional includes and local opt-out', async () => {
   const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-signing-config-'));
+  const root = createTempDir('sandbox-signing-config-');
   const home = path.join(root, 'home');
   const repo = path.join(root, 'repo');
   fs.mkdirSync(home);
@@ -74,7 +74,7 @@ void test('effective Git settings respect conditional includes and local opt-out
 
 void test('Windows does not read or persist a cache without ACL proof', async () => {
   const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-cache-safety-'));
+  const root = createTempDir('sandbox-cache-safety-');
   const descriptor = Object.getOwnPropertyDescriptor(process, 'platform')!;
   const cache = path.join(root, '.agent-infra', 'gpg-cache', 'fixture');
   fs.mkdirSync(cache, { recursive: true });
@@ -116,7 +116,7 @@ void test('Windows does not read or persist a cache without ACL proof', async ()
 
 void test('one selected host program is used for fingerprint and both selected-key exports', async () => {
   const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-signing-program-'));
+  const root = createTempDir('sandbox-signing-program-');
   const calls: Array<[string, string[]]> = [];
   const imports: string[] = [];
   const statDescriptor = Object.getOwnPropertyDescriptor(fs, 'lstatSync')!;
@@ -150,7 +150,7 @@ void test('one selected host program is used for fingerprint and both selected-k
 
 void test('a selected key export failure never imports or falls back to all keys', async () => {
   const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-signing-failure-'));
+  const root = createTempDir('sandbox-signing-failure-');
   const calls: string[][] = [];
   let imports = 0;
   try {
@@ -175,7 +175,7 @@ void test('a selected key export failure never imports or falls back to all keys
 
 void test('option-shaped selected key cannot become an export option', async () => {
   const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-signing-operand-'));
+  const root = createTempDir('sandbox-signing-operand-');
   try {
     for (const failure of ['--export', '--export-secret-keys']) {
       const calls: string[][] = [];
@@ -201,7 +201,7 @@ void test('option-shaped selected key cannot become an export option', async () 
 
 void test('POSIX cache validates files and rejects unsafe directory or linked secret', onPlatforms('linux', 'darwin'), async () => {
   const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-posix-cache-'));
+  const root = createTempDir('sandbox-posix-cache-');
   // The sandbox maps system-owned ancestors to an untrusted UID; simulate the
   // normal root ownership only for those ancestors, not the cache objects.
   const original = fs.lstatSync;
@@ -257,7 +257,7 @@ void test('POSIX cache validates files and rejects unsafe directory or linked se
 
 void test('the cache fingerprint changes when the selected program target changes', onPlatforms('linux', 'darwin'), async () => {
   const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-program-identity-'));
+  const root = createTempDir('sandbox-program-identity-');
   try {
     const first = path.join(root, 'first');
     const second = path.join(root, 'second');
@@ -275,7 +275,7 @@ void test('the cache fingerprint changes when the selected program target change
 
 void test('resolved default signer matches real Git dispatch in an isolated fixture', onPlatforms('linux', 'darwin'), async () => {
   const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-real-git-dispatch-'));
+  const root = createTempDir('sandbox-real-git-dispatch-');
   const repo = path.join(root, 'repo');
   const execPath = path.join(root, 'git-exec');
   const pathDir = path.join(repo, 'relative', 'bin');
@@ -306,7 +306,7 @@ void test('resolved default signer matches real Git dispatch in an isolated fixt
 
 void test('manual OpenPGP signing requires a selected key when no switch is configured', async () => {
   const sandbox = await loadFreshEsm<any>('lib/sandbox/commands/create.js');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-manual-signing-'));
+  const root = createTempDir('sandbox-manual-signing-');
   const program = path.join(root, process.platform === 'win32' ? 'signer.exe' : 'signer');
   fs.writeFileSync(program, 'fixture', { mode: 0o700 });
   const missing = () => { throw Object.assign(new Error('not configured'), { status: 1 }); };
