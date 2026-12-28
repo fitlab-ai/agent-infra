@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { spawn } from 'cross-spawn';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -49,10 +50,46 @@ for (const signal of signals) {
   process.on(signal, forwardSignal);
 }
 
-function run(file, args) {
+function testEnvironment() {
+  if (process.platform !== 'win32') return env;
+
+  /** @type {import('node:child_process').SpawnSyncOptionsWithStringEncoding} */
+  const options = { env, encoding: 'utf8', timeout: 10000, windowsHide: true };
+  const probe = spawnSync('sh', ['-c', 'exit 0'], options);
+  if (!probe.error && probe.status === 0) return env;
+  if ((/** @type {NodeJS.ErrnoException | undefined} */ (probe.error))?.code !== 'ENOENT') {
+    throw new Error(`Unable to run existing sh: ${probe.error?.message ?? `exit ${probe.status}`}`);
+  }
+
+  const git = spawnSync('git', ['--exec-path'], options);
+  if (git.error || git.status !== 0) {
+    throw new Error(`Unable to discover Git shell: git --exec-path ${git.error?.message ?? `exited ${git.status}: ${git.stderr.trim()}`}`);
+  }
+  const gitExecPath = git.stdout.trim();
+  if (!path.isAbsolute(gitExecPath)) throw new Error('Unable to discover Git shell: git --exec-path did not return an absolute path');
+  const shellDir = path.resolve(gitExecPath, '..', '..', '..', 'usr', 'bin');
+  const shell = path.join(shellDir, 'sh.exe');
+  try {
+    if (!fs.statSync(shell).isFile()) throw new Error('not a file');
+  } catch (error) {
+    throw new Error(`Unable to discover Git shell at ${shell}: ${error.message}`);
+  }
+  const shellProbe = spawnSync(shell, ['-c', 'exit 0'], options);
+  if (shellProbe.error || shellProbe.status !== 0) {
+    throw new Error(`Unable to run Git shell at ${shell}: ${shellProbe.error?.message ?? `exit ${shellProbe.status}`}`);
+  }
+
+  const pathKeys = Object.keys(env).filter((key) => key.toUpperCase() === 'PATH').sort();
+  const pathValue = env[pathKeys[0]] ?? '';
+  const testEnv = Object.fromEntries(Object.entries(env).filter(([key]) => key.toUpperCase() !== 'PATH'));
+  testEnv.PATH = [shellDir, pathValue].filter(Boolean).join(path.delimiter);
+  return testEnv;
+}
+
+function run(file, args, childEnv = env) {
   return new Promise((resolve, reject) => {
     const child = spawn(file, args, {
-      env,
+      env: childEnv,
       stdio: 'inherit',
       detached: process.platform !== 'win32'
     });
@@ -103,7 +140,7 @@ try {
       '--test-concurrency',
       String(testConcurrency),
       ...args
-    ]));
+    ], testEnvironment()));
   }
 } catch (error) {
   if (receivedSignal) {
