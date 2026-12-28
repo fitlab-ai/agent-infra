@@ -95,8 +95,8 @@ void test('writable repository settings cannot grant disabled host signing', () 
 });
 
 void test('host signer signs exact bytes with a protected isolated signing key', { skip: onPlatforms('linux', 'darwin').skip || !available }, async () => {
-  const root = createTempDir('sandbox-git-sign-');
-  const home = path.join(root, 'custom-gpg-home');
+  const root = createTempDir('sg-');
+  const home = path.join(root, 'key');
   fs.mkdirSync(home, { mode: 0o700 });
   const systemConfig = path.join(root, 'system.gitconfig');
   fs.writeFileSync(systemConfig, '');
