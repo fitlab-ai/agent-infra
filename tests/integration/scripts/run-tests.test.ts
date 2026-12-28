@@ -486,3 +486,33 @@ void test('sandbox control safe env strips mixed-case authority keys', () => {
     AGENT_INFRA_TEST_SENTINEL: 'preserved'
   });
 });
+
+void test('Windows runner discovers the shell bundled with the installed Git', onPlatforms('win32'), () => {
+  const gitPath = spawnSync('git', ['--exec-path'], { encoding: 'utf8' });
+  assert.equal(gitPath.status, 0, gitPath.stderr);
+  const gitRoot = path.resolve(gitPath.stdout.trim(), '..', '..', '..');
+  const gitBin = path.join(gitRoot, 'cmd');
+  assert.equal(fs.existsSync(path.join(gitBin, 'git.exe')), true);
+  assert.equal(fs.existsSync(path.join(gitRoot, 'usr', 'bin', 'sh.exe')), true);
+
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'PATH'));
+  env.PATH = [gitBin, path.join(process.env.SystemRoot!, 'System32')].join(path.delimiter);
+  const missing = spawnSync('sh', ['-c', 'exit 0'], { env, encoding: 'utf8' });
+  assert.equal((missing.error as NodeJS.ErrnoException | undefined)?.code, 'ENOENT');
+
+  const root = createTempDir('agent-infra-git-shell-');
+  const fixture = path.join(root, 'shell.test.mjs');
+  fs.writeFileSync(fixture, [
+    "import test from 'node:test';",
+    "import assert from 'node:assert/strict';",
+    "import { spawnSync } from 'node:child_process';",
+    "test('shell runs POSIX find', () => { const result = spawnSync('sh', ['-c', 'find . -maxdepth 0 -type d -print'], { encoding: 'utf8' }); assert.deepEqual([result.status, result.stdout.trim()], [0, '.']); });",
+    ''
+  ].join('\n'));
+  try {
+    const result = spawnSync(process.execPath, [RUNNER, '--skip-build', fixture], { env, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
