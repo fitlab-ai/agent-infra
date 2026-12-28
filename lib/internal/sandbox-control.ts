@@ -108,11 +108,11 @@ async function sandboxControl(args: string[]): Promise<void> {
         process.once('message', (message: unknown) => {
           clearTimeout(timer);
           process.off('disconnect', disconnected);
-          process.disconnect?.();
           const value = message as { signingIdentity?: HostSigningIdentity | null } | null;
           resolve(value?.signingIdentity ?? undefined);
         });
       }) : undefined;
+      if (process.connected) process.disconnect?.();
       await serveSandboxControl(manifest, controller.signal, { signingIdentity });
     } finally {
       process.off('SIGINT', abort);

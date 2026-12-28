@@ -84,7 +84,8 @@ void test('writable repository settings cannot grant disabled host signing', () 
     assert.equal(resolved, false);
     const included = path.join(repo, 'untrusted.gitconfig');
     fs.writeFileSync(included, '[commit]\n gpgsign = yes\n');
-    fs.writeFileSync(globalConfig, `${common}[include]\n path = ${included}\n`);
+    fs.writeFileSync(globalConfig, common);
+    execFileSync('git', ['config', '--file', globalConfig, 'include.path', included], { env, stdio: 'ignore' });
     assert.throws(() => resolveTrustedSigningIdentity({ home, env, systemConfig, untrustedRoots: [repo] }), /SANDBOX_CONTROL_UNTRUSTED_SIGNING_CONFIG/);
   } finally {
     if (previousGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = previousGlobal;
