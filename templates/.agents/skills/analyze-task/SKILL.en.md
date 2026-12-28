@@ -132,7 +132,7 @@ Follow the `analysis` step in `.agents/workflows/feature-development.yaml`:
 **Required tasks** (analysis only, no business code changes):
 - [ ] Understand the task requirements and goals
 - [ ] Search related code files (**read-only**)
-- [ ] Analyze code structure and impact scope
+- [ ] Analyze code structure and impact scope. When changing existing functionality, use locatable evidence to record the business flow from entry to outcome, responsible module or owner, failure conditions, and behavior that must remain unchanged; mark unknowns explicitly. For tasks with no business behavior change, summarize the actual scope without inventing a flow
 - [ ] Identify potential technical risks and dependencies
 - [ ] Assess effort and complexity
 
