@@ -2,6 +2,8 @@
 
 > This file carries detailed examples for test-writing discipline. AGENTS.md (and CLAUDE.md) keep only concise testing rules and point here to avoid inflating high-frequency context.
 
+Use `createTempDir` from `tests/helpers.ts` for ordinary test temporary directories. It resolves the real path, avoiding aliases such as `/var` and `/private/var` when Git and the filesystem compare paths. Tests deliberately exercising path aliases may create them directly.
+
 ## Background
 
 A batch of fragile keyword-matching assertions once had to be replaced with structural checks (valid frontmatter, step numbering, reference integrity, zh-CN variants, and size thresholds). Lesson: binding tests to natural-language wording, or using assertions to "remember a deleted concept", creates endless test debt.
