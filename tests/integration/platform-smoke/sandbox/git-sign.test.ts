@@ -32,7 +32,7 @@ void test('sandbox signing enablement respects explicit opt-out and manual signi
     const selected = { program: '/fixture/gpg', fingerprint: 'A'.repeat(40), home: root, env: {}, configuredKey: 'ABCD', configuredProgram: 'gpg' };
     let resolutions = 0;
     const resolveIdentity = () => { resolutions += 1; return selected; };
-    fs.writeFileSync(globalConfig, `${common}[commit]\n gpgsign = false\n[tag]\n gpgsign = false\n`);
+    fs.writeFileSync(globalConfig, `${common}[commit]\n gpgsign = no\n[tag]\n gpgsign = no\n`);
     assert.equal(readSandboxSigningState(root, root, env).needsGpg, false);
     assert.equal(resolveRecoverySigningIdentity(params, resolveIdentity), undefined);
     assert.equal(resolutions, 0);
@@ -44,6 +44,48 @@ void test('sandbox signing enablement respects explicit opt-out and manual signi
     assert.equal(readSandboxSigningState(root, root, env).needsGpg, true);
     assert.deepEqual(resolveRecoverySigningIdentity(params, resolveIdentity), selected);
     assert.equal(resolutions, 2);
+  } finally {
+    if (previousGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = previousGlobal;
+    if (previousNoSystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM; else process.env.GIT_CONFIG_NOSYSTEM = previousNoSystem;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test('writable repository settings cannot grant disabled host signing', () => {
+  const root = createTempDir('sandbox-signing-trust-');
+  const home = path.join(root, 'host');
+  const worktreeBase = path.join(root, 'worktrees');
+  const repo = path.join(worktreeBase, 'fixture');
+  fs.mkdirSync(home);
+  fs.mkdirSync(repo, { recursive: true });
+  const globalConfig = path.join(home, '.gitconfig');
+  const systemConfig = path.join(home, 'system.gitconfig');
+  fs.writeFileSync(systemConfig, '');
+  const env = { PATH: process.env.PATH, HOME: home, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: globalConfig };
+  const previousGlobal = process.env.GIT_CONFIG_GLOBAL;
+  const previousNoSystem = process.env.GIT_CONFIG_NOSYSTEM;
+  try {
+    execFileSync('git', ['init', '-q', repo], { env, stdio: 'ignore' });
+    const common = '[user]\n signingkey = ABCD\n[gpg]\n format = openpgp\n program = /nonexistent/isolated-gpg\n';
+    fs.writeFileSync(globalConfig, `${common}[commit]\n gpgsign = no\n[tag]\n gpgsign = no\n`);
+    execFileSync('git', ['-C', repo, 'config', '--local', 'commit.gpgsign', 'true'], { env, stdio: 'ignore' });
+    process.env.GIT_CONFIG_GLOBAL = globalConfig;
+    process.env.GIT_CONFIG_NOSYSTEM = '1';
+    const params = { config: { home, worktreeBase, project: 'fixture' } as SandboxConfig,
+      engine: 'native', branch: 'fixture', container: 'fixture', workspace: { mode: 'branch-only' as const } };
+    assert.equal(readSandboxSigningState(home, repo, env).needsGpg, true);
+    assert.throws(() => resolveRecoverySigningIdentity(params, () => resolveTrustedSigningIdentity({
+      home, env, systemConfig, untrustedRoots: [repo]
+    })), /SANDBOX_CONTROL_SIGNING_DISABLED/);
+    fs.writeFileSync(globalConfig, `${common}[commit]\n gpgsign = yes\n[tag]\n gpgsign = no\n`);
+    execFileSync('git', ['-C', repo, 'config', '--local', 'commit.gpgsign', 'false'], { env, stdio: 'ignore' });
+    let resolved = false;
+    assert.equal(resolveRecoverySigningIdentity(params, () => { resolved = true; throw new Error('must not resolve'); }), undefined);
+    assert.equal(resolved, false);
+    const included = path.join(repo, 'untrusted.gitconfig');
+    fs.writeFileSync(included, '[commit]\n gpgsign = yes\n');
+    fs.writeFileSync(globalConfig, `${common}[include]\n path = ${included}\n`);
+    assert.throws(() => resolveTrustedSigningIdentity({ home, env, systemConfig, untrustedRoots: [repo] }), /SANDBOX_CONTROL_UNTRUSTED_SIGNING_CONFIG/);
   } finally {
     if (previousGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = previousGlobal;
     if (previousNoSystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM; else process.env.GIT_CONFIG_NOSYSTEM = previousNoSystem;

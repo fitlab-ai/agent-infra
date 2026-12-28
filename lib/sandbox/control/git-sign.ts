@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { resolveCommandFromAbsolutePath } from '../../command-resolution.ts';
-import { readEffectiveGpgProgram, resolveHostGpgProgram } from '../host-signing.ts';
+import { isSandboxSigningEnabled, parseHostSigningConfig, resolveHostGpgProgram } from '../host-signing.ts';
 import { runEngine } from '../shell.ts';
 import { discoverExactContainer } from '../engines/docker-exact-discovery.ts';
 
@@ -99,13 +99,15 @@ export function resolveTrustedSigningIdentity(config: SigningConfiguration): Hos
   if (!gitCandidate) throw new Error('SANDBOX_CONTROL_SIGNING_PROGRAM_NOT_FOUND');
   const git = fs.realpathSync.native(gitCandidate);
   if (inside(git, config.untrustedRoots)) throw new Error('SANDBOX_CONTROL_UNTRUSTED_SIGNING_PROGRAM');
-  const read = (key: string, pattern = false): string | null => {
+  const read = (args: string[]): string | null => {
     let value: string | null = null;
     const entries: string[] = [];
+    const pattern = args.includes('--get-regexp');
+    const query = args.filter((arg) => arg !== '--null').map((arg) => arg === '--get' ? '--get-all' : arg);
     for (const scope of ['--system', '--global']) {
       let result: Buffer;
       try {
-        result = execFileSync(git, ['config', scope, '--includes', '--show-origin', '-z', pattern ? '--get-regexp' : '--get-all', key], {
+        result = execFileSync(git, ['config', scope, '--includes', '--show-origin', '-z', ...query], {
           cwd: home, env, stdio: ['ignore', 'pipe', 'pipe']
         });
       } catch (error) {
@@ -132,10 +134,11 @@ export function resolveTrustedSigningIdentity(config: SigningConfiguration): Hos
     }
     return pattern ? entries.length ? `${entries.join('\0')}\0` : null : value;
   };
-  const key = read('user.signingkey');
-  const format = read('gpg.format') ?? 'openpgp';
-  const program = readEffectiveGpgProgram(() => read('^gpg\\.(program|openpgp\\.program)$', true)).program;
-  if (!key || format !== 'openpgp') throw new Error('SANDBOX_CONTROL_SIGNING_CONFIG_INVALID');
+  const signing = parseHostSigningConfig(read);
+  if (!isSandboxSigningEnabled(signing)) throw new Error('SANDBOX_CONTROL_SIGNING_DISABLED');
+  const key = signing.signingKey;
+  const program = signing.program;
+  if (!key) throw new Error('SANDBOX_CONTROL_SIGNING_CONFIG_INVALID');
   if (program && /[\\/]/u.test(program) && !path.isAbsolute(program)) throw new Error('SANDBOX_CONTROL_UNTRUSTED_SIGNING_PROGRAM');
   const accept = (candidate: string) => !inside(candidate, config.untrustedRoots);
   const gpg = fs.realpathSync.native(resolveHostGpgProgram(program, env, execFileSync, home, { gitCommand: git, accept }));

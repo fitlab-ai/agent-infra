@@ -56,26 +56,7 @@ function normalizeSigningKey(signingKey: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-export function readHostSigningConfig(
-  home: string,
-  repoPath: string,
-  env: NodeJS.ProcessEnv = { ...process.env, HOME: home },
-  execFn: ExecSyncFn = execFileSync
-): { commitSign: boolean; tagSign: boolean; format: string; signingKey: string | null; program: string | null; configured: boolean; manualGpg: boolean } {
-  const gitEnv = { ...env };
-  for (const key of Object.keys(gitEnv)) {
-    if (key.toUpperCase() === 'GIT_CONFIG') delete gitEnv[key];
-  }
-  const read = (args: string[]): string | null => {
-    try {
-      return execFn('git', ['-C', repoPath, 'config', '--includes', ...args], {
-        encoding: 'utf8', env: gitEnv, stdio: ['ignore', 'pipe', 'pipe']
-      }).toString();
-    } catch (error) {
-      if (typeof error === 'object' && error !== null && 'status' in error && error.status === 1) return null;
-      throw error;
-    }
-  };
+export function parseHostSigningConfig(read: (args: string[]) => string | null): { commitSign: boolean; tagSign: boolean; format: string; signingKey: string | null; program: string | null; configured: boolean; manualGpg: boolean } {
   const commitValue = read(['--type=bool', '--get', 'commit.gpgsign']);
   const tagValue = read(['--type=bool', '--get', 'tag.gpgsign']);
   const formatValue = read(['--get', 'gpg.format']);
@@ -92,7 +73,33 @@ export function readHostSigningConfig(
   return { commitSign, tagSign, format, signingKey, program, configured, manualGpg };
 }
 
+export function readHostSigningConfig(
+  home: string,
+  repoPath: string,
+  env: NodeJS.ProcessEnv = { ...process.env, HOME: home },
+  execFn: ExecSyncFn = execFileSync
+): ReturnType<typeof parseHostSigningConfig> {
+  const gitEnv = { ...env };
+  for (const key of Object.keys(gitEnv)) {
+    if (key.toUpperCase() === 'GIT_CONFIG') delete gitEnv[key];
+  }
+  return parseHostSigningConfig((args) => {
+    try {
+      return execFn('git', ['-C', repoPath, 'config', '--includes', ...args], {
+        encoding: 'utf8', env: gitEnv, stdio: ['ignore', 'pipe', 'pipe']
+      }).toString();
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && 'status' in error && error.status === 1) return null;
+      throw error;
+    }
+  });
+}
+
+export function isSandboxSigningEnabled(signing: ReturnType<typeof parseHostSigningConfig>): boolean {
+  return signing.format === 'openpgp' && (signing.commitSign || signing.tagSign || signing.manualGpg);
+}
+
 export function readSandboxSigningState(home: string, repoPath: string, env: NodeJS.ProcessEnv = { ...process.env, HOME: home }): { signing: ReturnType<typeof readHostSigningConfig>; needsGpg: boolean } {
   const signing = readHostSigningConfig(home, repoPath, env);
-  return { signing, needsGpg: signing.format === 'openpgp' && (signing.commitSign || signing.tagSign || signing.manualGpg) };
+  return { signing, needsGpg: isSandboxSigningEnabled(signing) };
 }
