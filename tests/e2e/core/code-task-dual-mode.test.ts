@@ -8,6 +8,20 @@ import path from "node:path";
 import { createTempDir, INTERNAL_CLI_PATH, recordArtifactCompletions, sandboxControlSafeEnv } from "../../helpers.ts";
 import { sha256File, upsertArtifactReceipt } from "../../../lib/task/artifact-receipts.ts";
 import { upsertSection } from "../../../lib/task/sections.ts";
+import type { ArtifactContextResult } from "../../../lib/task/artifact-lifecycle.ts";
+
+type CodeMode = NonNullable<ArtifactContextResult["codeMode"]>;
+type CodeInspectOutput = {
+  mode?: CodeMode["mode"];
+  verdict?: CodeMode["verdict"];
+  message?: CodeMode["message"];
+  next_round?: NonNullable<ArtifactContextResult["next"]>["round"] | null;
+  next_artifact?: NonNullable<ArtifactContextResult["next"]>["name"] | null;
+  review_artifact?: CodeMode["reviewArtifact"];
+  implementation_input?: CodeMode["implementationInput"];
+  decision_id?: CodeMode["decisionId"];
+  decision_evidence?: CodeMode["decisionEvidence"];
+};
 
 const TASK_ID = "TASK-20260101-000001";
 const FULL_ANALYSIS = "# Analysis\n\n## Flow Decision\n\n- **Path**: full.\n- **Basis**: The fixture covers the complete lifecycle.\n- **Unmet Higher-path Conditions**: There is no higher path.\n- **Upgrade Triggers**: Lifecycle facts change.\n";
@@ -103,7 +117,7 @@ function runDetect(files: Record<string, string>) {
   if (!result.stdout.trim()) throw new Error(result.stderr || 'task-artifact inspect produced no output');
   return {
     status: result.status,
-    output: JSON.parse(result.stdout)
+    output: JSON.parse(result.stdout) as CodeInspectOutput
   };
 }
 
@@ -234,7 +248,7 @@ void test("code-task dual-mode: human-supplemented review (Approved with finding
   assert.equal(result.status, 2, JSON.stringify(result.output));
   assert.equal(result.output.mode, "error");
   assert.equal(result.output.verdict, null);
-  assert.match(result.output.message, /REVIEW_VERDICT_FINDING_MISMATCH/);
+  assert.match(result.output.message!, /REVIEW_VERDICT_FINDING_MISMATCH/);
 });
 
 void test("code-task dual-mode: human-supplemented review (Rejected) refuses local fix mode", () => {
@@ -258,7 +272,7 @@ void test("code-task dual-mode: human-supplemented review with unparsable verdic
 
   assert.equal(result.status, 2, JSON.stringify(result.output));
   assert.equal(result.output.mode, "error");
-  assert.match(result.output.message, /cannot parse|unrecognized/);
+  assert.match(result.output.message!, /cannot parse|unrecognized/);
 });
 
 void test("code-task dual-mode: branch 4 - Approved with no findings refuses rerun", () => {
@@ -338,7 +352,7 @@ void test("code-task decision mode requires a completed approved review identity
   });
   assert.equal(result.status, 2, JSON.stringify(result.output));
   assert.equal(result.output.mode, "error");
-  assert.match(result.output.message, /valid review-code completion fact/i);
+  assert.match(result.output.message!, /valid review-code completion fact/i);
 });
 
 void test("code-task dual-mode: branch 5 - Approved with findings fails closed (zh-CN review fixture)", () => {
@@ -350,7 +364,7 @@ void test("code-task dual-mode: branch 5 - Approved with findings fails closed (
   assert.equal(result.status, 2);
   assert.equal(result.output.mode, "error");
   assert.equal(result.output.verdict, null);
-  assert.match(result.output.message, /REVIEW_VERDICT_FINDING_MISMATCH/);
+  assert.match(result.output.message!, /REVIEW_VERDICT_FINDING_MISMATCH/);
 });
 
 void test("code-task dual-mode: branch 5 - Approved with findings fails closed (en review fixture)", () => {
@@ -362,7 +376,7 @@ void test("code-task dual-mode: branch 5 - Approved with findings fails closed (
   assert.equal(result.status, 2);
   assert.equal(result.output.mode, "error");
   assert.equal(result.output.verdict, null);
-  assert.match(result.output.message, /REVIEW_VERDICT_FINDING_MISMATCH/);
+  assert.match(result.output.message!, /REVIEW_VERDICT_FINDING_MISMATCH/);
 });
 
 void test("code-task dual-mode: branch 6 - Changes Requested triggers fix mode (zh-CN review fixture)", () => {
@@ -406,7 +420,7 @@ void test("code-task dual-mode: parsing failure returns error", () => {
 
   assert.equal(result.status, 2);
   assert.equal(result.output.mode, "error");
-  assert.match(result.output.message, /cannot parse|unrecognized/);
+  assert.match(result.output.message!, /cannot parse|unrecognized/);
 });
 
 // branch 4 (Approved 0/0/0 with no plan iteration → `refused`) remains the regression baseline for
@@ -428,7 +442,7 @@ function runDetectWithTransportTimes(
   if (!result.stdout.trim()) throw new Error(result.stderr || 'task-artifact inspect produced no output');
   return {
     status: result.status,
-    output: JSON.parse(result.stdout)
+    output: JSON.parse(result.stdout) as CodeInspectOutput
   };
 }
 
