@@ -6,6 +6,22 @@ import { listAgentClientAdapters } from "../../lib/agent-clients/registry.ts";
 import { AGENT_CLIENT_IDS } from "../../lib/agent-clients/types.ts";
 import type { AgentClientState } from "../../lib/agent-clients/types.ts";
 import { parseCustomTools } from "../../lib/sandbox/tools.ts";
+import { quiesceSandboxControlRoot } from "../../lib/sandbox/control/lifecycle.ts";
+
+async function quiesceSandboxControlRootForCleanup(root: string): Promise<void> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      await quiesceSandboxControlRoot(root);
+      return;
+    } catch (error) {
+      const retryable = error instanceof Error
+        && error.message === "SANDBOX_CONTROL_OWNER_UNAVAILABLE"
+        && attempt < 2;
+      if (!retryable) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  }
+}
 
 type SandboxFixtureOptions = {
   project?: string;
@@ -567,6 +583,7 @@ function writeSandboxEngineFixture(
 }
 
 export {
+  quiesceSandboxControlRootForCleanup,
   sandboxRow,
   writeNodeCommandShim,
   writeSandboxEngineFixture
