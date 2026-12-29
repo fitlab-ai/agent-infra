@@ -7,6 +7,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 
 import { createTempDir, filePath, gitSafeEnv, INTERNAL_CLI_PATH, taskWorkspaceProject } from '../../helpers.ts';
 import { buildBoundFact, encodePrDeliveryFact } from '../../../lib/task/pr-delivery-fact.ts';
+import type { ChecksResult } from '../../../lib/platform/pr-checks.ts';
+import type { PlatformError } from '../../../lib/platform/types.ts';
 
 function run(args: string[], options: { cwd?: string; env?: NodeJS.ProcessEnv } = {}) {
   return spawnSync(process.execPath, [INTERNAL_CLI_PATH, 'platform-checks', ...args], {
@@ -82,7 +84,7 @@ void test('platform-checks inspect fails when a non-required check fails', () =>
       GH_FAKE_REQUIRED_CHECKS_PATH: requiredChecks
     } });
     assert.equal(output.status, 1, `${output.stderr}\n${output.stdout}`);
-    const parsed = JSON.parse(output.stdout);
+    const parsed = JSON.parse(output.stdout) as ChecksResult & { readiness: NonNullable<ChecksResult['readiness']> };
     assert.equal(parsed.checks.state, 'failed');
     assert.equal(parsed.readiness.state, 'checks-failed');
     assert.deepEqual(parsed.checks.required.map((check: { name: string }) => check.name), [
@@ -122,7 +124,7 @@ void test('platform-checks inspect fails closed for conflicting, unknown, and co
         GH_FAKE_PR_PATH: pr
       } });
       assert.equal(output.status, scenario.exit, `${output.stderr}\n${output.stdout}`);
-      assert.equal(JSON.parse(output.stdout).readiness.state, scenario.state);
+      assert.equal((JSON.parse(output.stdout) as ChecksResult & { readiness: NonNullable<ChecksResult['readiness']> }).readiness.state, scenario.state);
     }
     fs.writeFileSync(pr, JSON.stringify({ mergeable: true, mergeable_state: 'clean' }));
     fs.writeFileSync(checks, JSON.stringify([{ name: 'build', bucket: 'fail' }]));
@@ -133,7 +135,7 @@ void test('platform-checks inspect fails closed for conflicting, unknown, and co
       GH_FAKE_PR_PATH: pr
     } });
     assert.equal(failed.status, 1, `${failed.stderr}\n${failed.stdout}`);
-    assert.equal(JSON.parse(failed.stdout).readiness.state, 'checks-failed');
+    assert.equal((JSON.parse(failed.stdout) as ChecksResult & { readiness: NonNullable<ChecksResult['readiness']> }).readiness.state, 'checks-failed');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -147,7 +149,7 @@ void test('platform-checks CLI validates numeric bounds and required arguments b
   ]) {
     const output = run(args);
     assert.equal(output.status, 1, `${args.join(' ')}\n${output.stdout}\n${output.stderr}`);
-    assert.equal(JSON.parse(output.stdout).error.code, 'CHECKS_PAYLOAD_INVALID');
+    assert.equal((JSON.parse(output.stdout) as { error: Pick<PlatformError, 'code' | 'message'> }).error.code, 'CHECKS_PAYLOAD_INVALID');
   }
 });
 
@@ -157,7 +159,7 @@ void test('platform-checks CLI resolves a named check run through the configured
     const taskId = createOpaqueChecksTask(root);
     const output = run(['resolve-run', taskId, '--check-name', 'build'], { cwd: root });
     assert.equal(output.status, 0, `${output.stderr}\n${output.stdout}`);
-    const parsed = JSON.parse(output.stdout);
+    const parsed = JSON.parse(output.stdout) as ChecksResult;
     assert.equal(parsed.status, 'no-op');
     assert.deepEqual(parsed.resolution, { status: 'resolved', runId: 42, jobId: 99 });
   } finally {
@@ -171,7 +173,7 @@ void test('platform-checks CLI fetches the requested run and job logs through th
     const taskId = createOpaqueChecksTask(root);
     const output = run(['logs', taskId, '--run', '42', '--job', '99'], { cwd: root });
     assert.equal(output.status, 0, `${output.stderr}\n${output.stdout}`);
-    const parsed = JSON.parse(output.stdout);
+    const parsed = JSON.parse(output.stdout) as ChecksResult;
     assert.equal(parsed.status, 'no-op');
     assert.deepEqual(parsed.logs, { runId: 42, jobId: 99, text: 'build failed' });
   } finally {
@@ -197,7 +199,7 @@ void test('platform-checks preserves deterministic check errors without degradat
       GH_FAKE_CHECKS_FAIL: 'checks API unavailable'
     } });
     assert.equal(output.status, 1, `${output.stderr}\n${output.stdout}`);
-    const parsed = JSON.parse(output.stdout);
+    const parsed = JSON.parse(output.stdout) as ChecksResult & { error: NonNullable<ChecksResult['error']> };
     assert.equal(parsed.status, 'failed');
     assert.equal(parsed.error.code, 'PLATFORM_REQUEST_FAILED');
   } finally {
