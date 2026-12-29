@@ -17,6 +17,7 @@ import {
   inspectPlatformCommentOperation,
   validateRelatedMarkerSet
 } from '../../../../lib/platform/issue-comments.ts';
+import type { RemoteComment } from '../../../../lib/platform/issue-comments.ts';
 import { syncPlatformComment } from '../../../../lib/platform/coordinated-writes.ts';
 import type { GitHubClient } from '../../../../lib/platform/providers/github-client.ts';
 import { sanitizeMarkdownDocument } from '../../../../lib/platform/comment-safety.ts';
@@ -258,7 +259,7 @@ void test('summary ordering with an unknown provider sequence preserves the exis
   const root = syncFixture();
   const statePath = path.join(root, 'provider-comments.json');
   const providerSource = path.resolve('tests/fixtures/platform-providers/summary-reposition-provider.mjs');
-  const fixtureProject = JSON.parse(fs.readFileSync(path.join(root, '.agents', '.airc.json'), 'utf8')).project as string;
+  const fixtureProject = (JSON.parse(fs.readFileSync(path.join(root, '.agents', '.airc.json'), 'utf8')) as { project?: string }).project;
   fs.writeFileSync(statePath, JSON.stringify({ comments: [], nextId: 1, nextSequence: 1, writeCount: 0 }));
   fs.writeFileSync(path.join(root, '.agents', '.airc.json'), JSON.stringify({
     project: fixtureProject,
@@ -304,7 +305,7 @@ void test(`finalization preserves another author summary when it is ${laterComme
       if (endpoint.endsWith('/comments?per_page=100')) return { ok: true, value: [comments] };
       if (args.includes('POST')) {
         const id = comments.length + 1;
-        comments.push({ id, body: JSON.parse(options!.input!).body, user: { login: viewer } });
+        comments.push({ id, body: (JSON.parse(options!.input!) as Pick<RemoteComment, 'body'>).body, user: { login: viewer } });
         return { ok: true, value: { id } };
       }
       throw new Error(`unexpected request: ${args.join(' ')}`);
@@ -342,7 +343,7 @@ void test('cancellation no-op still verifies the final remote body', async () =>
       if (args[1] === 'graphql') return { ok: true, value: { data: { viewer: { login: 'codex' } } } };
       if (args.includes('POST')) {
         writes += 1;
-        remote.push({ id: 1, body: JSON.parse(options!.input!).body, user: { login: 'codex' } });
+        remote.push({ id: 1, body: (JSON.parse(options!.input!) as Pick<RemoteComment, 'body'>).body, user: { login: 'codex' } });
         return { ok: true, value: { id: 1 } };
       }
       if (endpoint.endsWith('/comments?per_page=100')) {
@@ -375,7 +376,7 @@ void test('recovery replaces a summary operation when its authoritative staging 
   const root = syncFixture();
   const statePath = path.join(root, 'provider-comments.json');
   const providerSource = path.resolve('tests/fixtures/platform-providers/summary-reposition-provider.mjs');
-  const fixtureProject = JSON.parse(fs.readFileSync(path.join(root, '.agents', '.airc.json'), 'utf8')).project as string;
+  const fixtureProject = (JSON.parse(fs.readFileSync(path.join(root, '.agents', '.airc.json'), 'utf8')) as { project?: string }).project;
   fs.writeFileSync(statePath, JSON.stringify({ comments: [], nextId: 1, nextSequence: 1, writeCount: 0 }));
   fs.writeFileSync(path.join(root, '.agents', '.airc.json'), JSON.stringify({
     project: fixtureProject,
@@ -421,7 +422,7 @@ void test('comment sync preserves source @ content', async () => {
       if (args[1] === 'graphql') return { ok: true, value: { data: { viewer: { login: 'codex' } } } };
       if (endpoint.endsWith('/comments?per_page=100')) return { ok: true, value: [comments] };
       if (args.includes('POST')) {
-        const body = JSON.parse(options?.input || '{}').body;
+        const body = (JSON.parse(options?.input || '{}') as Pick<RemoteComment, 'body'>).body;
         comments.push({ id: 10, body, user: { login: 'codex' } });
         return { ok: true, value: { id: 10 } };
       }
@@ -471,7 +472,7 @@ void test('comment sync excludes oversized process history from the task snapsho
       if (args[1] === 'graphql') return { ok: true, value: { data: { viewer: { login: 'codex' } } } };
       if (endpoint.endsWith('/comments?per_page=100')) return { ok: true, value: [comments] };
       if (args.includes('POST')) {
-        comments.push({ id: 10, body: JSON.parse(options?.input || '{}').body, user: { login: 'codex' } });
+        comments.push({ id: 10, body: (JSON.parse(options?.input || '{}') as Pick<RemoteComment, 'body'>).body, user: { login: 'codex' } });
         return { ok: true, value: { id: 10 } };
       }
       throw new Error(`unexpected request: ${args.join(' ')}`);
@@ -500,7 +501,7 @@ void test('comment sync transports safe artifact Markdown without changing its l
       if (args[1] === 'graphql') return { ok: true, value: { data: { viewer: { login: 'codex' } } } };
       if (endpoint.endsWith('/comments?per_page=100')) return { ok: true, value: [comments] };
       if (args.includes('POST')) {
-        const body = JSON.parse(options?.input || '{}').body;
+        const body = (JSON.parse(options?.input || '{}') as Pick<RemoteComment, 'body'>).body;
         comments.push({ id: 10, body, user: { login: 'codex' } });
         return { ok: true, value: { id: 10 } };
       }
@@ -529,7 +530,7 @@ void test('comment sync creates once and becomes a no-op on replay', async () =>
       if (args[1] === 'graphql') return { ok: true, value: { data: { viewer: { login: 'codex' } } } };
       if (endpoint.endsWith('/comments?per_page=100')) return { ok: true, value: [comments] };
       if (args.includes('POST')) {
-        const body = JSON.parse(options?.input || '{}').body;
+        const body = (JSON.parse(options?.input || '{}') as Pick<RemoteComment, 'body'>).body;
         comments.push({ id: 10, body, user: { login: 'codex' } });
         return { ok: true, value: { id: 10 } };
       }
@@ -564,7 +565,7 @@ void test('task sync preserves an unresolved same-digest operation when another 
       if (args.includes('POST')) {
         writes += 1;
         const id = comments.length + 1;
-        comments.push({ id, body: JSON.parse(options?.input || '{}').body, user: { login: viewer } });
+        comments.push({ id, body: (JSON.parse(options?.input || '{}') as Pick<RemoteComment, 'body'>).body, user: { login: viewer } });
         return { ok: true, value: { id } };
       }
       throw new Error(`unexpected request: ${args.join(' ')}`);
@@ -608,7 +609,7 @@ void test('recovery permits correction after a task payload is rejected before w
       if (args[1] === 'graphql') return { ok: true, value: { data: { viewer: { login: 'codex' } } } };
       if (endpoint.endsWith('/comments?per_page=100')) return { ok: true, value: [comments] };
       if (args.includes('POST')) {
-        comments.push({ id: 1, body: JSON.parse(options!.input!).body, user: { login: 'codex' } });
+        comments.push({ id: 1, body: (JSON.parse(options!.input!) as Pick<RemoteComment, 'body'>).body, user: { login: 'codex' } });
         return { ok: true, value: { id: 1 } };
       }
       throw new Error('unexpected write');
@@ -640,14 +641,14 @@ void test('task sync preserves each author snapshot through A to B to A handoffs
       if (endpoint.endsWith('/comments?per_page=100')) return { ok: true, value: [comments] };
       if (args.includes('POST')) {
         const id = comments.length + 1;
-        comments.push({ id, body: JSON.parse(options?.input || '{}').body, user: { login: viewer } });
+        comments.push({ id, body: (JSON.parse(options?.input || '{}') as Pick<RemoteComment, 'body'>).body, user: { login: viewer } });
         return { ok: true, value: { id } };
       }
       if (args.includes('PATCH')) {
         const id = Number(endpoint.split('/').at(-1));
         const comment = comments.find((item) => item.id === id)!;
         assert.equal(comment.user.login, viewer);
-        comment.body = JSON.parse(options?.input || '{}').body;
+        comment.body = (JSON.parse(options?.input || '{}') as Pick<RemoteComment, 'body'>).body;
         return { ok: true, value: { id } };
       }
       throw new Error(`unexpected request: ${args.join(' ')}`);
@@ -679,7 +680,7 @@ void test('task sync blocks when its task snapshot readback differs', async () =
       if (args[1] === 'graphql') return { ok: true, value: { data: { viewer: { login: 'codex' } } } };
       if (endpoint.endsWith('/comments?per_page=100')) return { ok: true, value: [comments] };
       if (args.includes('POST')) {
-        const body = JSON.parse(options?.input || '{}').body as string;
+        const body = (JSON.parse(options?.input || '{}') as Pick<RemoteComment, 'body'>).body;
         comments.push({
           id: comments.length + 1,
           body: body.startsWith(MARKERS.task('TASK-20260101-000001')) ? `${body}provider rewrite\n` : body,
@@ -717,7 +718,7 @@ void test('task sync folds unrelated action records into the task comment', asyn
       if (endpoint.endsWith('/comments?per_page=100')) return { ok: true, value: [comments] };
       if (args.includes('POST')) {
         const id = comments.length + 1;
-        comments.push({ id, body: JSON.parse(options?.input || '{}').body, user: { login: 'codex' } });
+        comments.push({ id, body: (JSON.parse(options?.input || '{}') as Pick<RemoteComment, 'body'>).body, user: { login: 'codex' } });
         return { ok: true, value: { id } };
       }
       throw new Error(`unexpected request: ${args.join(' ')}`);
@@ -764,7 +765,7 @@ void test('authorized summary reposition blocks when the final remote body readb
   const root = syncFixture();
   const statePath = path.join(root, 'provider-comments.json');
   const providerSource = path.resolve('tests/fixtures/platform-providers/summary-reposition-provider.mjs');
-  const fixtureProject = JSON.parse(fs.readFileSync(path.join(root, '.agents', '.airc.json'), 'utf8')).project as string;
+  const fixtureProject = (JSON.parse(fs.readFileSync(path.join(root, '.agents', '.airc.json'), 'utf8')) as { project?: string }).project;
   fs.writeFileSync(statePath, JSON.stringify({ comments: [], nextId: 1, nextSequence: 1, writeCount: 0 }));
   fs.writeFileSync(path.join(root, '.agents', '.airc.json'), JSON.stringify({
     project: fixtureProject,
@@ -837,7 +838,7 @@ void test('artifact sync isolates sibling stems and becomes a no-op on replay', 
       if (args[1] === 'graphql') return { ok: true, value: { data: { viewer: { login: 'codex' } } } };
       if (endpoint.endsWith('/comments?per_page=100')) return { ok: true, value: [comments] };
       if (args.includes('POST')) {
-        const body = JSON.parse(options?.input || '{}').body;
+        const body = (JSON.parse(options?.input || '{}') as Pick<RemoteComment, 'body'>).body;
         comments.push({ id: 21, body, user: { login: 'codex' } });
         return { ok: true, value: { id: 21 } };
       }
@@ -869,7 +870,7 @@ void test('artifact backfill creates a missing comment with a timeline hint', as
       if (args[1] === 'graphql') return { ok: true, value: { data: { viewer: { login: 'codex' } } } };
       if (endpoint.endsWith('/comments?per_page=100')) return { ok: true, value: [comments] };
       if (args.includes('POST')) {
-        const body = JSON.parse(options?.input || '{}').body;
+        const body = (JSON.parse(options?.input || '{}') as Pick<RemoteComment, 'body'>).body;
         comments.push({ id: 30, body, user: { login: 'codex' } });
         return { ok: true, value: { id: 30 } };
       }
@@ -955,7 +956,7 @@ void test('normal artifact sync still updates an existing comment when content c
       if (endpoint.endsWith('/comments?per_page=100')) return { ok: true, value: [comments] };
       if (args.includes('PATCH')) {
         patchCount += 1;
-        comments[0]!.body = JSON.parse(options?.input || '{}').body;
+        comments[0]!.body = (JSON.parse(options?.input || '{}') as Pick<RemoteComment, 'body'>).body;
         return { ok: true, value: { id: 34 } };
       }
       throw new Error(`unexpected request: ${args.join(' ')}`);
