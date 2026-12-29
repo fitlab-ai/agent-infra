@@ -10,6 +10,12 @@ import { createTempDir, loadFreshEsm, onPlatforms, supportsPosixModeBits } from 
 import type { SyncTemplatesModule } from "../../helpers.ts";
 import { createAgentClientManifest } from "../../../lib/agent-clients/registry.ts";
 
+type TestSyncTemplatesModule = Omit<SyncTemplatesModule, "syncTemplates"> & {
+  syncTemplates: (this: void, ...args: Parameters<SyncTemplatesModule["syncTemplates"]>) => ReturnType<SyncTemplatesModule["syncTemplates"]>;
+};
+type ManagedBaselinesConfig = { files: { managedBaselines: Record<string, string> } };
+type SkillsConfig = { skills: { registrations: unknown } };
+
 function writeFile(root: string, relativePath: string, content: string) {
   const fullPath = path.join(root, relativePath);
   fs.mkdirSync(path.dirname(fullPath), { recursive: true });
@@ -99,7 +105,7 @@ void test("syncTemplates creates runtime workspace states and retires only prova
       });
       writeFile(root, ".agents/workspace/README.md", content);
     }
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const owned = syncTemplates(ownedRoot, templateRoot);
     const official = syncTemplates(officialRoot, templateRoot);
     const unowned = syncTemplates(unownedRoot, templateRoot);
@@ -140,7 +146,7 @@ void test("syncTemplates retires a recorded-baseline file and protects one that 
       });
       writeFile(root, ".agents/workspace/README.md", content);
     }
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const matched = syncTemplates(matchedRoot, templateRoot);
     const drifted = syncTemplates(driftedRoot, templateRoot);
 
@@ -182,7 +188,7 @@ void test("syncTemplates retires generated Trae skill mirrors and preserves loca
     writeFile(projectRoot, ".trae/skills/local.md", "local skill\n");
     fs.writeFileSync(outsidePath, generated, "utf8");
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const first = syncTemplates(projectRoot, templateRoot);
     const second = syncTemplates(projectRoot, templateRoot);
 
@@ -200,7 +206,7 @@ void test("syncTemplates retires generated Trae skill mirrors and preserves loca
     assert.deepEqual(second.managed.removed, []);
     assert.ok(!second.managed.protected.some((entry) => entry.target.startsWith(".trae/skills/")));
 
-    const config = JSON.parse(fs.readFileSync(path.join(projectRoot, ".agents/.airc.json"), "utf8"));
+    const config = JSON.parse(fs.readFileSync(path.join(projectRoot, ".agents/.airc.json"), "utf8")) as { files: { managed: string[]; managedBaselines?: Record<string, string> } };
     assert.ok(!config.files.managed.includes(".trae/skills/"));
     assert.equal(config.files.managedBaselines?.[".trae/skills/generated.md"], undefined);
     assert.equal(config.files.managedBaselines?.[".trae/skills/drifted.md"], undefined);
@@ -224,7 +230,7 @@ void test("syncTemplates does not traverse a retired managed directory symlink",
     fs.mkdirSync(path.join(projectRoot, ".trae"), { recursive: true });
     fs.symlinkSync(outsideRoot, path.join(projectRoot, ".trae/skills"));
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const report = syncTemplates(projectRoot, templateRoot);
 
     assert.equal(fs.readFileSync(path.join(outsideRoot, "keep.md"), "utf8"), "outside\n");
@@ -250,7 +256,7 @@ void test("syncTemplates rejects a symbolic-link runtime workspace before templa
     const workspace = taskWorkspaceRoot(projectRoot);
     fs.mkdirSync(path.dirname(workspace), { recursive: true });
     fs.symlinkSync(outside, workspace);
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     assert.throws(() => syncTemplates(projectRoot, templateRoot), /real directory/);
     assert.deepEqual(fs.readdirSync(outside), []);
   } finally {
@@ -315,13 +321,13 @@ void test("syncTemplates uses PATH templates even in an agent-infra project and 
       throw new Error(`Unexpected command: ${command}`);
     }) as typeof childProcess.execSync;
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
 
     const firstReport = syncTemplates(projectRoot);
     const afterFirstRun = fs.readFileSync(path.join(projectRoot, ".agents", ".airc.json"), "utf8");
     const secondReport = syncTemplates(projectRoot);
     const afterSecondRun = fs.readFileSync(path.join(projectRoot, ".agents", ".airc.json"), "utf8");
-    const parsedConfig = JSON.parse(afterSecondRun);
+    const parsedConfig: unknown = JSON.parse(afterSecondRun);
 
     assert.equal(
       normalize(firstReport.templateRoot),
@@ -336,7 +342,7 @@ void test("syncTemplates uses PATH templates even in an agent-infra project and 
       errors: [],
       conflicts: []
     });
-    assert.ok(!("templateSource" in parsedConfig));
+    assert.ok(!("templateSource" in (parsedConfig as object)));
     assert.ok(firstReport.registryAdded.some((entry) => entry.entry === ".agents/skills/" && entry.list === "managed"));
     assert.deepEqual(firstReport.managed.created.sort(), ["demo/script.sh", "docs/empty.txt", "docs/guide.md"]);
     assert.deepEqual(firstReport.managed.written, []);
@@ -417,7 +423,7 @@ void test("syncTemplates resolves Windows npm wrappers via .cmd launchers", asyn
       throw new Error(`Unexpected command: ${command}`);
     }) as typeof childProcess.execSync;
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const report = syncTemplates(projectRoot);
 
     assert.equal(normalize(report.templateRoot), normalize(fs.realpathSync(templateRoot)));
@@ -450,10 +456,10 @@ void test("guarded managed files use persisted three-way baselines", async () =>
       files: { managed: [], merged: [], ejected: [] }
     });
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const created = syncTemplates(projectRoot, templateRoot);
-    const initialConfig = JSON.parse(fs.readFileSync(configPath, "utf8"));
-    const baselineV1 = initialConfig.files.managedBaselines[target];
+    const initialConfig = JSON.parse(fs.readFileSync(configPath, "utf8")) as ManagedBaselinesConfig;
+    const baselineV1 = initialConfig.files.managedBaselines[target]!;
 
     assert.equal(fs.readFileSync(targetPath, "utf8"), "name: official-v1\n");
     assert.match(baselineV1, /^sha256:[a-f0-9]{64}$/);
@@ -469,12 +475,12 @@ void test("guarded managed files use persisted three-way baselines", async () =>
     assert.deepEqual(userModified.managed.protected.map(({ target: item, reason }) => ({ target: item, reason })), [
       { target, reason: "user-modified" }
     ]);
-    assert.equal(JSON.parse(fs.readFileSync(configPath, "utf8")).files.managedBaselines[target], baselineV1);
+    assert.equal((JSON.parse(fs.readFileSync(configPath, "utf8")) as ManagedBaselinesConfig).files.managedBaselines[target], baselineV1);
 
     fs.writeFileSync(targetPath, "name: official-v1\n", "utf8");
     fs.writeFileSync(path.join(templateRoot, target), "name: official-v2\n", "utf8");
     const officialModified = syncTemplates(projectRoot, templateRoot);
-    const baselineV2 = JSON.parse(fs.readFileSync(configPath, "utf8")).files.managedBaselines[target];
+    const baselineV2 = (JSON.parse(fs.readFileSync(configPath, "utf8")) as ManagedBaselinesConfig).files.managedBaselines[target];
     assert.equal(fs.readFileSync(targetPath, "utf8"), "name: official-v2\n");
     assert.ok(officialModified.managed.written.includes(target));
     assert.notEqual(baselineV2, baselineV1);
@@ -496,9 +502,9 @@ void test("guarded managed files use persisted three-way baselines", async () =>
     ]);
     assert.equal(fs.readFileSync(path.join(projectRoot, ".agents/rules/sync-continuation.md"), "utf8"), "safe managed update\n");
     assert.ok(conflict.managed.created.includes(".agents/rules/sync-continuation.md"));
-    assert.equal(JSON.parse(fs.readFileSync(configPath, "utf8")).files.managedBaselines[target], baselineV2);
+    assert.equal((JSON.parse(fs.readFileSync(configPath, "utf8")) as ManagedBaselinesConfig).files.managedBaselines[target], baselineV2);
 
-    const withoutBaseline = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    const withoutBaseline = JSON.parse(fs.readFileSync(configPath, "utf8")) as ManagedBaselinesConfig;
     delete withoutBaseline.files.managedBaselines[target];
     fs.writeFileSync(configPath, `${JSON.stringify(withoutBaseline, null, 2)}\n`, "utf8");
     const unknownOrigin = syncTemplates(projectRoot, templateRoot);
@@ -520,7 +526,7 @@ void test("agent-infra package lookup failure is diagnostic and does not install
     fs.mkdirSync(projectRoot, { recursive: true });
     childProcess.execSync = (() => {
       throw new Error("command not found");
-    }) as typeof childProcess.execSync;
+    });
 
     const locator = await loadFreshEsm<{
       resolveAgentInfraPackage(options: object): { packageRoot: string | null; attempts: object[] };
@@ -568,9 +574,9 @@ void test("syncTemplates persists the exact prerelease template version idempote
       }
     });
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const firstReport = syncTemplates(projectRoot, templateRoot);
-    const config = JSON.parse(fs.readFileSync(path.join(projectRoot, ".agents/.airc.json"), "utf8"));
+    const config = JSON.parse(fs.readFileSync(path.join(projectRoot, ".agents/.airc.json"), "utf8")) as { templateVersion: string };
     const secondReport = syncTemplates(projectRoot, templateRoot);
 
     assert.equal(firstReport.templateVersion, expectedTemplateVersion);
@@ -605,9 +611,9 @@ void test("syncTemplates rejects client ids in sandbox.tools.ids without rewriti
       files: { managed: [], merged: [], ejected: [] }
     });
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const report = syncTemplates(projectRoot, templateRoot);
-    const cfg = JSON.parse(fs.readFileSync(path.join(projectRoot, ".agents", ".airc.json"), "utf8"));
+    const cfg = JSON.parse(fs.readFileSync(path.join(projectRoot, ".agents", ".airc.json"), "utf8")) as { sandbox: { tools: unknown } };
 
     assert.equal(report.error, "INVALID_AGENT_CLIENTS at sandbox.tools.ids[0]");
     assert.deepEqual(cfg.sandbox.tools, { ids: ["claude-code"], definitions: {} });
@@ -644,7 +650,7 @@ void test("syncTemplates rejects unsupported sandbox tool shapes without rewriti
       writeJson(projectRoot, ".agents/.airc.json", config);
       const configPath = path.join(projectRoot, ".agents", ".airc.json");
       const before = fs.readFileSync(configPath, "utf8");
-      const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+      const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
 
       const report = syncTemplates(projectRoot, templateRoot);
 
@@ -686,14 +692,14 @@ void test("syncTemplates preserves canonical client selection and non-client san
       files: { managed: [], merged: [], ejected: [] }
     });
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const report = syncTemplates(projectRoot, templateRoot);
-    const cfg = JSON.parse(fs.readFileSync(path.join(projectRoot, ".agents", ".airc.json"), "utf8"));
+    const cfg = JSON.parse(fs.readFileSync(path.join(projectRoot, ".agents", ".airc.json"), "utf8")) as { sandbox: { tools: unknown }; agentClients: { id: string; installInSandbox: boolean }[] };
 
     assert.equal(report.error, undefined);
     assert.deepEqual(cfg.sandbox.tools, { ids: ["agent-infra"], definitions: {} });
     assert.equal(
-      cfg.agentClients.find((entry: { id: string }) => entry.id === "codex").installInSandbox,
+      cfg.agentClients.find((entry: { id: string }) => entry.id === "codex")!.installInSandbox,
       true
     );
   } finally {
@@ -726,7 +732,7 @@ void test("syncTemplates prefers platform-specific variants and composes with zh
       }
     });
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const report = syncTemplates(projectRoot, templateRoot);
 
     assert.deepEqual(report.managed.created.sort(), ["docs/rule.md"]);
@@ -774,7 +780,7 @@ void test("syncTemplates selects JSON language variants for managed config files
       }
     });
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
 
     syncTemplates(projectRoot, templateRoot);
     assert.deepEqual(
@@ -834,7 +840,7 @@ void test("syncTemplates includes external-only files for managed directories", 
       }
     });
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const report = syncTemplates(projectRoot, templateRoot);
 
     assert.deepEqual(report.templateSources, {
@@ -891,7 +897,7 @@ void test("syncTemplates keeps built-ins authoritative and lets later external t
       }
     });
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const report = syncTemplates(projectRoot, templateRoot);
 
     assert.deepEqual(report.templateSources, {
@@ -952,7 +958,7 @@ void test("syncTemplates ignores external platform variants when a built-in vari
       }
     });
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const report = syncTemplates(projectRoot, templateRoot);
 
     assert.deepEqual(report.templateSources.conflicts, [
@@ -997,7 +1003,7 @@ void test("syncTemplates selects platform and language variants from external te
       }
     });
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const report = syncTemplates(projectRoot, templateRoot);
 
     assert.equal(report.templateSources.loaded, 1);
@@ -1037,7 +1043,7 @@ void test("syncTemplates reports invalid external template sources and keeps bui
       }
     });
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const report = syncTemplates(projectRoot, templateRoot);
 
     assert.equal(report.templateSources.configured, 2);
@@ -1088,7 +1094,7 @@ void test("syncTemplates removes stale managed files but preserves merged and ej
     writeFile(projectRoot, ".agents/keep.md", "AI enabled\n");
     writeFile(projectRoot, ".github/workflows/release.yml", "name: custom\n");
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
 
     const firstReport = syncTemplates(projectRoot, templateRoot);
     const secondReport = syncTemplates(projectRoot, templateRoot);
@@ -1135,7 +1141,7 @@ void test("syncTemplates keeps an ejected entry that has no template source unde
     writeFile(projectRoot, "docs/template.md", "Template\n");
     writeFile(projectRoot, "docs/project-only.md", "Project only\n");
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const report = syncTemplates(projectRoot, templateRoot);
 
     assert.deepEqual(report.managed.removed, []);
@@ -1186,7 +1192,7 @@ void test("syncTemplates removes unregistered managed skills using client baseli
     for (const target of generatedCommandTargets) {
       writeFile(projectRoot, target, "locally modified generated command\n");
     }
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const report = syncTemplates(projectRoot, templateRoot);
 
     assert.equal(fs.existsSync(path.join(projectRoot, ".agents/skills/local-check/SKILL.md")), false);
@@ -1257,7 +1263,7 @@ void test("syncTemplates respects directory-level managed exclusions for stale s
     ];
     writeFile(templateRoot, ".agents/skills/current/SKILL.en.md", "---\nname: current\n---\nBuiltin\n");
     writeFile(templateRoot, ".claude/commands/update-agent-infra.en.md", "---\nname: update-agent-infra\n---\nBuiltin command\n");
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
 
     for (const item of cases) {
       const projectRoot = path.join(tmpDir, item.name.replaceAll(" ", "-"));
@@ -1313,7 +1319,7 @@ void test("syncTemplates preserves stale files that match merged glob patterns",
     writeFile(projectRoot, "docs/stale/note.md", "keep merged glob\n");
     writeFile(projectRoot, "docs/stale/extra.txt", "remove non-md\n");
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const report = syncTemplates(projectRoot, templateRoot);
 
     assert.equal(fs.readFileSync(path.join(projectRoot, "docs/stale/note.md"), "utf8"), "keep merged glob\n");
@@ -1370,7 +1376,7 @@ void test("syncTemplates syncs the managed shared hook as a single file", async 
 
     writeFile(projectRoot, ".git-hooks/custom.sh", "#!/bin/sh\necho keep me\n");
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const report = syncTemplates(projectRoot, templateRoot);
 
     assert.ok(
@@ -1430,7 +1436,7 @@ void test("syncTemplates reports shared pre-commit as a merged pending file", as
       }
     });
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const report = syncTemplates(projectRoot, templateRoot);
 
     assert.ok(
@@ -1472,7 +1478,7 @@ void test("syncTemplates preserves project testing discipline as a merged file",
       }
     });
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const firstReport = syncTemplates(projectRoot, templateRoot);
     const secondReport = syncTemplates(projectRoot, templateRoot);
 
@@ -1515,9 +1521,9 @@ void test("registered local skills read linked metadata and retain command basel
       skills: { sources: [{ type: "local", path: sourceRoot }], registrations: [{ name: "guide", type: "local", path: sourcePath }] },
       files: { managed: [], merged: [], ejected: [] }
     });
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const first = syncTemplates(projectRoot, templateRoot);
-    const firstConfig = JSON.parse(fs.readFileSync(path.join(projectRoot, ".agents/.airc.json"), "utf8"));
+    const firstConfig = JSON.parse(fs.readFileSync(path.join(projectRoot, ".agents/.airc.json"), "utf8")) as ManagedBaselinesConfig;
     assert.equal(fs.lstatSync(target).isSymbolicLink(), true);
     assert.equal(fs.realpathSync(target), sourcePath);
     assert.equal(firstConfig.files.managedBaselines?.[".agents/skills/guide/SKILL.md"], undefined);
@@ -1535,17 +1541,17 @@ void test("registered local skills read linked metadata and retain command basel
     });
     writeFile(adoptedRoot, commandRelative, commandBeforeUnavailable);
     const adopted = syncTemplates(adoptedRoot, templateRoot);
-    const adoptedConfig = JSON.parse(fs.readFileSync(path.join(adoptedRoot, ".agents/.airc.json"), "utf8"));
+    const adoptedConfig = JSON.parse(fs.readFileSync(path.join(adoptedRoot, ".agents/.airc.json"), "utf8")) as ManagedBaselinesConfig;
     assert.ok(adopted.custom.commands.unchanged.includes(commandRelative));
     assert.equal(
       adoptedConfig.files.managedBaselines[commandRelative],
       `sha256:${createHash("sha256").update(commandBeforeUnavailable).digest("hex")}`
     );
 
-    const ownedBeforeUnavailable = JSON.parse(fs.readFileSync(path.join(projectRoot, ".agents/.airc.json"), "utf8"));
+    const ownedBeforeUnavailable = JSON.parse(fs.readFileSync(path.join(projectRoot, ".agents/.airc.json"), "utf8")) as ManagedBaselinesConfig & SkillsConfig;
     fs.rmSync(skillRoot, { recursive: true, force: true });
     const unavailable = syncTemplates(projectRoot, templateRoot);
-    const afterUnavailable = JSON.parse(fs.readFileSync(path.join(projectRoot, ".agents/.airc.json"), "utf8"));
+    const afterUnavailable = JSON.parse(fs.readFileSync(path.join(projectRoot, ".agents/.airc.json"), "utf8")) as ManagedBaselinesConfig & SkillsConfig;
     assert.equal(fs.lstatSync(target).isSymbolicLink(), true);
     assert.equal(fs.existsSync(skillFile), false);
     assert.equal(fs.readFileSync(commandTarget, "utf8"), commandBeforeUnavailable);
@@ -1576,7 +1582,7 @@ void test("registered local skills preserve an occupied managed project skill ta
       files: { managed: [".agents/skills/"], merged: [], ejected: [] }
     });
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const report = syncTemplates(projectRoot, templateRoot);
 
     assert.equal(fs.lstatSync(target).isDirectory(), true);
@@ -1603,9 +1609,9 @@ void test("registered project skill with missing metadata preserves registration
       files: { managed: [".agents/skills/", ".claude/commands/"], merged: [], ejected: [] }
     });
 
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const report = syncTemplates(projectRoot, templateRoot);
-    const config = JSON.parse(fs.readFileSync(path.join(projectRoot, ".agents/.airc.json"), "utf8"));
+    const config = JSON.parse(fs.readFileSync(path.join(projectRoot, ".agents/.airc.json"), "utf8")) as SkillsConfig;
 
     assert.equal(report.error, undefined);
     assert.ok(report.custom.sourceErrors.some((entry) => String(entry.reason).includes("unavailable")));
@@ -1639,7 +1645,7 @@ void test("registered project skill target symlink is rejected before its metada
       if (String(filePath) === skillFile) reads += 1;
       return realReadFileSync.call(this, filePath, ...args);
     } as typeof fs.readFileSync;
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
     const report = syncTemplates(projectRoot, templateRoot);
 
     assert.equal(reads, 0);
@@ -1664,7 +1670,7 @@ void test("syncTemplates ignores unregistered source candidates and keeps built-
       skills: { sources: [{ type: "local", path: sourceRoot }] },
       files: { managed: [], merged: [], ejected: [] }
     });
-    const { syncTemplates } = await loadFreshEsm<SyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
+    const { syncTemplates } = await loadFreshEsm<TestSyncTemplatesModule>(".agents/skills/update-agent-infra/scripts/sync-templates.js");
 
     const unavailable = syncTemplates(projectRoot, templateRoot);
     assert.equal(unavailable.error, undefined);
@@ -1693,7 +1699,7 @@ void test("syncTemplates ignores unregistered source candidates and keeps built-
     } finally {
       fs.readFileSync = originalReadFileSync;
     }
-    const config = JSON.parse(fs.readFileSync(path.join(projectRoot, ".agents/.airc.json"), "utf8"));
+    const config = JSON.parse(fs.readFileSync(path.join(projectRoot, ".agents/.airc.json"), "utf8")) as SkillsConfig;
     assert.equal(report.error, undefined);
     assert.deepEqual(candidateReads, []);
     assert.deepEqual(config.skills.registrations, [{ name: "active", type: "local", path: path.join(sourceRoot, "active") }]);
