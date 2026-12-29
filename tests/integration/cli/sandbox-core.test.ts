@@ -121,9 +121,26 @@ function spawnSandboxCli(
   tmpDir: string,
   args: string[],
   extraEnv: NodeJS.ProcessEnv = {},
-  options: { timeout?: number } = {}
+  options: { timeout?: number; preserveDockerArgs?: boolean } = {}
 ) {
-  return spawnSync(process.execPath, cliArgs("sandbox", ...args), {
+  const preloadArgs: string[] = [];
+  if (process.platform === "win32" && options.preserveDockerArgs) {
+    const preload = path.join(tmpDir, "docker-argv-preload.cjs");
+    fs.writeFileSync(preload, `
+const childProcess = require('node:child_process');
+const { syncBuiltinESMExports } = require('node:module');
+const spawnSync = childProcess.spawnSync;
+childProcess.spawnSync = function (command, args, options) {
+  if (command === ${JSON.stringify(path.join(fixture.binDir, "docker.cmd"))}) {
+    return spawnSync(process.execPath, [${JSON.stringify(path.join(fixture.binDir, "docker.js"))}, ...args], { ...options, shell: false });
+  }
+  return spawnSync(command, args, options);
+};
+syncBuiltinESMExports();
+`, "utf8");
+    preloadArgs.push("--require", preload);
+  }
+  return spawnSync(process.execPath, [...preloadArgs, ...cliArgs("sandbox", ...args)], {
     cwd: fixture.repoDir,
     env: {
       ...envWithPrependedPath(sandboxControlSafeEnv(gitSafeEnv()), fixture.binDir),
@@ -1086,6 +1103,7 @@ void test("task-bound sandbox create keeps Git clean and exposes only the scoped
   let controlRoot = path.join(tmpDir, ".agent-infra", "sandbox-control", "not-created");
   try {
     const fixture = writeSandboxEngineFixture(tmpDir, { project: "demo" });
+    execFileSync("git", ["config", "--local", "core.autocrlf", "false"], { cwd: fixture.repoDir, env: gitSafeEnv() });
     fs.writeFileSync(path.join(fixture.repoDir, "README.md"), "# demo\n", "utf8");
     fs.writeFileSync(path.join(fixture.repoDir, ".agents", "README.md"), "# collaboration guide\n", "utf8");
     fs.writeFileSync(path.join(fixture.repoDir, ".gitignore"), ".agents/workspace/\n", "utf8");
@@ -1111,7 +1129,7 @@ void test("task-bound sandbox create keeps Git clean and exposes only the scoped
 
     const result = spawnSandboxCli(fixture, tmpDir, ["create", taskId, "--no-refresh"], {
       AGENT_INFRA_CLAUDE_CREDENTIALS_FILE: path.join(tmpDir, "missing-claude-credentials.json")
-    });
+    }, { preserveDockerArgs: true });
 
     assert.equal(result.signal, null);
     assert.equal(result.status, 0, result.stderr);
@@ -1937,7 +1955,7 @@ void test("sandbox start resolves a task short id to its branch container", onPl
       JSON.stringify({ version: 1, ids: { "1": taskId } })
     );
 
-    const result = spawnSandboxCli(fixture, tmpDir, ["start", "1"]);
+    const result = spawnSandboxCli(fixture, tmpDir, ["start", "1"], {}, { preserveDockerArgs: true });
 
     assert.equal(result.signal, null);
     assert.equal(result.status, 0, result.stderr);
