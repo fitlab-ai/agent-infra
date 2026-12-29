@@ -226,7 +226,15 @@ function resolvedContextClient(
   const writeComment = (args: string[], request?: { input?: string }) => {
     if (options.commentWrites) options.commentWrites.value += 1;
     options.onCommentWrite?.();
-    const body = request?.input ? JSON.parse(request.input).body as string : '';
+    let body = '';
+    if (request?.input) {
+      const parsed: unknown = JSON.parse(request.input);
+      assert.ok(typeof parsed === 'object');
+      assert.ok(parsed !== null);
+      assert.ok('body' in parsed);
+      assert.ok(typeof parsed.body === 'string');
+      body = parsed.body;
+    }
     if (options.writtenBodies && request?.input) options.writtenBodies.push(body);
     const id = /\/comments\/(\d+)$/u.exec(args[1] ?? '')?.[1];
     const current = id
@@ -387,8 +395,10 @@ void test('queued ordinary manual-validation pending summary replays without a c
   const fixture = summaryFixture();
   const commentWrites = { value: 0 };
   try {
-    const content = JSON.parse(summaryPayload('Summary'));
-    content.manualValidation = { state: 'pending', detail: 'Manual validation has not run yet.' };
+    const content = {
+      ...parsePrSummaryContent(JSON.parse(summaryPayload('Summary'))),
+      manualValidation: { state: 'pending', detail: 'Manual validation has not run yet.' }
+    };
     const body = JSON.stringify(content);
     const report = readPrChangeReport(fixture.reportPath);
     assert.equal(report.ok, true);
@@ -424,7 +434,7 @@ void test('PR summary warning result preserves the primary lifecycle outcome', (
 });
 
 void test('PR summary fills missing decision counts from the current task ledger', () => {
-  const { humanDecisions: _omitted, ...withoutDecisions } = JSON.parse(summaryPayload('Summary.')) as Record<string, unknown>;
+  const { humanDecisions: _omitted, ...withoutDecisions } = parsePrSummaryContent(JSON.parse(summaryPayload('Summary.')));
   const taskContent = [
     '## 审查分歧账本', '',
     '| id | stage | round | severity | status | evidence |',
@@ -537,10 +547,17 @@ void test('summary context does not adopt a display number from a mismatched pro
 void test('summary context marks tampered changed-line inventory stale after mechanical recomputation', async () => {
   const fixture = summaryFixture();
   try {
-    const report = JSON.parse(fs.readFileSync(fixture.reportPath, 'utf8')) as any;
-    const location = report.diff.full.files[0].locations[0];
-    const allocation = report.precheck.checks.find((check: { id: string }) => check.id === 'change-composition').groups[0].locations.full.find((range: { path: string; side: string; startLine: number }) =>
-      range.path === (report.diff.full.files[0].oldPath ?? report.diff.full.files[0].newPath) && range.side === location.side && range.startLine === location.startLine);
+    const readResult = readPrChangeReport(fixture.reportPath);
+    assert.equal(readResult.ok, true);
+    const report = readResult.value;
+    const file = report.diff.full.files[0];
+    assert.ok(file);
+    const location = file.locations[0];
+    assert.ok(location);
+    const group = report.precheck.checks.find((check) => check.id === 'change-composition')?.groups?.[0];
+    assert.ok(group);
+    const allocation = group.locations.full.find((range) =>
+      range.path === (file.oldPath ?? file.newPath) && range.side === location.side && range.startLine === location.startLine);
     assert.ok(allocation);
     location.startLine += 10;
     location.endLine += 10;
