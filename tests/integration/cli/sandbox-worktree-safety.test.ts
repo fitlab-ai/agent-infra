@@ -5,6 +5,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
+import { sameFilesystemEntry } from "../../../lib/git/worktree-identity.ts";
 import type { SandboxConfig } from "../../../lib/sandbox/config.ts";
 import "../../../lib/sandbox/constants.ts";
 import { sandboxControlPaths } from "../../../lib/sandbox/workspace-view.ts";
@@ -546,7 +547,7 @@ void test("worktree safety snapshot binds staged, unstaged, and unusual untracke
     assert.equal(staged.status, "dirty");
     assert.ok(staged.snapshot.changes.some((change) => change.path === "tracked.txt" && change.indexStatus === "M"));
 
-    const unusualPath = "line\nbreak.txt";
+    const unusualPath = process.platform === "win32" ? "space and ünicode.txt" : "line\nbreak.txt";
     fs.writeFileSync(path.join(fixture.worktree, unusualPath), "untracked\n", "utf8");
     fs.appendFileSync(path.join(fixture.repo, ".git", "info", "exclude"), "ignored.txt\n", "utf8");
     fs.writeFileSync(path.join(fixture.worktree, "ignored.txt"), "ignored\n", "utf8");
@@ -1300,10 +1301,11 @@ void test("sandbox rm preserves another registered worktree", onPlatforms("linux
     });
 
     assert.equal(fs.existsSync(target), false);
-    assert.equal(
-      git(fixture.repoDir, "worktree", "list", "--porcelain").includes(`worktree ${fs.realpathSync.native(retained)}`),
-      true
-    );
+    const worktreePaths = git(fixture.repoDir, "worktree", "list", "--porcelain", "-z")
+      .split("\0")
+      .filter((field) => field.startsWith("worktree "))
+      .map((field) => field.slice("worktree ".length));
+    assert.ok(worktreePaths.some((candidate) => fs.existsSync(candidate) && sameFilesystemEntry(candidate, retained)));
     assert.equal(git(retained, "rev-parse", "--abbrev-ref", "HEAD"), retainedBranch);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
