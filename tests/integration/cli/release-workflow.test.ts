@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { createTempDir, INTERNAL_CLI_PATH, gitSafeEnv, onPlatforms } from '../../helpers.ts';
 import { collectDemoTranscript, DEMO_PROJECT_PATH, sha256Transcript } from '../../../lib/internal/demo-transcript.ts';
 import { loadNodePty } from '../../../lib/sandbox/clipboard/node-pty.ts';
+import type { releaseSnapshot } from '../../../lib/release/workflow.ts';
 
 type Fixture = { root: string; origin: string; preload: string; tools: string; environment: NodeJS.ProcessEnv };
 
@@ -280,7 +281,7 @@ void test('release-workflow CLI rebuilds inspect phase from observable facts', (
   try {
     const result = runCli(input, 'inspect', '0.8.6');
     assert.equal(result.status, 0, result.stderr);
-    const payload = JSON.parse(result.stdout);
+    const payload = JSON.parse(result.stdout) as { snapshot: ReturnType<typeof releaseSnapshot> };
     assert.equal(payload.snapshot.phase, 'unprepared');
     assert.equal(payload.snapshot.facts.npm, false);
     assert.equal(payload.snapshot.facts.homebrew, false);
@@ -299,7 +300,7 @@ void test('release publish requires an exact local tag and leaves the remote unc
 
     const result = runCli(input, 'publish', '0.8.6');
     assert.equal(result.status, 1);
-    assert.equal(JSON.parse(result.stdout).error.code, 'RELEASE_PHASE_INVALID');
+    assert.equal((JSON.parse(result.stdout) as { error: { code: string } }).error.code, 'RELEASE_PHASE_INVALID');
     assert.equal(remoteSha(input, 'refs/heads/main'), null);
     assert.equal(remoteSha(input, 'refs/tags/v0.8.6'), null);
   } finally {
@@ -334,20 +335,20 @@ void test('post inspect exposes confirmation only for a clean current post commi
     fs.writeFileSync(path.join(input.root, 'package.json'), JSON.stringify({ name: '@acme/widgets', version: '0.8.7-alpha.0' }));
     execFileSync('git', ['commit', '-qam', 'chore: prepare next dev iteration after v0.8.6'], { cwd: input.root });
 
-    const prepared = JSON.parse(runCli(input, 'inspect', '0.8.6').stdout).snapshot;
+    const prepared = (JSON.parse(runCli(input, 'inspect', '0.8.6').stdout) as { snapshot: Extract<ReturnType<typeof releaseSnapshot>, { postConfirmation: unknown }> }).snapshot;
     assert.equal(prepared.phase, 'post-prepared');
     assert.equal(prepared.facts.post.isHead, true);
     assert.match(prepared.postConfirmation.sha256, /^sha256:[0-9a-f]{64}$/);
 
     fs.appendFileSync(path.join(input.root, 'tracked.txt'), 'dirty\n');
-    const dirty = JSON.parse(runCli(input, 'inspect', '0.8.6').stdout).snapshot;
+    const dirty = (JSON.parse(runCli(input, 'inspect', '0.8.6').stdout) as { snapshot: ReturnType<typeof releaseSnapshot> }).snapshot;
     assert.equal(dirty.phase, 'post-prepared');
     assert.equal(Object.hasOwn(dirty, 'postConfirmation'), false);
     fs.writeFileSync(path.join(input.root, 'tracked.txt'), 'initial\n');
 
     fs.appendFileSync(path.join(input.root, 'tracked.txt'), 'later\n');
     execFileSync('git', ['commit', '-qam', 'fix: later change'], { cwd: input.root });
-    const drifted = JSON.parse(runCli(input, 'inspect', '0.8.6').stdout).snapshot;
+    const drifted = (JSON.parse(runCli(input, 'inspect', '0.8.6').stdout) as { snapshot: ReturnType<typeof releaseSnapshot> }).snapshot;
     assert.equal(drifted.facts.post.isHead, false);
     assert.equal(Object.hasOwn(drifted, 'postConfirmation'), false);
   } finally {
@@ -366,7 +367,7 @@ void test('post publish rejects a stale confirmation without changing the remote
 
     const result = runCli(input, 'post-publish', '0.8.6', '--expected-sha256', `sha256:${'0'.repeat(64)}`);
     assert.equal(result.status, 1);
-    assert.equal(JSON.parse(result.stdout).error.code, 'RELEASE_POST_SNAPSHOT_MISMATCH');
+    assert.equal((JSON.parse(result.stdout) as { error: { code: string } }).error.code, 'RELEASE_POST_SNAPSHOT_MISMATCH');
     assert.equal(remoteSha(input, 'refs/heads/main'), baseline);
   } finally {
     cleanup(input);
@@ -389,7 +390,7 @@ void test('post prepare creates a confirmable commit without changing the remote
 
     const prepared = runCli(input, 'post-prepare', '0.8.6');
     assert.equal(prepared.status, 0, `${prepared.stderr}\n${prepared.stdout}`);
-    const snapshot = JSON.parse(prepared.stdout).snapshot;
+    const snapshot = (JSON.parse(prepared.stdout) as { snapshot: Extract<ReturnType<typeof releaseSnapshot>, { postConfirmation: unknown }> }).snapshot;
     assert.equal(snapshot.phase, 'post-prepared');
     assert.match(snapshot.postConfirmation.sha256, /^sha256:[0-9a-f]{64}$/);
     assert.equal(remoteSha(input, 'refs/heads/main'), baseline);
@@ -414,16 +415,16 @@ void test('post publish performs one normal push and complete replay is a no-op'
     fs.writeFileSync(path.join(input.root, 'package.json'), JSON.stringify({ name: '@acme/widgets', version: '0.8.7-alpha.0' }));
     execFileSync('git', ['commit', '-qam', 'chore: prepare next dev iteration after v0.8.6'], { cwd: input.root });
 
-    const prepared = JSON.parse(runCli(input, 'inspect', '0.8.6').stdout).snapshot;
+    const prepared = (JSON.parse(runCli(input, 'inspect', '0.8.6').stdout) as { snapshot: Extract<ReturnType<typeof releaseSnapshot>, { postConfirmation: unknown }> }).snapshot;
     assert.equal(prepared.phase, 'post-prepared');
     const published = runCli(input, 'post-publish', '0.8.6', '--expected-sha256', prepared.postConfirmation.sha256);
     assert.equal(published.status, 0, published.stderr);
-    assert.equal(JSON.parse(published.stdout).snapshot.phase, 'complete');
+    assert.equal((JSON.parse(published.stdout) as { snapshot: ReturnType<typeof releaseSnapshot> }).snapshot.phase, 'complete');
     assert.equal(remoteSha(input, 'refs/heads/main'), execFileSync('git', ['rev-parse', 'HEAD'], { cwd: input.root, encoding: 'utf8' }).trim());
 
     const replayed = runCli(input, 'post-publish', '0.8.6', '--expected-sha256', prepared.postConfirmation.sha256);
     assert.equal(replayed.status, 0, replayed.stderr);
-    assert.equal(JSON.parse(replayed.stdout).status, 'no-op');
+    assert.equal((JSON.parse(replayed.stdout) as { status: string }).status, 'no-op');
   } finally {
     cleanup(input);
   }
@@ -435,7 +436,7 @@ void test('legacy post action fails closed without changing the remote', () => {
     const result = runCli(input, 'post', '0.8.6');
     assert.equal(result.status, 1);
     assert.ok(result.stdout, `${result.stderr}\n${result.stdout}`);
-    assert.equal(JSON.parse(result.stdout).error.code, 'RELEASE_INPUT_INVALID', `${result.stderr}\n${result.stdout}`);
+    assert.equal((JSON.parse(result.stdout) as { error: { code: string } }).error.code, 'RELEASE_INPUT_INVALID', `${result.stderr}\n${result.stdout}`);
     assert.equal(remoteSha(input, 'refs/heads/main'), null);
   } finally {
     cleanup(input);
