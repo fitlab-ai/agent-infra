@@ -65,6 +65,8 @@ import {
 import { validateSandboxControlIdentity } from './control/identity-sentinel.ts';
 import { appendDiagnosticAudit as appendControlDiagnosticAudit } from './control/audit.ts';
 import { inspectSandboxControlContainer } from './control/container-identity.ts';
+import { resolveSandboxHostSigningIdentity, type HostSigningIdentity } from './control/git-sign.ts';
+import { readSandboxSigningState } from './host-signing.ts';
 import {
   SANDBOX_CONTROL_FUTURE_SKEW_MS,
   SANDBOX_CONTROL_STATUS_STALE_MS,
@@ -275,7 +277,17 @@ async function waitForSandboxControlBrokerStatus(params: {
   throw new Error('SANDBOX_CONTROL_BROKER_START_TIMEOUT');
 }
 
-export async function startSandboxControlBroker(repoRoot: string, manifestPath: string): Promise<void> {
+function spawnSandboxControlBroker(repoRoot: string, internalCli: string, manifestPath: string, signingIdentity?: HostSigningIdentity) {
+  const child = spawn(
+    process.execPath,
+    nodeEntryArgs(internalCli, ['sandbox-control', 'serve', '--manifest', manifestPath]),
+    { cwd: repoRoot, detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true }
+  );
+  child.send({ signingIdentity: signingIdentity ?? null });
+  return child;
+}
+
+export async function startSandboxControlBroker(repoRoot: string, manifestPath: string, signingIdentity?: HostSigningIdentity): Promise<void> {
   const directory = path.dirname(fileURLToPath(import.meta.url));
   const extension = path.extname(fileURLToPath(import.meta.url));
   const internalCli = path.resolve(directory, '..', '..', 'bin', `internal-cli${extension}`);
@@ -318,7 +330,7 @@ export async function startSandboxControlBroker(repoRoot: string, manifestPath: 
   let child: ReturnType<typeof spawn>;
   try {
     const currentBroker = fs.existsSync(brokerPath) ? fs.readFileSync(brokerPath, 'utf8') : null;
-    if (currentBroker !== brokerSnapshot) return startSandboxControlBroker(repoRoot, manifestPath);
+    if (currentBroker !== brokerSnapshot) return startSandboxControlBroker(repoRoot, manifestPath, signingIdentity);
     if (brokerSnapshot !== null) {
       replacedBrokerRecord = removePidFileIfMatches(brokerPath, brokerSnapshot);
       if (!replacedBrokerRecord && fs.existsSync(brokerPath)) {
@@ -329,11 +341,7 @@ export async function startSandboxControlBroker(repoRoot: string, manifestPath: 
       appendControlDiagnosticAudit(manifest, 'broker-observed-crash');
       appendControlDiagnosticAudit(manifest, 'broker-restart');
     }
-    child = spawn(
-      process.execPath,
-      nodeEntryArgs(internalCli, ['sandbox-control', 'serve', '--manifest', manifestPath]),
-      { cwd: repoRoot, detached: true, stdio: 'ignore', windowsHide: true }
-    );
+    child = spawnSandboxControlBroker(repoRoot, internalCli, manifestPath, signingIdentity);
   } finally {
     releaseStartup();
   }
@@ -355,8 +363,32 @@ export async function startSandboxControlBroker(repoRoot: string, manifestPath: 
   }
 }
 
+export function resolveRecoverySigningIdentity(params: {
+  config: SandboxConfig;
+  engine: string;
+  branch: string;
+  container: string;
+  workspace: SandboxWorkspaceReference;
+}, resolveIdentity = resolveSandboxHostSigningIdentity): HostSigningIdentity | undefined {
+  const worktrees = worktreeDirCandidates(params.config, params.branch).filter((candidate) => fs.existsSync(path.join(candidate, '.git')));
+  if (worktrees.length !== 1) throw new Error('SANDBOX_CONTROL_WORKTREE_INVALID');
+  const { needsGpg } = readSandboxSigningState(params.config.home, worktrees[0]!, { ...process.env, HOME: params.config.home });
+  if (!needsGpg) return undefined;
+  return resolveIdentity({
+    engine: params.engine, container: params.container, home: params.config.home,
+    labels: {
+      [sandboxLabel(params.config)]: '',
+      [sandboxBranchLabel(params.config)]: params.branch,
+      [sandboxWorkspaceModeLabel(params.config)]: params.workspace.mode,
+      ...(params.workspace.mode === 'task-bound' ? { [sandboxTaskIdLabel(params.config)]: params.workspace.taskId } : {})
+    }
+  });
+}
+
 async function ensureSandboxControlBroker(params: {
   config: SandboxConfig;
+  engine: string;
+  branch: string;
   container: string;
   workspace: SandboxWorkspaceReference;
 }): Promise<void> {
@@ -404,7 +436,11 @@ async function ensureSandboxControlBroker(params: {
     if (error instanceof Error && error.message === 'SANDBOX_CONTROL_BROKER_OWNER_UNAVAILABLE') throw error;
     // A missing, stale, or malformed broker record is replaced below.
   }
-  await startSandboxControlBroker(params.config.repoRoot, control.manifestPath);
+  let signingIdentity: HostSigningIdentity | undefined;
+  try {
+    signingIdentity = resolveRecoverySigningIdentity(params);
+  } catch { /* A missing or untrusted signing identity leaves only signing unavailable. */ }
+  await startSandboxControlBroker(params.config.repoRoot, control.manifestPath, signingIdentity);
 }
 
 function findingKey(finding: SandboxRecoveryFinding): string {
@@ -1455,6 +1491,8 @@ export async function ensureSandboxReady(params: EnsureSandboxReadyParams): Prom
     } else {
       await ensureSandboxControlBroker({
         config: params.config,
+        engine: params.engine,
+        branch: params.branch,
         container: container,
         workspace: params.workspace ?? { mode: 'branch-only' }
       });

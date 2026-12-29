@@ -262,6 +262,9 @@ export function resolveTaskOperation(
 export function resolveDelegatedTaskOperation(args: readonly string[]): TaskOperationDescriptor | null {
   const [operation, ...rest] = args;
   if (operation !== 'client' || !rest[0]) return null;
+  if (rest[0] === 'git-sign' && rest.length === 2 && /^(?:[A-F0-9]{40}|[A-F0-9]{64})$/u.test(rest[1]!)) {
+    return descriptor('internal', 'sandbox-control', 'client', 'conditional', 'progress', 'environment');
+  }
   return resolveTaskOperation('internal', rest[0], rest.slice(1));
 }
 

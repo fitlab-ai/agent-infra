@@ -96,6 +96,7 @@ function appendBrokerAudit(
 
 function operationKey(request: SandboxControlRequest): string | null {
   if (request.family === 'task-create') return 'create';
+  if (request.family === 'git-sign') return 'git-sign';
   try {
     const operation = parseTaskControlOperation(request.family, request.args);
     return operation.family === 'task-lifecycle' ? operation.request.intent : null;
@@ -356,6 +357,7 @@ export function recoveryResponse(
   payload: ReturnType<typeof readSandboxControlPayload> | null,
   terminalResult: ReturnType<typeof readSandboxControlTerminalResult>
 ): SandboxControlResponse | null {
+  if (request.family === 'git-sign') return unknown(request.id);
   const operationName = recoveryOperationKey(request);
   const operation = operationName ? findSandboxControlRecoveryOperation(request.family, operationName) : null;
   if (!operation) return null;
@@ -979,6 +981,12 @@ function acceptAndStartPrepared(
       executionPath: executionPath(manifest, request.id)
     });
     prepared.start(brokerOwns);
+    if (request.family === 'git-sign') {
+      const deadline = setTimeout(() => {
+        try { prepared.terminate(brokerOwns()); } catch { /* Keep the active slot until exit is confirmed. */ }
+      }, 125_000);
+      void prepared.completion.then(() => clearTimeout(deadline), () => clearTimeout(deadline));
+    }
   } catch (error) {
     return { startError: error };
   }
@@ -991,6 +999,7 @@ type SandboxControlServeOptions = {
   bindingCheck?: (manifest: SandboxControlManifest) => string | null;
   prepareExecution?: typeof prepareSandboxControlExecution;
   internalCliPath?: string;
+  signingIdentity?: import('./git-sign.ts').HostSigningIdentity;
 };
 
 function readBrokerStartupInputs(manifestPath: string, options: SandboxControlServeOptions) {
@@ -1398,7 +1407,8 @@ export async function serveSandboxControl(
               return {
                 prepare: () => prepareExecution({
                   manifest, manifestPath, request, requestPath: claimPath,
-                  internalCliPath: options.internalCliPath ?? process.argv[1]!
+                  internalCliPath: options.internalCliPath ?? process.argv[1]!,
+                  signingIdentity: options.signingIdentity
                 }),
                 start: (value: PreparedSandboxControlExecution | null) => {
                   prepared = value;

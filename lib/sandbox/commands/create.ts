@@ -1,6 +1,8 @@
 import fs from 'node:fs';
+import { readSandboxSigningState } from '../host-signing.ts';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import type { ExecFileSyncOptions, StdioOptions } from 'node:child_process';
@@ -10,6 +12,7 @@ import pc from 'picocolors';
 import { listAgentClientAdapters } from '../../agent-clients/registry.ts';
 import type { SandboxAlias } from '../tool-types.ts';
 import { loadConfig } from '../config.ts';
+import { resolveSandboxHostSigningIdentity } from '../control/git-sign.ts';
 import {
   assertValidBranchName,
   containerName,
@@ -153,14 +156,6 @@ type TmpfsSeedPlanEntry = TmpfsSeedEntry & {
   volumeArgs: string[];
 };
 type RuntimeCheck = { name: string; cmd: string[] };
-type GpgCache = { pub: Buffer; sec: Buffer } | null;
-type ExecSyncOptions = ExecFileSyncOptions & {
-  input?: Buffer | string;
-  env?: NodeJS.ProcessEnv;
-  stdio?: StdioOptions;
-  encoding?: BufferEncoding;
-};
-type ExecSyncFn = (cmd: string, args: string[], options?: ExecSyncOptions) => Buffer | string;
 type EngineExecFn = (engine: string, cmd: string, args: string[], opts?: ExecFileSyncOptions) => Buffer | string;
 type EngineRunFn = (engine: string, cmd: string, args: string[], opts?: { cwd?: string; env?: NodeJS.ProcessEnv }) => string;
 type EngineRunSafeFn = (engine: string, cmd: string, args: string[], opts?: { cwd?: string; env?: NodeJS.ProcessEnv; stdio?: StdioOptions }) => string;
@@ -472,84 +467,6 @@ export function prepareHostShellConfig({
   return { hostDir, mounts };
 }
 
-function validateGpgCacheHome(home: string, uid: number): string {
-  const resolvedHome = fs.realpathSync.native(path.resolve(home));
-  const root = path.parse(resolvedHome).root;
-  const rootStat = fs.lstatSync(root);
-  if (!rootStat.isDirectory() || (rootStat.uid !== 0 && rootStat.uid !== uid)
-    || (rootStat.mode & 0o022) !== 0) throw new Error('Unsafe GPG cache root');
-  let current = root;
-  for (const segment of path.relative(root, resolvedHome).split(path.sep).filter(Boolean)) {
-    current = path.join(current, segment);
-    const stat = fs.lstatSync(current);
-    const trustedSticky = stat.uid === 0 && (stat.mode & 0o1000) !== 0;
-    if (!stat.isDirectory() || (stat.uid !== 0 && stat.uid !== uid)
-      || ((stat.mode & 0o022) !== 0 && !trustedSticky)) throw new Error('Unsafe GPG cache ancestor');
-  }
-  if (fs.lstatSync(resolvedHome).uid !== uid) throw new Error('GPG cache home owner mismatch');
-  return resolvedHome;
-}
-
-function secureGpgCacheDirectory(home: string, project: string, create: boolean): string {
-  if (process.platform === 'win32' || typeof process.getuid !== 'function' || !fs.constants.O_NOFOLLOW
-    || !project || project === '.' || project === '..' || /[\\/]/.test(project)) {
-    throw new Error('GPG cache protection unavailable');
-  }
-  const uid = process.getuid();
-  let current = validateGpgCacheHome(home, uid);
-  for (const segment of ['.agent-infra', 'gpg-cache', project]) {
-    current = path.join(current, segment);
-    if (create && !fs.existsSync(current)) fs.mkdirSync(current, { mode: 0o700 });
-    const stat = fs.lstatSync(current);
-    if (!stat.isDirectory() || stat.uid !== uid || (stat.mode & 0o022) !== 0) {
-      throw new Error('Unsafe GPG cache directory');
-    }
-  }
-  if ((fs.lstatSync(current).mode & 0o077) !== 0) throw new Error('GPG cache directory is not private');
-  return current;
-}
-
-function openSecureGpgCacheFile(file: string): number {
-  const before = fs.lstatSync(file);
-  if (!before.isFile() || before.isSymbolicLink() || before.uid !== process.getuid!()
-    || (before.mode & 0o077) !== 0 || before.nlink !== 1) throw new Error('Unsafe GPG cache file');
-  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
-  try {
-    const opened = fs.fstatSync(fd);
-    if (!opened.isFile() || opened.uid !== before.uid || opened.dev !== before.dev || opened.ino !== before.ino
-      || (opened.mode & 0o077) !== 0 || opened.nlink !== 1) throw new Error('GPG cache file changed');
-    return fd;
-  } catch (error) {
-    fs.closeSync(fd);
-    throw error;
-  }
-}
-
-function readSecureGpgCacheFile(file: string): Buffer {
-  const fd = openSecureGpgCacheFile(file);
-  try {
-    const before = fs.fstatSync(fd, { bigint: true });
-    const bytes = fs.readFileSync(fd);
-    const after = fs.fstatSync(fd, { bigint: true });
-    const current = fs.lstatSync(file, { bigint: true });
-    if (before.dev !== after.dev || before.ino !== after.ino || before.size !== after.size
-      || before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs
-      || current.dev !== after.dev || current.ino !== after.ino) throw new Error('GPG cache file changed');
-    return bytes;
-  } finally {
-    fs.closeSync(fd);
-  }
-}
-
-function normalizeSigningKey(signingKey: unknown): string | null {
-  if (typeof signingKey !== 'string') {
-    return null;
-  }
-
-  const trimmed = signingKey.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
 function normalizeWorktreePath(worktreePath: string): string {
   if (!worktreePath) {
     return '';
@@ -569,309 +486,6 @@ function normalizeWorktreePath(worktreePath: string): string {
     const normalized = path.resolve(hostPath);
     return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
   }
-}
-
-function readEffectiveGpgProgram(read: (args: string[]) => string | null): { program: string | null; configured: boolean } {
-  const entries = read(['--null', '--get-regexp', '^gpg\\.(program|openpgp\\.program)$']);
-  const programs = entries?.split('\0').filter(Boolean).map((entry) => {
-    const newline = entry.indexOf('\n');
-    if (newline < 0) throw new Error('Invalid Git signing program configuration');
-    return entry.slice(newline + 1);
-  }) ?? [];
-  const program = programs.length ? programs[programs.length - 1]! : null;
-  if (program !== null && program.trim() === '') throw new Error('Empty Git signing program');
-  return { program, configured: entries !== null };
-}
-
-export function readHostSigningConfig(
-  home: string,
-  repoPath: string,
-  env: NodeJS.ProcessEnv = { ...process.env, HOME: home },
-  execFn: ExecSyncFn = execFileSync
-): { commitSign: boolean; tagSign: boolean; format: string; signingKey: string | null; program: string | null; configured: boolean; manualGpg: boolean } {
-  const gitEnv = { ...env };
-  for (const key of Object.keys(gitEnv)) {
-    if (key.toUpperCase() === 'GIT_CONFIG') delete gitEnv[key];
-  }
-  const read = (args: string[]): string | null => {
-    try {
-      return execFn('git', ['-C', repoPath, 'config', '--includes', ...args], {
-        encoding: 'utf8', env: gitEnv, stdio: ['ignore', 'pipe', 'pipe']
-      }).toString();
-    } catch (error) {
-      if (typeof error === 'object' && error !== null && 'status' in error && error.status === 1) return null;
-      throw error;
-    }
-  };
-  const commitValue = read(['--type=bool', '--get', 'commit.gpgsign']);
-  const tagValue = read(['--type=bool', '--get', 'tag.gpgsign']);
-  const formatValue = read(['--get', 'gpg.format']);
-  const keyValue = read(['--get', 'user.signingkey']);
-  const commitSign = (commitValue ?? 'false').trim() === 'true';
-  const tagSign = (tagValue ?? 'false').trim() === 'true';
-  const format = (formatValue ?? 'openpgp').trim();
-  if (!format) throw new Error('Git signing format is empty');
-  const signingKey = normalizeSigningKey(keyValue);
-  if (keyValue !== null && signingKey === null) throw new Error('Git signing key is empty');
-  const { program, configured: programConfigured } = readEffectiveGpgProgram(read);
-  const configured = [commitValue, tagValue, formatValue, keyValue].some((value) => value !== null) || programConfigured;
-  const manualGpg = commitValue === null && tagValue === null && programConfigured && signingKey !== null;
-  return { commitSign, tagSign, format, signingKey, program, configured, manualGpg };
-}
-
-function hostGpgCandidates(name: string, executable: string, gitExecPath: string, env: NodeJS.ProcessEnv, repoPath: string): string[] {
-  const pathValue = process.platform === 'win32'
-    ? env[Object.keys(env).sort().find((key) => key.toUpperCase() === 'PATH') ?? 'PATH']
-    : env.PATH;
-  return /[\\/]/.test(executable)
-    ? [path.resolve(repoPath, executable)]
-    : [
-      path.resolve(gitExecPath, executable),
-      ...(process.platform === 'win32' && /^gpg(?:\.exe)?$/i.test(name)
-        ? [path.resolve(gitExecPath, '..', '..', '..', 'usr', 'bin', executable)] : []),
-      ...(pathValue ?? '').split(path.delimiter).map((directory) => path.resolve(repoPath, directory || '.', executable))
-    ];
-}
-
-export function resolveHostGpgProgram(program: string | null, env: NodeJS.ProcessEnv, execFn: ExecSyncFn = execFileSync, repoPath = process.cwd()): string {
-  const name = program ?? 'gpg';
-  const executable = process.platform === 'win32' && !path.extname(name) ? `${name}.exe` : name;
-  const gitExecPath = execFn('git', ['-C', repoPath, '--exec-path'], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
-  if (!gitExecPath) throw new Error('Unable to determine the Git executable path');
-  for (const candidate of hostGpgCandidates(name, executable, gitExecPath, env, repoPath)) {
-    try {
-      fs.accessSync(candidate, fs.constants.X_OK);
-      if (!fs.statSync(candidate).isFile()) continue;
-      return candidate;
-    } catch { /* Try the next location in Git's search path. */ }
-  }
-  throw new Error('Unable to find the Git OpenPGP signing program');
-}
-
-export function readHostSigningState(home: string, repoPath: string, project: string, env: NodeJS.ProcessEnv, execFn: ExecSyncFn = execFileSync): {
-  signing: ReturnType<typeof readHostSigningConfig>; needsGpg: boolean; gpgProgram: string; cachedGpg: GpgCache;
-} {
-  const signing = readHostSigningConfig(home, repoPath, env, execFn);
-  const needsGpg = signing.format === 'openpgp' && (signing.commitSign || signing.tagSign || signing.manualGpg);
-  if (!needsGpg) return { signing, needsGpg, gpgProgram: 'gpg', cachedGpg: null };
-  const gpgProgram = resolveHostGpgProgram(signing.program, env, execFn, repoPath);
-  return {
-    signing, needsGpg, gpgProgram,
-    cachedGpg: readGpgCache(home, project, execFn, signing.signingKey, gpgProgram, repoPath)
-  };
-}
-
-export function currentKeyringFingerprint(home: string, execFn: ExecSyncFn = execFileSync, program = 'gpg', cwd?: string): string | null {
-  const hostEnv = { ...process.env, HOME: home };
-  try {
-    let programIdentity = program;
-    if (path.isAbsolute(program)) {
-      const stat = fs.statSync(program, { bigint: true });
-      programIdentity += `\0${fs.realpathSync.native(program)}\0${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}`;
-    }
-    const keyring = execFn(program, ['--list-secret-keys', '--with-colons'], {
-      encoding: 'utf8',
-      env: hostEnv,
-      cwd,
-      stdio: ['ignore', 'pipe', 'pipe']
-    });
-    const keyringText = keyring.toString();
-    if (!keyringText || keyringText.trim().length === 0) {
-      return null;
-    }
-    return createHash('sha256').update(programIdentity).update('\0').update(keyringText).digest('hex');
-  } catch {
-    return null;
-  }
-}
-
-export function readGpgCache(
-  home: string,
-  project: string,
-  execFn: ExecSyncFn = execFileSync,
-  signingKey: string | null = null,
-  program = 'gpg',
-  cwd?: string
-): GpgCache {
-  // Node's POSIX mode bits do not establish owner-only access on NTFS.
-  if (process.platform === 'win32') return null;
-  try {
-    const cacheDir = secureGpgCacheDirectory(home, project, false);
-    const pubPath = path.join(cacheDir, 'public.asc');
-    const secPath = path.join(cacheDir, 'secret.asc');
-    const statePath = path.join(cacheDir, 'state.json');
-    const state = JSON.parse(readSecureGpgCacheFile(statePath).toString('utf8')) as {
-      fingerprint?: unknown; signingKey?: unknown; publicSha256?: unknown; secretSha256?: unknown;
-    };
-    if (typeof state?.fingerprint !== 'string' || state.fingerprint.length === 0) {
-      return null;
-    }
-    if (normalizeSigningKey(state.signingKey) !== normalizeSigningKey(signingKey)) {
-      return null;
-    }
-
-    const currentFingerprint = currentKeyringFingerprint(home, execFn, program, cwd);
-    if (currentFingerprint !== state.fingerprint) {
-      return null;
-    }
-
-    const pub = readSecureGpgCacheFile(pubPath);
-    const sec = readSecureGpgCacheFile(secPath);
-    if (pub.length === 0 || sec.length === 0
-      || createHash('sha256').update(pub).digest('hex') !== state.publicSha256
-      || createHash('sha256').update(sec).digest('hex') !== state.secretSha256) {
-      return null;
-    }
-
-    return { pub, sec };
-  } catch {
-    return null;
-  }
-}
-
-export function writeGpgCache(
-  home: string,
-  project: string,
-  pub: Buffer | string,
-  sec: Buffer | string,
-  fingerprint: string | null,
-  signingKey: string | null = null
-): boolean {
-  // Do not persist a secret where owner-only access cannot be verified.
-  if (process.platform === 'win32') return false;
-  if (!fingerprint) {
-    return false;
-  }
-
-  try {
-    const cacheDir = secureGpgCacheDirectory(home, project, true);
-    for (const name of ['public.asc', 'secret.asc', 'state.json']) {
-      const file = path.join(cacheDir, name);
-      if (fs.lstatSync(file, { throwIfNoEntry: false })) {
-        const fd = openSecureGpgCacheFile(file);
-        fs.closeSync(fd);
-      }
-    }
-    const state: { fingerprint: string; signingKey?: string; publicSha256: string; secretSha256: string } = {
-      fingerprint,
-      publicSha256: createHash('sha256').update(pub).digest('hex'),
-      secretSha256: createHash('sha256').update(sec).digest('hex')
-    };
-    const normalizedSigningKey = normalizeSigningKey(signingKey);
-    if (normalizedSigningKey) {
-      state.signingKey = normalizedSigningKey;
-    }
-
-    const tempDir = fs.mkdtempSync(path.join(cacheDir, '.pending-'));
-    try {
-      fs.writeFileSync(path.join(tempDir, 'public.asc'), pub, { mode: 0o600, flag: 'wx' });
-      fs.writeFileSync(path.join(tempDir, 'secret.asc'), sec, { mode: 0o600, flag: 'wx' });
-      fs.writeFileSync(path.join(tempDir, 'state.json'), `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
-      for (const name of ['public.asc', 'secret.asc', 'state.json']) {
-        fs.renameSync(path.join(tempDir, name), path.join(cacheDir, name));
-      }
-    } finally {
-      fs.rmSync(tempDir, { recursive: true, force: true });
-    }
-
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-type SyncGpgOptions = {
-  cachedOverride?: GpgCache;
-  repoPath?: string | null;
-  signingKey?: string | null;
-  gpgProgram?: string;
-  dockerExecFn?: ExecSyncFn;
-  dockerRunSafeFn?: DirectRunSafeFn;
-};
-
-function requireSigningKey(value: string | null | undefined): string | null {
-  if (value === undefined) throw new Error('Git signing key state is unavailable');
-  const signingKey = normalizeSigningKey(value);
-  if (value !== null && signingKey === null) throw new Error('Git signing key is empty');
-  return signingKey;
-}
-
-export function syncGpgKeys(
-  container: string,
-  home: string,
-  project: string,
-  execFn: ExecSyncFn = execFileSync,
-  runSafeFn: DirectRunSafeFn = runSafe,
-  options: SyncGpgOptions = {}
-): boolean {
-  const {
-    repoPath = null,
-    gpgProgram = 'gpg',
-    dockerExecFn = execFn,
-    dockerRunSafeFn = runSafeFn
-  } = options;
-  const hostEnv = { ...process.env, HOME: home };
-  const cached = options.cachedOverride ?? null;
-  const signingKey = requireSigningKey(options.signingKey);
-  let pubKeys = cached?.pub ?? null;
-  let secKeys = cached?.sec ?? null;
-
-  const exportAndCacheKeys = (): boolean => {
-    const exportArgs = signingKey ? ['--export', '--', signingKey] : ['--export'];
-    const exportSecretArgs = signingKey
-      ? ['--export-secret-keys', '--', signingKey]
-      : ['--export-secret-keys'];
-
-    pubKeys = Buffer.from(execFn(gpgProgram, exportArgs, {
-      env: hostEnv,
-      cwd: repoPath ?? undefined,
-      stdio: ['ignore', 'pipe', 'pipe']
-    }));
-    if (!pubKeys || pubKeys.length === 0) {
-      return false;
-    }
-
-    secKeys = Buffer.from(execFn(gpgProgram, exportSecretArgs, {
-      env: hostEnv,
-      cwd: repoPath ?? undefined,
-      stdio: ['ignore', 'pipe', 'pipe']
-    }));
-    if (!secKeys || secKeys.length === 0) {
-      return false;
-    }
-
-    const fingerprint = process.platform === 'win32'
-      ? null
-      : currentKeyringFingerprint(home, execFn, gpgProgram, repoPath ?? undefined);
-    if (fingerprint) {
-      const written = writeGpgCache(home, project, pubKeys, secKeys, fingerprint, signingKey);
-      if (!written) {
-        process.stderr.write(
-          'Warning: failed to cache GPG keys; next sandbox create may prompt again.\n'
-        );
-      }
-    }
-
-    return true;
-  };
-  if (!cached && !exportAndCacheKeys()) {
-    return false;
-  }
-
-  const importKeys = (): void => {
-    dockerExecFn('docker', ['exec', '-i', container, 'gpg', '--import'], {
-      input: pubKeys ?? undefined,
-      stdio: ['pipe', 'pipe', 'pipe']
-    });
-    dockerExecFn('docker', ['exec', '-i', container, 'gpg', '--batch', '--import'], {
-      input: secKeys ?? undefined,
-      stdio: ['pipe', 'pipe', 'pipe']
-    });
-  };
-  importKeys();
-
-  dockerRunSafeFn('docker', ['exec', container, 'gpgconf', '--launch', 'gpg-agent'], { stdio: ['ignore', 'pipe', 'pipe'] });
-  return true;
 }
 
 // Docker `--env-file` parsing has no quoting/escaping support and treats
@@ -1189,6 +803,57 @@ function readProjectInitCommandDigest(controlRoot: string): string | null {
 
 function writeProjectInitCommandDigest(controlRoot: string, commandSha256: string): void {
   atomicWriteJson(path.join(controlRoot, 'project-init.json'), { version: 1, commandSha256 });
+}
+
+function prepareSandboxGitSigning(options: {
+  needsGpg: boolean;
+  engine: string;
+  container: string;
+  containerIdentity: { id: string; labels: Record<string, string> };
+  home: string;
+  worktree: string;
+  hostDir: string;
+  signing: ReturnType<typeof readSandboxSigningState>['signing'];
+}) {
+  const { needsGpg, engine, container, containerIdentity, home, worktree, hostDir, signing } = options;
+  if (!needsGpg) return undefined;
+  const identity = resolveSandboxHostSigningIdentity({
+    engine, container: containerIdentity.id, labels: containerIdentity.labels, home
+  });
+  if ((signing.signingKey !== identity.configuredKey && signing.signingKey !== identity.fingerprint)
+    || signing.program !== identity.configuredProgram) {
+    throw new Error('Repository signing configuration conflicts with trusted host configuration');
+  }
+  let selectedConfig = '';
+  try {
+    selectedConfig = execFileSync('git', ['-C', worktree, 'config', '--includes', '--show-scope', '--null', '--get-regexp', '^(user\\.signingkey|gpg\\.(program|openpgp\\.program))$'], {
+      env: identity.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']
+    });
+  } catch (error) {
+    if ((error as { status?: number }).status !== 1) throw error;
+  }
+  const fields = selectedConfig.split('\0').filter(Boolean);
+  if (fields.length % 2 !== 0) throw new Error('Invalid repository signing configuration');
+  for (let index = 0; index < fields.length; index += 2) {
+    if (fields[index] !== 'local' && fields[index] !== 'worktree') continue;
+    const entry = fields[index + 1]!;
+    const separator = entry.indexOf('\n');
+    if (separator < 0 || entry.slice(0, separator) !== 'user.signingkey' || entry.slice(separator + 1) !== identity.fingerprint) {
+      throw new Error('Repository signing configuration conflicts with trusted host configuration');
+    }
+  }
+  const publicKey = execFileSync(identity.program, ['--homedir', identity.home, '--export', '--', identity.fingerprint], {
+    env: identity.env, stdio: ['ignore', 'pipe', 'pipe']
+  });
+  if (!publicKey.length) throw new Error('Unable to export the selected public signing key');
+  execEngine(engine, 'docker', ['exec', '-i', container, 'gpg', '--batch', '--import'], {
+    input: publicKey, stdio: ['pipe', 'pipe', 'pipe']
+  });
+  const adapter = path.join(hostDir, 'sandbox-gpg.sh');
+  fs.copyFileSync(fileURLToPath(new URL('../runtimes/sandbox-gpg.sh', import.meta.url)), adapter);
+  fs.chmodSync(adapter, 0o755);
+  fs.appendFileSync(path.join(hostDir, '.gitconfig'), `\n[user]\n\tsigningkey = ${identity.fingerprint}\n[gpg "openpgp"]\n\tprogram = ${CONTAINER_SHELL_CONFIG_MOUNT}/sandbox-gpg.sh\n[commit]\n\tgpgsign = ${signing.commitSign}\n[tag]\n\tgpgsign = ${signing.tagSign}\n`);
+  return identity;
 }
 
 export async function create(
@@ -1712,10 +1377,7 @@ export async function create(
           };
           prepareDiscovery();
 
-          const { signing, needsGpg, gpgProgram, cachedGpg } = readHostSigningState(
-            effectiveConfig.home, worktree, effectiveConfig.project, { ...process.env, HOME: effectiveConfig.home }
-          );
-          const signingKey = signing.signingKey;
+          const { signing, needsGpg } = readSandboxSigningState(effectiveConfig.home, worktree, { ...process.env, HOME: effectiveConfig.home });
           const proxyEntries = values['inherit-proxy'] ? collectHostProxyEntries(process.env) : [];
           const envFile = buildContainerEnvFile(effectiveResolvedTools, engine, undefined, {
             additionalEntries: proxyEntries
@@ -2041,48 +1703,13 @@ export async function create(
               // `ln -sf` is idempotent for the default image.
               ensureShellConfigSymlinks(engine, container);
 
-              const prepareSigning = (): void => {
-                if (needsGpg) {
-                  message(
-                    cachedGpg
-                      ? 'Syncing GPG keys from cache...'
-                      : 'Syncing GPG keys (you may be prompted for your passphrase)...'
-                  );
-                  try {
-                    if (!syncGpgKeys(
-                      container,
-                      effectiveConfig.home,
-                      effectiveConfig.project,
-                      undefined,
-                      undefined,
-                      {
-                        cachedOverride: cachedGpg,
-                        repoPath: worktree,
-                        signingKey,
-                        gpgProgram,
-                        dockerExecFn: (cmd: string, args: string[], opts?: ExecSyncOptions) => execEngine(engine, cmd, args, opts),
-                        dockerRunSafeFn: (cmd: string, args: string[], opts?: { cwd?: string }) => runSafeEngine(engine, cmd, args, opts)
-                      }
-                    )) {
-                      throw new Error('GPG key sync failed');
-                    }
-                    writeSanitizedGitconfig({
-                      home: effectiveConfig.home,
-                      hostConfigDir: hostShellConfig.hostDir,
-                      stripGpg: false,
-                      repoRoot: effectiveConfig.repoRoot
-                    });
-                  } catch (error) {
-                    throw new Error('Unable to synchronize the selected signing key', { cause: error });
-                  }
-                }
-              };
-              prepareSigning();
-
-
               finalizeSandboxControlManifest(control, containerIdentity);
+              const hostSigningIdentity = prepareSandboxGitSigning({
+                needsGpg, engine, container, containerIdentity, home: effectiveConfig.home,
+                worktree, hostDir: hostShellConfig.hostDir, signing
+              });
               replacementLease.clearQuiescing();
-              await startSandboxControlBroker(effectiveConfig.repoRoot, control.manifestPath);
+              await startSandboxControlBroker(effectiveConfig.repoRoot, control.manifestPath, hostSigningIdentity);
               containerPublished = true;
               if (replacementCutover) {
                 commitSandboxControlReplacement(control.root, replacementLease);

@@ -10,7 +10,7 @@ export const SANDBOX_CONTROL_MAX_TERMINAL_RECORD_BYTES = 1024 * 1024;
 export const SANDBOX_CONTROL_RESERVATION_BYTES = SANDBOX_CONTROL_MAX_TERMINAL_RECORD_BYTES + 4 * 1024;
 export const SANDBOX_CONTROL_STATUS_STALE_MS = 1_500;
 export const SANDBOX_CONTROL_FUTURE_SKEW_MS = 1_000;
-export const SANDBOX_CONTROL_FAMILIES = ['task-lifecycle', 'task-create'] as const;
+export const SANDBOX_CONTROL_FAMILIES = ['task-lifecycle', 'task-create', 'git-sign'] as const;
 export type SandboxControlTimingPolicy = Readonly<{
   controlTickMs: number;
   parkedBindingInitialMs: number;
@@ -49,6 +49,7 @@ export type SandboxControlExecutorGateV2 = Readonly<{
   nonce: string;
   owner: SandboxControlBrokerOwner;
   requestId: string;
+  signingIdentity?: import('./git-sign.ts').HostSigningIdentity;
 }>;
 type RequestBase = Readonly<{ version: 5; id: string }>;
 export type SandboxTaskCommandRequest = RequestBase & Readonly<{
@@ -57,7 +58,8 @@ export type SandboxTaskCommandRequest = RequestBase & Readonly<{
 export type SandboxTaskCreateRequest = RequestBase & Readonly<{
   family: 'task-create'; candidate: TaskCreateCandidateV1;
 }>;
-export type SandboxControlRequest = SandboxTaskCommandRequest | SandboxTaskCreateRequest;
+export type SandboxGitSignRequest = RequestBase & Readonly<{ family: 'git-sign'; fingerprint: string; data: string }>;
+export type SandboxControlRequest = SandboxTaskCommandRequest | SandboxTaskCreateRequest | SandboxGitSignRequest;
 export type SandboxControlError = Readonly<{ code: string; message: string; retryable: boolean }>;
 export type SandboxControlResultEvidence = Readonly<{
   version: 1;
@@ -262,6 +264,17 @@ function isTaskCommandRequestShape(
     && Array.isArray(request.args) && request.args.every((arg) => typeof arg === 'string');
 }
 
+function validateGitSignRequest(request: Record<string, unknown>): SandboxGitSignRequest {
+  if (!hasRequestKeys(request, ['data', 'family', 'fingerprint', 'id', 'version'])
+    || typeof request.fingerprint !== 'string' || !/^(?:[A-F0-9]{40}|[A-F0-9]{64})$/u.test(request.fingerprint)
+    || typeof request.data !== 'string'
+    || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(request.data)
+    || Buffer.from(request.data, 'base64').toString('base64') !== request.data) {
+    fail('SANDBOX_CONTROL_REQUEST_INVALID', 'git-sign request schema is invalid');
+  }
+  return request as SandboxGitSignRequest;
+}
+
 export function validateSandboxControlRequest(
   value: unknown,
   manifest: SandboxControlManifest
@@ -273,6 +286,9 @@ export function validateSandboxControlRequest(
   if (!validRequestHeader(request)) fail('SANDBOX_CONTROL_REQUEST_INVALID', 'request schema or authorization is invalid');
   if (Buffer.byteLength(JSON.stringify(request), 'utf8') > SANDBOX_CONTROL_MAX_BYTES) {
     fail('SANDBOX_CONTROL_REQUEST_TOO_LARGE', 'request exceeds the control limit');
+  }
+  if (request.family === 'git-sign') {
+    return validateGitSignRequest(request);
   }
   if (request.family === 'task-create') {
     if (!isTaskCreateRequestShape(request)) {
@@ -296,7 +312,7 @@ export function validateSandboxControlRequest(
 }
 
 export function bindSandboxControlTask(request: SandboxControlRequest, taskId: string): string[] {
-  if (request.family === 'task-create') {
+  if (request.family !== 'task-lifecycle') {
     fail('SANDBOX_CONTROL_REQUEST_INVALID', `${request.family} requests do not bind a current task`);
   }
   if (request.args.length === 0) fail('SANDBOX_CONTROL_REQUEST_INVALID', 'command arguments are required');

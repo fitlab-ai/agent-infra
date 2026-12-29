@@ -24,10 +24,6 @@ type EnvFileResult = {
   dockerArgs: string[];
   cleanup(): void;
 };
-type GpgCache = {
-  pub: Buffer;
-  sec: Buffer;
-};
 type ExecFn = (cmd: string, args: string[], options?: CommandOptions) => string | Buffer | void;
 type EngineExecFn = (engine: string, cmd: string, args: string[], options?: CommandOptions) => string | Buffer | void;
 type RunSafeFn = (cmd: string, args: string[]) => string;
@@ -54,11 +50,7 @@ type SandboxCreateModule = {
   detectGpgConfig(content: string): boolean;
   sanitizeGitConfig(content: string, home: string, options?: Record<string, unknown>): string;
   writeSanitizedGitconfig(config: Record<string, unknown>): string;
-  syncGpgKeys(container: string, home: string, project: string, execFn: ExecFn, runSafeFn: RunSafeFn, options?: Record<string, unknown>): boolean;
-  currentKeyringFingerprint(home: string, execFn: ExecFn): string | null;
   getGitSigningKey(options: Record<string, unknown>): string | null;
-  readGpgCache(home: string, project: string, fingerprintFn: ExecFn, signingKey?: string): GpgCache | null;
-  writeGpgCache(home: string, project: string, pub: Buffer, sec: Buffer, fingerprint: string, signingKey?: string): boolean;
 };
 
 const managedGitHubConfig = [

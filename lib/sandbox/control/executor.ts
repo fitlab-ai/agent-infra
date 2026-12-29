@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { signWithHostGpg, type HostSigningIdentity } from './git-sign.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -114,6 +115,7 @@ export async function prepareSandboxControlExecution(params: {
   request: SandboxControlRequest;
   requestPath: string;
   internalCliPath: string;
+  signingIdentity?: HostSigningIdentity;
 }): Promise<PreparedSandboxControlExecution> {
   const nonce = randomUUID();
   const child = spawn(
@@ -172,7 +174,8 @@ export async function prepareSandboxControlExecution(params: {
         version: 2,
         nonce,
         owner: gateOwner,
-        requestId: params.request.id
+        requestId: params.request.id,
+        ...(params.request.family === 'git-sign' && params.signingIdentity ? { signingIdentity: params.signingIdentity } : {})
       } satisfies SandboxControlExecutorGateV2);
     },
     completion,
@@ -194,23 +197,24 @@ function validGateOwner(owner: Partial<BrokerOwner> | null | undefined): boolean
     || typeof owner.token !== 'string' || typeof owner.generation !== 'string');
 }
 
-function validateGateMessage(message: unknown, nonce: string): Readonly<{ owner: BrokerOwner; requestId: string }> | null {
+function validateGateMessage(message: unknown, nonce: string): Readonly<{ owner: BrokerOwner; requestId: string; signingIdentity?: HostSigningIdentity }> | null {
   const value = message as {
     version?: unknown;
     nonce?: unknown;
     owner?: Partial<BrokerOwner> | null;
     requestId?: unknown;
+    signingIdentity?: HostSigningIdentity;
   } | null;
   const owner = value?.owner;
-  if (!value || Object.keys(value).sort().join(',') !== 'nonce,owner,requestId,version'
+  if (!value || !['nonce,owner,requestId,version', 'nonce,owner,requestId,signingIdentity,version'].includes(Object.keys(value).sort().join(','))
     || value.version !== 2 || value.nonce !== nonce || !validGateOwner(owner)) {
     return null;
   }
   if (typeof value.requestId !== 'string') return null;
-  return { owner: owner as BrokerOwner, requestId: value.requestId };
+  return { owner: owner as BrokerOwner, requestId: value.requestId, signingIdentity: value.signingIdentity };
 }
 
-function waitForGate(nonce: string, timeoutMs = 2_000): Promise<Readonly<{ owner: BrokerOwner; requestId: string }>> {
+function waitForGate(nonce: string, timeoutMs = 2_000): Promise<Readonly<{ owner: BrokerOwner; requestId: string; signingIdentity?: HostSigningIdentity }>> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('SANDBOX_CONTROL_EXECUTOR_GATE_TIMEOUT')), timeoutMs);
     const onDisconnect = () => {
@@ -260,7 +264,14 @@ function taskCreateExecutionFailure(requestId: string, code: string, message: st
 
 type ExecuteRequestOptions = Readonly<{
   createTask?: typeof createTask;
+  signingIdentity?: HostSigningIdentity;
 }>;
+
+function executeGitSign(request: Extract<SandboxControlRequest, { family: 'git-sign' }>, identity?: HostSigningIdentity) {
+  if (!identity) return { exitCode: 1, stdout: '', stderr: 'SANDBOX_CONTROL_COMMAND_DENIED: git-sign is not configured\n' };
+  if (request.fingerprint !== identity.fingerprint) return { exitCode: 1, stdout: '', stderr: 'SANDBOX_CONTROL_SIGNING_IDENTITY_MISMATCH: Git signing fingerprint does not match the host identity\n' };
+  return signWithHostGpg(identity, Buffer.from(request.data, 'base64'));
+}
 
 async function executeRequestInner(
   manifest: SandboxControlManifest,
@@ -281,6 +292,9 @@ async function executeRequestInner(
       const code = /^([A-Z][A-Z0-9_]+)/u.exec(detail)?.[1] ?? 'TASK_CREATE_EXECUTION_FAILED';
       return taskCreateExecutionFailure(request.id, code, detail);
     }
+  }
+  if (request.family === 'git-sign') {
+    return executeGitSign(request, options.signingIdentity);
   }
   const boundArgs = bindSandboxControlTask(request, manifest.taskId!);
   let operation: TaskControlOperation;
@@ -416,7 +430,7 @@ export async function runSandboxControlExecutor(requestPath: string, nonce: stri
     writeSandboxControlTransition(manifest, { requestId: request.id, phase: 'started-committed' });
     const execution = readJsonExecution(executionPath(manifest, request.id));
     atomicWriteJson(executionPath(manifest, request.id), { ...execution, phase: 'running', updatedAt: Date.now() });
-    result = await executeRequest(manifest, manifestPath, request);
+    result = await executeRequest(manifest, manifestPath, request, { signingIdentity: gate.signingIdentity });
   } catch (error) {
     appendExecutorAudit(manifest, 'executor-authority-or-dispatch-failed', {
       ...requestAuditFields(manifest, request),

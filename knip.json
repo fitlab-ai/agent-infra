@@ -1,6 +1,6 @@
 {
   "ignoreExportsUsedInFile": true,
-  "ignoreBinaries": ["agent-infra", "mkfifo"],
+  "ignoreBinaries": ["agent-infra", "gpg", "gpgconf", "mkfifo"],
   "workspaces": {
     ".": {
       "entry": [
