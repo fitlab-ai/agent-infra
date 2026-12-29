@@ -352,13 +352,13 @@ cp "$TEST_SOURCE_GIF" assets/demo-init.webm
       "utf8"
     );
     fs.chmodSync(path.join(unsafeRepoDir, "bin", "vhs"), 0o755);
-    const result = spawnSync("/bin/sh", ["scripts/demo-regen.sh"], {
+    const result = spawnSync("sh", ["scripts/demo-regen.sh"], {
       cwd: unsafeRepoDir,
       encoding: "utf8",
       env: {
-        ...fixture.env,
-        PATH: [path.join(unsafeRepoDir, "bin"), process.env.PATH, "/usr/bin", "/bin"].filter(Boolean).join(path.delimiter),
+        ...envWithPrependedPath(process.env, path.join(unsafeRepoDir, "bin")),
         TEST_CAPTURE_TAPE: path.join(unsafeRepoDir, "captured.tape"),
+        TEST_CAPTURE_AI_OUT: fixture.env.TEST_CAPTURE_AI_OUT,
         TEST_SOURCE_GIF: path.join(unsafeRepoDir, "source.gif")
       }
     });
