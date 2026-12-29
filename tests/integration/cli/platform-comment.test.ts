@@ -10,6 +10,7 @@ import { createTempDir, INTERNAL_CLI_PATH, filePath, taskWorkspaceProject } from
 import { sha256File, receiptForOutput, upsertArtifactReceipt } from '../../../lib/task/artifact-receipts.ts';
 import { upsertSection } from '../../../lib/task/sections.ts';
 import type { PlatformOperationJournal } from '../../../lib/task/platform-operation-journal.ts';
+import type { RecoveryResult } from '../../../lib/task/platform-operation-recovery.ts';
 import type { RemoteComment } from '../../../lib/platform/issue-comments.ts';
 import type { PlatformResult } from '../../../lib/platform/types.ts';
 import type { CompletionBackfillResult } from '../../../lib/platform/completion-backfill.ts';
@@ -93,7 +94,7 @@ void test('platform internal commands expose stable JSON and idempotent task com
     cwd: f.root, env: f.env, encoding: 'utf8'
   });
   assert.equal(recovery.status, 0, recovery.stderr || recovery.stdout);
-  assert.equal((JSON.parse(recovery.stdout) as Pick<PlatformResult, 'status'>).status, 'no-op');
+  assert.equal((JSON.parse(recovery.stdout) as Pick<RecoveryResult, 'status'>).status, 'no-op');
 
   const stagingDir = path.join(taskWorkspaceRoot(f.root),  '.restore-staging-cli-test');
   const outputPath = path.join(stagingDir, 'task.md');
@@ -338,7 +339,7 @@ void test('summary and cancellation journal entries replay from durable typed ta
       cwd: f.root, env: f.env, encoding: 'utf8'
     });
     assert.equal(summaryRecovery.status, 0, summaryRecovery.stderr || summaryRecovery.stdout);
-    assert.equal((JSON.parse(summaryRecovery.stdout) as Pick<PlatformResult, 'status'>).status, 'applied');
+    assert.equal((JSON.parse(summaryRecovery.stdout) as Pick<RecoveryResult, 'status'>).status, 'applied');
 
     const taskPath = path.join(taskDir, 'task.md');
     fs.writeFileSync(taskPath, fs.readFileSync(taskPath, 'utf8').replace('status: active', [
@@ -356,7 +357,7 @@ void test('summary and cancellation journal entries replay from durable typed ta
       cwd: f.root, env: f.env, encoding: 'utf8'
     });
     assert.equal(cancelRecovery.status, 0, cancelRecovery.stderr || cancelRecovery.stdout);
-    assert.equal((JSON.parse(cancelRecovery.stdout) as Pick<PlatformResult, 'status'>).status, 'applied');
+    assert.equal((JSON.parse(cancelRecovery.stdout) as Pick<RecoveryResult, 'status'>).status, 'applied');
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
