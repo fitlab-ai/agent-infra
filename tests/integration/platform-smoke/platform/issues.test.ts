@@ -17,6 +17,7 @@ import { bindPlatformPullRequest as executePrBind, createPlatformPullRequest as 
 import { publishPrReview as executeReview } from '../../../../lib/platform/pr-review.ts';
 import { syncPullRequestSummary as executeSummary } from '../../../../lib/platform/pr-summary.ts';
 import type { GitHubClient } from '../../../../lib/platform/providers/github-client.ts';
+import type { IssueSnapshot } from '../../../../lib/platform/provider-contract.ts';
 import { createTempDir } from '../../../helpers.ts';
 
 // Compile-time contract checks; the actual recovery calls are exercised by their integration tests.
@@ -135,7 +136,7 @@ void test('issue create binds exactly once and replay inspects the existing bind
     if (context) return context;
     if (args.includes('POST')) {
       posts += 1;
-      const payload = JSON.parse(input || '{}');
+      const payload = JSON.parse(input || '{}') as Pick<IssueSnapshot, 'title' | 'body'>;
       assert.equal(payload.title, 'feat: Add safe sync');
       assert.match(payload.body, /Keep \| shell characters/);
       return { number: 9, id: 90, node_id: 'I_9', html_url: 'https://github.com/acme/widgets/issues/9' };
@@ -188,7 +189,7 @@ void test('issue sync plans dry-run without writes and applies incremental label
       return {};
     }
     if (args.includes('POST') && endpoint.endsWith('/labels')) {
-      labels.push(...(JSON.parse(input || '{}').labels as string[]));
+      labels.push(...(JSON.parse(input || '{}') as Pick<IssueSnapshot, 'labels'>).labels);
       return {};
     }
     if (args.includes('PATCH')) {
@@ -288,7 +289,7 @@ void test('issue in-label sync requires the task-bound base and uses it for diff
         return {};
       }
       if (args.includes('POST') && endpoint.endsWith('/labels')) {
-        currentLabels.push(...(JSON.parse(input || '{}').labels as string[]));
+        currentLabels.push(...(JSON.parse(input || '{}') as Pick<IssueSnapshot, 'labels'>).labels);
         return {};
       }
       if (args.includes('PATCH')) {
@@ -327,7 +328,7 @@ void test('issue sync upgrades a deterministic in-label failure after status suc
         return {};
       }
       if (args.includes('POST') && endpoint.endsWith('/labels')) {
-        const posted = JSON.parse(input || '{}').labels as string[];
+        const posted = (JSON.parse(input || '{}') as Pick<IssueSnapshot, 'labels'>).labels;
         if (posted.includes('in: core')) return { ok: false, error: { code: 'PLATFORM_REQUEST_INVALID', message: 'label rejected', retryable: false } };
         labels.push(...posted);
         return {};
@@ -357,7 +358,7 @@ void test('issue sync reports changed when the post-write in-label reread fails'
       const endpoint = args.find((arg) => arg.startsWith('repos/')) || '';
       if (endpoint.endsWith('/labels?per_page=100')) return [{ name: 'in: core' }];
       if (args.includes('POST') && endpoint.endsWith('/labels')) {
-        labels.push(...(JSON.parse(input || '{}').labels as string[]));
+        labels.push(...(JSON.parse(input || '{}') as Pick<IssueSnapshot, 'labels'>).labels);
         return {};
       }
       if (/issues\/7$/.test(endpoint)) {
@@ -406,7 +407,7 @@ void test('requirements sync plans, applies once, and converges on replay', asyn
     if (context) return context;
     if (args.includes('PATCH')) {
       patches += 1;
-      body = JSON.parse(input || '{}').body;
+      body = (JSON.parse(input || '{}') as Pick<IssueSnapshot, 'body'>).body;
       return {};
     }
     return {
@@ -478,7 +479,7 @@ void test('issue sync flattens paginated milestones and converges on a specific 
     ];
     if (args.includes('PATCH')) {
       patches += 1;
-      const payload = JSON.parse(input || '{}');
+      const payload: unknown = JSON.parse(input || '{}');
       assert.deepEqual(payload, { milestone: 86 });
       currentMilestone = '0.8.6';
       return {};
@@ -507,7 +508,7 @@ void test('issue sync resolves organization schema and migrates type before pinn
     const context = contextResponse(args);
     if (context) return context;
     if (args.includes('--input')) {
-      const payload = JSON.parse(input || '{}');
+      const payload = JSON.parse(input || '{}') as (typeof writes)[number];
       writes.push(payload);
       return { data: {} };
     }
