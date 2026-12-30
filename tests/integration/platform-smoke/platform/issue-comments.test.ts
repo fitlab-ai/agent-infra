@@ -1026,6 +1026,7 @@ function taskRecoveryFixture() {
   let postCalls = 0;
   let listCalls = 0;
   let onList: (() => void) | undefined;
+  let onVersion: (() => void) | undefined;
   const json = (value: unknown) => ({ status: 0, stdout: JSON.stringify(value), stderr: '' });
   const patchComment = (input: string | undefined) => {
     patchCalls += 1;
@@ -1040,7 +1041,10 @@ function taskRecoveryFixture() {
   const client = createGitHubClient({
     retryDelaysMs: [0, 0], sleep() {},
     runner(args, options) {
-      if (args[0] === '--version') return { status: 0, stdout: 'gh version 2.72.0\n', stderr: '' };
+      if (args[0] === '--version') {
+        onVersion?.();
+        return { status: 0, stdout: 'gh version 2.72.0\n', stderr: '' };
+      }
       const endpoint = args.find((arg) => arg.startsWith('repos/')) || '';
       if (endpoint === 'repos/acme/widgets') return json({ full_name: 'acme/widgets', permissions: { triage: true, push: true } });
       if (args[1] === 'graphql') return json({ data: { viewer: { login: 'codex' } } });
@@ -1069,8 +1073,31 @@ function taskRecoveryFixture() {
   const sync = (extra: { taskProjection?: { content: string; sha256: string } } = {}) => syncPlatformComment(taskId, { kind: 'task', agent: 'codex', cwd: root, client, ...extra });
   return { root, taskId, taskDir, taskPath, comments, reviews, patchOutcomes, client, sync,
     losePost: () => { lostPost = true; }, changeOnList: (fn: () => void) => { onList = fn; },
+    changeOnVersion: (fn: () => void) => { onVersion = fn; },
     counts: () => ({ patchCalls, postCalls, listCalls }) };
 }
+
+void test('task-comment readback preserves unknown when the prepared projection changes', async () => {
+  const f = taskRecoveryFixture();
+  assert.equal((await f.sync()).status, 'applied');
+  const previousTask = fs.readFileSync(f.taskPath, 'utf8');
+  const previousBody = f.comments[0]!.body;
+  fs.appendFileSync(f.taskPath, '\n## Requirement\nChanged.\n');
+  f.patchOutcomes.push('lost', 'eperm');
+  assert.equal((await f.sync()).status, 'failed');
+  f.comments[0]!.body = previousBody;
+  const before = readPlatformOperationJournal(f.taskId, f.root).operations;
+  const unknown = before.at(-1)!;
+  assert.equal(unknown.state, 'unknown');
+  const writesBefore = f.counts();
+  f.changeOnVersion(() => { fs.writeFileSync(f.taskPath, previousTask); });
+  const recovery = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, attempts: 1 });
+  assert.equal(recovery.status, 'blocked');
+  assert.deepEqual(recovery.pending, [unknown.id]);
+  assert.deepEqual(readPlatformOperationJournal(f.taskId, f.root).operations, before);
+  assert.equal(f.counts().patchCalls, writesBefore.patchCalls);
+  assert.equal(f.counts().postCalls, writesBefore.postCalls);
+});
 
 void test('task-comment target readback preserves history and permits a real COMMENT', async () => {
   const f = taskRecoveryFixture();

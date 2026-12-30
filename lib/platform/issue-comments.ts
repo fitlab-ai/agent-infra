@@ -52,6 +52,10 @@ type RemoteComment = {
   createdSequence?: number | null;
 };
 type RenderedChunk = { marker: string; body: string; content: string; part: number; total: number };
+
+function commentContentDigest(items: readonly RenderedChunk[]): string {
+  return createHash('sha256').update(items.map((item) => item.content).join('\0')).digest('hex');
+}
 type CommentKind = 'task' | 'artifact' | 'summary' | 'cancel';
 type SyncOptions = {
   kind: CommentKind;
@@ -1008,7 +1012,7 @@ function taskCommentPreviousMatches(binding: JournalOperation['taskComment'], ex
 function validateTaskCommentWrite(strategy: CommentPlanStrategy, execution: PreparedCommentExecution,
   operation: Omit<RecordOperationInput, 'state' | 'lastCode'>): PlatformResult | null {
   const { loaded, desired } = execution;
-  if (strategy.kind === 'task' && createHash('sha256').update(desired.map((item) => item.content).join('\0')).digest('hex') !== operation.expectedDigest) {
+  if (strategy.kind === 'task' && commentContentDigest(desired) !== operation.expectedDigest) {
     return platformResult('blocked', { error: { code: 'PLATFORM_OPERATION_TARGET_CHANGED', message: 'Task comment target changed', retryable: true } });
   }
   if (strategy.controlledRecovery && !loaded.sourceIdentity.startsWith('builtin:github@')) return platformResult('blocked', {
@@ -1122,6 +1126,7 @@ async function inspectUnknownTaskComment(taskRef: string, operation: JournalOper
   if (!inspected || inspected.id !== operation.id) return { kind: 'unknown' };
   const prepared = await prepareCommentExecution(taskCommentStrategy(resolved, options), options.client);
   if (!prepared.ok || prepared.value.result) return { kind: 'unknown' };
+  if (commentContentDigest(prepared.value.desired) !== operation.expectedDigest) return { kind: 'unknown' };
   return classifyTaskCommentReadback(prepared.value, operation.taskComment);
 }
 
@@ -1158,7 +1163,7 @@ function taskCommentStrategy(resolved: Extract<ReturnType<typeof resolveTaskRef>
 function commentOperation(resolved: Extract<ReturnType<typeof resolveTaskRef>, { ok: true }>, options: SyncOptions): Omit<RecordOperationInput, 'state' | 'lastCode'> {
   const source = options.kind === 'task' && options.taskProjection ? options.taskProjection.content : fs.readFileSync(resolved.taskMdPath, 'utf8');
   const expected = expectedComments(resolved.taskId, source, resolved.taskDir, resolved.repoRoot, options);
-  const digest = createHash('sha256').update(expected.map((item) => item.content).join('\0')).digest('hex');
+  const digest = commentContentDigest(expected);
   const kind: JournalOperation['kind'] = options.kind === 'task' ? 'task-comment' : options.kind === 'artifact' ? 'artifact-comment' : options.kind === 'summary' ? 'summary-comment' : 'cancel-comment';
   const target = options.kind === 'artifact' ? options.artifact! : options.kind;
   return { taskRef: resolved.taskId, cwd: resolved.repoRoot, kind, target, expectedDigest: digest, dependency: options.dependency ?? 'deferred' };
@@ -1192,7 +1197,7 @@ function inspectPlatformCommentOperation(taskRef: string, options: SyncOptions):
   const kind = options.kind === 'task' ? 'task-comment' : options.kind === 'summary' ? 'summary-comment'
     : options.kind === 'cancel' ? 'cancel-comment' : 'artifact-comment';
   const target = options.kind === 'artifact' ? options.artifact! : options.kind;
-  const expectedDigest = createHash('sha256').update(desired.map((chunk) => chunk.content).join('\0')).digest('hex');
+  const expectedDigest = commentContentDigest(desired);
   return { kind, target, expectedDigest, id: createHash('sha256').update(`${kind}\0${target}\0${expectedDigest}`).digest('hex') };
 }
 
