@@ -1,6 +1,6 @@
 import { recoverPlatformOperations } from '../task/platform-operation-recovery.ts';
-import { readPlatformOperationJournal, recordPlatformOperation } from '../task/platform-operation-journal.ts';
-import type { PlatformError } from './types.ts';
+import { operationId, readPlatformOperationJournal, recordPlatformOperation } from '../task/platform-operation-journal.ts';
+import type { PlatformError, PlatformResult } from './types.ts';
 import type { CoordinateInput, OperationResult } from './operation-coordination-types.ts';
 
 function persistenceError(error: unknown, fallback: string, message: string): PlatformError {
@@ -47,14 +47,15 @@ async function executePlatformWrite<T extends OperationResult>(input: Coordinate
   }
 }
 
-function operationTerminalState(output: OperationResult): 'succeeded' | 'failed' | 'unknown' {
+function operationTerminalState(output: OperationResult, kind: CoordinateInput<OperationResult>['operation']['kind']): 'succeeded' | 'failed' | 'unknown' {
   if ((output.status === 'applied' || output.status === 'no-op') && !output.error && !(output.warnings?.length)) return 'succeeded';
+  if (kind === 'task-comment' && output.operations?.some((entry) => entry.name === 'comment:write' && entry.status === 'failed')) return 'unknown';
   return output.status === 'failed' && output.error?.retryable === false ? 'failed' : 'unknown';
 }
 
 function persistOperationOutcome<T extends OperationResult>(input: CoordinateInput<T>, output: T): T | null {
   try {
-    recordPlatformOperation({ ...input.operation, state: operationTerminalState(output),
+    recordPlatformOperation({ ...input.operation, state: operationTerminalState(output, input.operation.kind),
       lastCode: output.error?.code ?? output.warnings?.[0]?.code ?? null });
     return null;
   } catch (error) { return input.persistenceFailure(persistenceError(error, 'PLATFORM_OPERATION_JOURNAL_WRITE_FAILED', 'Unable to persist platform operation outcome')); }
@@ -63,9 +64,24 @@ function persistOperationOutcome<T extends OperationResult>(input: CoordinateInp
 async function coordinatePlatformWrite<T extends OperationResult>(input: CoordinateInput<T>): Promise<T> {
   if (input.operation.kind === 'task-comment') {
     try {
-      const unresolved = readPlatformOperationJournal(input.operation.taskRef, input.operation.cwd).operations.some((operation) =>
+      let operations = readPlatformOperationJournal(input.operation.taskRef, input.operation.cwd).operations;
+      let unresolved = operations.find((operation) =>
         operation.kind === 'task-comment' && operation.target === input.operation.target
         && (operation.state === 'pending' || operation.state === 'unknown'));
+      if (unresolved?.state === 'unknown') {
+        const previousId = unresolved.id;
+        const readback: { result: PlatformResult | null } = { result: null };
+        const recovered = await recoverPlatformOperations(input.operation.taskRef, 'all', {
+          agent: input.agent, client: input.client, cwd: input.operation.cwd, limit: 1, attempts: 1,
+          expectedHeadId: previousId, onTaskCommentRecovered: (id, verified) => { if (id === previousId) readback.result = verified; }
+        });
+        if (recovered.recovered.includes(previousId) && previousId === operationId(input.operation) && input.recovered && readback.result) {
+          return input.recovered(readback.result);
+        }
+        operations = readPlatformOperationJournal(input.operation.taskRef, input.operation.cwd).operations;
+        unresolved = operations.find((operation) => operation.kind === 'task-comment' && operation.target === input.operation.target
+          && (operation.state === 'pending' || operation.state === 'unknown'));
+      }
       if (unresolved) return input.block({
         code: 'PLATFORM_OPERATION_OUTCOME_UNKNOWN',
         message: 'A previous task comment operation must be verified before another write',

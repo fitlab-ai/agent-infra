@@ -185,3 +185,23 @@ void test('metadata JSON boundary returns the final successful attempt and parse
   assert.equal(attempts, 2);
   assert.deepEqual(parseIncludedResponse('HTTP/2 200 OK\r\n\r\n{}', ['api', 'repos/o/r'])?.value, {});
 });
+
+void test('a later spawn failure cannot prove that an earlier task-comment PATCH was not applied', () => {
+  let calls = 0;
+  const client = createGitHubClient({
+    runner() {
+      calls += 1;
+      return calls === 1
+        ? { status: 1, stdout: '', stderr: 'ECONNRESET' }
+        : { status: null, stdout: '', stderr: '', error: Object.assign(new Error('spawn failed'), { code: 'EPERM' }) };
+    },
+    retryDelaysMs: [0],
+    sleep() {}
+  });
+  const result = client.json(['api', 'repos/o/r/issues/comments/1', '-X', 'PATCH'], {
+    method: 'PATCH', taskCommentWrite: true
+  });
+  assert.equal(calls, 2);
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.error.code, 'PLATFORM_REQUEST_FAILED');
+});

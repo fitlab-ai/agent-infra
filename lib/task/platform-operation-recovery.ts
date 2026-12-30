@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 
 
-import { inspectPlatformCommentOperation, syncPlatformComment } from '../platform/issue-comments.ts';
+import { inspectPlatformCommentOperation, inspectUnknownTaskComment, syncPlatformComment } from '../platform/issue-comments.ts';
 import { parseDeliverySummaryContent, renderDeliverySummaryContent, parseCancelSummaryContent, renderCancelSummaryContent } from '../platform/issue-summary-content.ts';
 import { enumerateArtifacts } from './artifacts.ts';
 import { inspectPlatformIssue, syncPlatformIssue } from '../platform/issues.ts';
@@ -24,10 +24,11 @@ import { platformResult } from '../platform/types.ts';
 import type { PlatformResult } from '../platform/types.ts';
 import { mergeOperationWarnings, type OperationWarning } from './operation-outcome.ts';
 import { resolveTaskRef } from './resolve-ref.ts';
-import { readPlatformOperationJournal, recordPlatformOperation } from './platform-operation-journal.ts';
+import { readPlatformOperationJournal, recordPlatformOperation, settleTaskCommentOperation, beginTaskCommentRetry } from './platform-operation-journal.ts';
 import '../platform/provider-validation.ts';
 
-type RecoveryOptions = Readonly<{ agent: string; client?: PlatformClient; cwd?: string; limit?: number; attempts?: number; excludeId?: string; beforeId?: string }>;
+type RecoveryOptions = Readonly<{ agent: string; client?: PlatformClient; cwd?: string; limit?: number; attempts?: number; excludeId?: string; beforeId?: string;
+  expectedHeadId?: string; onTaskCommentRecovered?: (id: string, verified: PlatformResult) => void }>;
 const DEFAULT_RECOVERY_ATTEMPTS = 3;
 type RecoveryResult = Readonly<{
   status: 'applied' | 'no-op' | 'blocked' | 'failed';
@@ -307,6 +308,9 @@ function recoveryBatch(taskRef: string, selection: 'required' | 'deferred' | 'al
   if (!resolved.ok) return { failure: result('failed', [], [], { code: resolved.code, message: resolved.message, retryable: false }) };
   try {
     const candidates = recoveryCandidates(readPlatformOperationJournal(resolved.taskId, resolved.repoRoot), options);
+    if (options.expectedHeadId && candidates[0]?.id !== options.expectedHeadId) return { failure: result('blocked', [], candidates.map((operation) => operation.id), {
+      code: 'PLATFORM_OPERATION_RECOVERY_PENDING', message: 'The selected operation is not the recovery queue head', retryable: true
+    }) };
     if (candidates.length && selectedHeadMismatch(candidates, selection)) return { failure: result('blocked', [], candidates.map((operation) => operation.id), {
       code: 'PLATFORM_OPERATION_RECOVERY_PENDING', message: 'The first unresolved platform operation belongs to another recovery selection', retryable: true
     }) };
@@ -446,9 +450,44 @@ function persistRecoveryOutcome(task: ResolvedTask, operation: RecoveryOperation
   }
 }
 
+async function retryUnappliedTaskComment(task: ResolvedTask, operation: RecoveryOperation, options: RecoveryOptions): Promise<RecoveryResult | null> {
+  const started: { operation: RecoveryOperation | null } = { operation: null };
+  const remote = await syncPlatformComment(task.taskId, { kind: 'task', agent: options.agent, cwd: task.repoRoot,
+    client: options.client, dependency: operation.dependency, queuedOperation: operation, controlledRecovery: true,
+    beforeRecoveryWrite: () => { started.operation = beginTaskCommentRetry(task.taskId, task.repoRoot, operation); return !!started.operation; } });
+  const pending = started.operation;
+  if (!pending) return null;
+  const succeeded = (remote.status === 'applied' || remote.status === 'no-op') && !remote.error;
+  recordPlatformOperation({ taskRef: task.taskId, cwd: task.repoRoot, kind: pending.kind, target: pending.target,
+    expectedDigest: pending.expectedDigest, dependency: pending.dependency, state: succeeded ? 'succeeded' : 'unknown',
+    lastCode: remote.error?.code ?? (succeeded ? null : pending.lastCode) });
+  if (!succeeded) return null;
+  options.onTaskCommentRecovered?.(operation.id, remote);
+  return result('applied', [operation.id], []);
+}
+
+async function recoverUnknownTaskComment(task: ResolvedTask, operation: RecoveryOperation, options: RecoveryOptions): Promise<RecoveryResult> {
+  const binding = operation.taskComment;
+  if (operation.state === 'unknown' && binding && (operation.attempts === 1
+    || (operation.attempts === 2 && binding.originalCode === 'TASK_COMMENT_WRITE_NOT_STARTED'))) {
+    try {
+      const observed = await inspectUnknownTaskComment(task.taskId, operation, { kind: 'task', agent: options.agent, cwd: task.repoRoot, client: options.client });
+      if (observed.kind === 'target' && settleTaskCommentOperation(task.taskId, task.repoRoot, operation)) {
+        options.onTaskCommentRecovered?.(operation.id, observed.result);
+        return result('applied', [operation.id], []);
+      }
+      if (observed.kind === 'previous' && operation.attempts === 1 && binding.notApplied && binding.source.startsWith('builtin:github@')) {
+        const retried = await retryUnappliedTaskComment(task, operation, options);
+        if (retried) return retried;
+      }
+    } catch { /* Preserve the original operation when its outcome cannot be verified. */ }
+  }
+  return pendingResult(operation.id, 'PLATFORM_OPERATION_OUTCOME_UNKNOWN', 'The previous task comment outcome cannot be attributed from the journal');
+}
+
 async function recoverSelectedOperation(task: ResolvedTask, operation: RecoveryOperation, options: RecoveryOptions): Promise<RecoveryResult> {
   if (operation.kind === 'task-comment' && (operation.state === 'pending' || operation.state === 'unknown')) {
-    return pendingResult(operation.id, 'PLATFORM_OPERATION_OUTCOME_UNKNOWN', 'The previous task comment outcome cannot be attributed from the journal');
+    return recoverUnknownTaskComment(task, operation, options);
   }
   try { recordPendingOperation(task, operation); }
   catch (error) {
@@ -508,6 +547,7 @@ async function retryRecoveryHead(
     recovered.push(...last.recovered.filter((id) => !recovered.includes(id)));
     mergedWarnings = mergeOperationWarnings(mergedWarnings, last.warnings ?? []);
     if (last.recovered.length > 0 || last.status === 'applied' || last.status === 'no-op') break;
+    if (last.error?.code === 'PLATFORM_OPERATION_OUTCOME_UNKNOWN') break;
   }
   return { last, warnings: mergedWarnings };
 }

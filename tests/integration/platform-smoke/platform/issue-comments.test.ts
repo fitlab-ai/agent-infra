@@ -23,6 +23,8 @@ import type { GitHubClient } from '../../../../lib/platform/providers/github-cli
 import { sanitizeMarkdownDocument } from '../../../../lib/platform/comment-safety.ts';
 import { createTempDir } from '../../../helpers.ts';
 import { recoverPlatformOperations } from '../../../../lib/task/platform-operation-recovery.ts';
+import { publishPrReview } from '../../../../lib/platform/coordinated-writes.ts';
+import { createGitHubClient } from '../../../../lib/platform/providers/github-client.ts';
 import { readPlatformOperationJournal, recordPlatformOperation } from '../../../../lib/task/platform-operation-journal.ts';
 import { parseDeliverySummaryContent, renderDeliverySummaryContent } from '../../../../lib/platform/issue-summary-content.ts';
 import { parseActivityRecoveryMetadata } from '../../../../lib/platform/activity-recovery.ts';
@@ -1009,4 +1011,185 @@ void test('artifact sync refuses duplicate base markers without writing', async 
   });
   assert.equal(result.status, 'failed');
   assert.equal(result.error?.code, 'COMMENT_MARKER_CONFLICT');
+});
+
+function taskRecoveryFixture() {
+  const root = syncFixture();
+  const taskId = 'TASK-20260101-000001';
+  const taskDir = path.join(taskWorkspaceRoot(root), 'active', taskId);
+  const taskPath = path.join(taskDir, 'task.md');
+  const comments: Array<{ id: number; body: string; user: { login: string } }> = [];
+  const reviews: Array<{ id: number; commit_id: string; body: string; html_url: string }> = [];
+  const patchOutcomes: Array<'not-started' | 'lost' | 'eperm'> = [];
+  let lostPost = false;
+  let patchCalls = 0;
+  let postCalls = 0;
+  let listCalls = 0;
+  let onList: (() => void) | undefined;
+  const json = (value: unknown) => ({ status: 0, stdout: JSON.stringify(value), stderr: '' });
+  const patchComment = (input: string | undefined) => {
+    patchCalls += 1;
+    const outcome = patchOutcomes.shift();
+    if (outcome === 'not-started' || outcome === 'eperm') return { status: null, stdout: '', stderr: '', error: Object.assign(new Error('spawn failed'), { code: 'EPERM' }) };
+    if (outcome === 'lost') {
+      comments[0]!.body = (JSON.parse(input!) as { body: string }).body;
+      return { status: 1, stdout: '', stderr: 'ECONNRESET' };
+    }
+    throw new Error('unexpected PATCH');
+  };
+  const client = createGitHubClient({
+    retryDelaysMs: [0, 0], sleep() {},
+    runner(args, options) {
+      if (args[0] === '--version') return { status: 0, stdout: 'gh version 2.72.0\n', stderr: '' };
+      const endpoint = args.find((arg) => arg.startsWith('repos/')) || '';
+      if (endpoint === 'repos/acme/widgets') return json({ full_name: 'acme/widgets', permissions: { triage: true, push: true } });
+      if (args[1] === 'graphql') return json({ data: { viewer: { login: 'codex' } } });
+      if (endpoint.endsWith('/comments?per_page=100')) {
+        listCalls += 1;
+        onList?.();
+        return json([comments]);
+      }
+      if (endpoint.includes('/pulls/42/reviews') && !args.includes('POST')) return json([reviews]);
+      if (endpoint.includes('/pulls/42/reviews') && args.includes('POST')) {
+        const body = JSON.parse(options.input!) as { body: string; commit_id: string; event: string };
+        reviews.push({ id: 30, commit_id: body.commit_id, body: body.body, html_url: 'https://github.com/acme/widgets/pull/42#r30' });
+        assert.equal(body.event, 'COMMENT');
+        return json({ id: 30 });
+      }
+      if (args.includes('POST')) {
+        postCalls += 1;
+        comments.push({ id: 10, body: (JSON.parse(options.input!) as { body: string }).body, user: { login: 'codex' } });
+        if (lostPost) return { status: 1, stdout: '', stderr: 'ECONNRESET' };
+        return json({ id: 10 });
+      }
+      if (args.includes('PATCH')) return patchComment(options.input);
+      throw new Error(`unexpected request: ${args.join(' ')}`);
+    }
+  });
+  const sync = (extra: { taskProjection?: { content: string; sha256: string } } = {}) => syncPlatformComment(taskId, { kind: 'task', agent: 'codex', cwd: root, client, ...extra });
+  return { root, taskId, taskDir, taskPath, comments, reviews, patchOutcomes, client, sync,
+    losePost: () => { lostPost = true; }, changeOnList: (fn: () => void) => { onList = fn; },
+    counts: () => ({ patchCalls, postCalls, listCalls }) };
+}
+
+void test('task-comment target readback preserves history and permits a real COMMENT', async () => {
+  const f = taskRecoveryFixture();
+  f.losePost();
+  assert.equal((await f.sync()).status, 'blocked');
+  const original = readPlatformOperationJournal(f.taskId, f.root).operations[0]!;
+  const listBefore = f.counts().listCalls;
+  const resumed = await f.sync();
+  assert.equal(resumed.status, 'no-op');
+  assert.deepEqual(resumed.comment?.ids, [10]);
+  assert.equal(f.counts().listCalls, listBefore + 1);
+  const settled = readPlatformOperationJournal(f.taskId, f.root).operations[0]!;
+  assert.equal(settled.state, 'succeeded');
+  assert.equal(settled.id, original.id);
+  assert.equal(settled.attempts, original.attempts);
+  assert.equal(settled.lastCode, original.lastCode);
+  assert.equal(f.counts().postCalls, 1);
+  fs.appendFileSync(f.taskPath, '\n## Requirement\nChanged.\n');
+  f.patchOutcomes.push('lost', 'eperm');
+  const failed = await f.sync();
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.error?.code, 'PLATFORM_REQUEST_FAILED');
+  assert.equal(failed.error?.retryable, undefined);
+  const nextUnknown = readPlatformOperationJournal(f.taskId, f.root).operations.at(-1)!;
+  assert.equal(nextUnknown.state, 'unknown');
+  assert.notEqual(nextUnknown.taskComment?.notApplied, true);
+  const body = '## Findings\n- task scoped';
+  fs.writeFileSync(path.join(f.taskDir, 'pr-review.md'), '# Review\n\n**Body file**: `pr-review-body.md`\n');
+  fs.writeFileSync(path.join(f.taskDir, 'pr-review-body.md'), `${body}\n`);
+  const review = await publishPrReview({ cwd: f.root, client: f.client, agent: 'codex', prNumber: 42,
+    identity: { scope: f.taskId, round: 1, commitSha: 'a'.repeat(40) }, event: 'COMMENT', body, recoveryArtifact: 'pr-review.md' });
+  assert.equal(review.status, 'applied');
+  assert.equal(f.reviews.length, 1);
+  const operations = readPlatformOperationJournal(f.taskId, f.root).operations;
+  assert.equal(operations.find((item) => item.id === nextUnknown.id)?.state, 'succeeded');
+  assert.equal(operations.at(-1)?.kind, 'pull-request-review');
+});
+
+void test('task-comment recovery uses one real PATCH runner after proven non-start', async () => {
+  const f = taskRecoveryFixture();
+  assert.equal((await f.sync()).status, 'applied');
+  fs.appendFileSync(f.taskPath, '\n## Requirement\nChanged.\n');
+  f.patchOutcomes.push('not-started', 'lost', 'eperm');
+  assert.equal((await f.sync()).status, 'blocked');
+  const before = readPlatformOperationJournal(f.taskId, f.root).operations.at(-1)!;
+  assert.equal(before.state, 'unknown');
+  assert.equal(before.lastCode, 'TASK_COMMENT_WRITE_NOT_STARTED');
+  const recovery = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, attempts: 3 });
+  assert.equal(recovery.status, 'blocked');
+  const after = readPlatformOperationJournal(f.taskId, f.root).operations.at(-1)!;
+  assert.equal(after.id, before.id);
+  assert.equal(after.state, 'unknown');
+  assert.equal(after.attempts, 2);
+  assert.equal(after.taskComment?.originalCode, before.lastCode);
+  assert.equal(f.counts().patchCalls, 2);
+  assert.deepEqual(f.patchOutcomes, ['eperm']);
+});
+
+void test('task-comment binds the queued operation to the actual explicit projection', async () => {
+  const f = taskRecoveryFixture();
+  f.losePost();
+  const content = `${fs.readFileSync(f.taskPath, 'utf8')}\n## Explicit projection\nValue.\n`;
+  const sha256 = createHash('sha256').update(content).digest('hex');
+  assert.equal((await f.sync({ taskProjection: { content, sha256 } })).status, 'blocked');
+  const operation = readPlatformOperationJournal(f.taskId, f.root).operations[0]!;
+  assert.equal(operation.expectedDigest, sha256);
+  assert.equal(operation.taskComment?.actor, 'codex');
+  assert.equal(operation.state, 'unknown');
+});
+
+void test('task-comment retry preserves evidence when the prior snapshot or operation changes', async () => {
+  for (const changed of ['comment', 'operation'] as const) {
+    const f = taskRecoveryFixture();
+    assert.equal((await f.sync()).status, 'applied');
+    fs.appendFileSync(f.taskPath, '\n## Requirement\nChanged.\n');
+    f.patchOutcomes.push('not-started');
+    assert.equal((await f.sync()).status, 'blocked');
+    const original = readPlatformOperationJournal(f.taskId, f.root).operations.at(-1)!;
+    let changedOperation: typeof original | undefined;
+    let reads = 0;
+    f.changeOnList(() => {
+      reads += 1;
+      if (reads !== 2) return;
+      if (changed === 'comment') f.comments[0]!.body += '\nchanged after readback\n';
+      else changedOperation = recordPlatformOperation({ taskRef: f.taskId, cwd: f.root, kind: original.kind, target: original.target,
+        expectedDigest: original.expectedDigest, dependency: original.dependency, state: 'unknown', lastCode: 'NETWORK_ERROR' });
+    });
+    const recovery = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, attempts: 1 });
+    assert.equal(recovery.status, 'blocked');
+    assert.equal(f.counts().patchCalls, 1);
+    const after = readPlatformOperationJournal(f.taskId, f.root).operations.at(-1)!;
+    assert.equal(after.attempts, original.attempts);
+    assert.equal(after.taskComment?.notApplied, true);
+    if (changed === 'comment') assert.deepEqual(after, original);
+    else assert.deepEqual(after, changedOperation);
+  }
+});
+
+void test('task-comment recovery retains a side queue and blocks an active pending operation', async () => {
+  const f = taskRecoveryFixture();
+  f.losePost();
+  assert.equal((await f.sync()).status, 'blocked');
+  const original = readPlatformOperationJournal(f.taskId, f.root).operations[0]!;
+  let queuedId = '';
+  f.changeOnList(() => {
+    if (queuedId) return;
+    queuedId = recordPlatformOperation({ taskRef: f.taskId, cwd: f.root, kind: 'artifact-comment', target: 'later.md',
+      expectedDigest: 'b'.repeat(64), dependency: 'deferred', state: 'queued' }).id;
+  });
+  const recovery = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, attempts: 1, limit: 1 });
+  assert.equal(recovery.status, 'blocked');
+  assert.deepEqual(recovery.recovered, [original.id]);
+  assert.equal(readPlatformOperationJournal(f.taskId, f.root).operations.find((item) => item.id === queuedId)?.state, 'queued');
+
+  const other = taskRecoveryFixture();
+  const inspected = inspectPlatformCommentOperation(other.taskId, { kind: 'task', agent: 'codex', cwd: other.root })!;
+  const pending = recordPlatformOperation({ taskRef: other.taskId, cwd: other.root, ...inspected, dependency: 'deferred', state: 'pending' });
+  const blocked = await recoverPlatformOperations(other.taskId, 'deferred', { agent: 'codex', cwd: other.root, client: other.client, attempts: 1 });
+  assert.equal(blocked.status, 'blocked');
+  assert.deepEqual(readPlatformOperationJournal(other.taskId, other.root).operations[0], pending);
+  assert.equal(other.counts().listCalls, 0);
 });

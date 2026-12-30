@@ -185,13 +185,21 @@ function createGitHubClient(options: ClientOptions = {}): GitHubClient {
   const delays = options.retryDelaysMs || retryDelaysFromEnvironment();
   const sleep = options.sleep || defaultSleep;
 
+  function taskCommentWriteNotStarted(result: ReturnType<typeof runner>, request: RequestOptions, attempt: number): boolean {
+    const spawnCode = (result.error as NodeJS.ErrnoException | undefined)?.code;
+    return !!request.taskCommentWrite && attempt === 0 && result.status === null && (spawnCode === 'EPERM' || spawnCode === 'ENOENT');
+  }
+
   function run(args: string[], request: RequestOptions = {}): ClientResult<string> {
     const method = request.method || 'GET';
-    const retryableMethod = method === 'GET' || method === 'PATCH' || method === 'PUT';
+    const retryableMethod = !request.singleAttempt && (method === 'GET' || method === 'PATCH' || method === 'PUT');
     let attempt = 0;
     while (true) {
       const result = runner(args, request);
       if (result.status === 0) return { ok: true, value: result.stdout };
+      if (taskCommentWriteNotStarted(result, request, attempt)) {
+        return { ok: false, error: { code: 'TASK_COMMENT_WRITE_NOT_STARTED', message: 'Task comment process did not start' } };
+      }
       const error = classifyGitHubFailure(result);
       const requestDetail = requestDiagnostics(args, request, attempt + 1, error.message);
       const contextualError = requestDetail

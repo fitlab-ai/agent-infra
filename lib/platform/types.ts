@@ -1,7 +1,7 @@
 import type { ProviderError } from './provider-contract.ts';
 
 type RunOptions = { cwd?: string; input?: string };
-type RequestOptions = RunOptions & { method?: 'GET' | 'PATCH' | 'POST' | 'PUT' | 'DELETE' };
+type RequestOptions = RunOptions & { method?: 'GET' | 'PATCH' | 'POST' | 'PUT' | 'DELETE'; singleAttempt?: boolean; taskCommentWrite?: boolean };
 type ClientResult<T> = { ok: true; value: T } | { ok: false; error: ProviderError };
 type PlatformClient = {
   version(options?: RunOptions): ClientResult<string>;

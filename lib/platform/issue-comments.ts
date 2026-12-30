@@ -6,6 +6,7 @@ import { parseTaskFrontmatter } from '../task/frontmatter.ts';
 import { resolveTaskRef } from '../task/resolve-ref.ts';
 import type { CoordinatePlatformWrite, CoordinatedWrite } from './operation-coordination-types.ts';
 import type { PlatformOperation as JournalOperation, RecordOperationInput } from '../task/platform-operation-journal.ts';
+import { bindTaskCommentOperation, operationId, readPlatformOperationJournal } from '../task/platform-operation-journal.ts';
 import { resolvePlatformProviderContext } from './context.ts';
 import type { LoadedContext, PlatformClient } from './context.ts';
 import type { LoadedRuntimeProvider } from './provider-validation.ts';
@@ -21,7 +22,7 @@ import {
   providerResourceToken,
   unsupportedProviderOperation
 } from './provider-bridge.ts';
-import { resourceIdentityNumber } from './resource-identity.ts';
+import { resourceIdentityEquals, resourceIdentityNumber } from './resource-identity.ts';
 import { taskIssueIdentity, taskIssueIdentityError } from './task-identities.ts';
 import { selectTaskComment } from './task-comment-selection.ts';
 import {
@@ -66,6 +67,8 @@ type SyncOptions = {
   queuedOperation?: JournalOperation;
   coordinate?: CoordinatePlatformWrite;
   taskProjection?: { content: string; sha256: string };
+  controlledRecovery?: boolean;
+  beforeRecoveryWrite?: () => boolean;
 };
 type CommentPlanStrategy = Readonly<{
   taskId: string;
@@ -83,6 +86,9 @@ type CommentPlanStrategy = Readonly<{
   authorizeReposition?: (comment: RemoteComment, currentUser: string | null) => { code: string; message: string; retryable: boolean } | null;
   verifyReadback?: boolean;
   dryRun?: boolean;
+  controlledRecovery?: boolean;
+  recoveryBinding?: JournalOperation['taskComment'];
+  beforeRecoveryWrite?: () => boolean;
 }>;
 
 async function syncCommentPlan(
@@ -91,13 +97,14 @@ async function syncCommentPlan(
   queuedOperation?: JournalOperation,
   coordinate?: CoordinatePlatformWrite
 ): Promise<PlatformResult> {
-  const execute = () => executeCommentPlan(strategy, strategy.client);
+  const execute = () => executeCommentPlan(strategy, strategy.client, operation);
   if (strategy.dryRun) return execute();
   if (queuedOperation) return execute();
   if (typeof coordinate !== 'function') return platformResult('failed', {
     error: { code: 'PLATFORM_COORDINATOR_REQUIRED', message: 'Platform write coordinator is required', retryable: false }
   });
   return coordinate({ operation, agent: strategy.agent, client: strategy.client, execute,
+    ...(strategy.kind === 'task' ? { recovered: (verified: PlatformResult) => verified } : {}),
     block: (error) => platformResult('blocked', { error }),
     persistenceFailure: (error) => platformResult('failed', { error }) });
 }
@@ -844,10 +851,12 @@ async function writeDesiredComments(
     const written = loaded.provider.comments?.write
       ? await loaded.provider.comments.write({ context: providerOperationContext(loaded), parent, body: item.body,
         ...(current ? { existingComment: providerResourceToken(loaded.provider, 'comment', String(current.id)) } : {}),
+        ...(strategy.kind === 'task' ? { taskCommentWrite: true } : {}),
+        ...(strategy.controlledRecovery ? { singleAttempt: true } : {}),
         mutation: { idempotencyKey: `comment:${strategy.taskId}:${item.marker}` } })
       : unsupportedProviderOperation(loaded.provider, 'comments.write');
     if (!written.ok) return { ok: false, result: platformResult(isRetryable(written.error) ? 'blocked' : 'failed', {
-      ...contextFields(context), resource, operations, error: written.error
+      ...contextFields(context), resource, operations: [...operations, { name: 'comment:write', status: 'failed', reasonCode: written.error.code }], error: written.error
     }) };
     const id = providerCommentId(written.value.remoteId, loaded.provider);
     ids.push(id);
@@ -984,18 +993,78 @@ function issueSummaryPosition(taskId: string, comments: readonly RemoteComment[]
   return managed.every((comment) => summary.comment!.createdSequence! >= comment.createdSequence!);
 }
 
+function taskCommentPreviousMatches(binding: JournalOperation['taskComment'], execution: PreparedCommentExecution): boolean {
+  const { loaded, context, parent, desired, selection } = execution;
+  const item = desired[0];
+  const previous = item && selection.byMarker.get(item.marker);
+  return !!binding?.previous && !!item && !!previous && resourceIdentityEquals(parent, binding.issue)
+    && loaded.snapshot.scope.id === binding.scope && loaded.sourceIdentity === binding.source
+    && context.platform.currentUser?.toLowerCase() === binding.actor.toLowerCase()
+    && previous.user?.login?.toLowerCase() === binding.actor.toLowerCase()
+    && String(previous.id) === binding.previous.id
+    && createHash('sha256').update(normalizeCommentContent(previous.body)).digest('hex') === binding.previous.bodyDigest;
+}
+
+function validateTaskCommentWrite(strategy: CommentPlanStrategy, execution: PreparedCommentExecution,
+  operation: Omit<RecordOperationInput, 'state' | 'lastCode'>): PlatformResult | null {
+  const { loaded, desired } = execution;
+  if (strategy.kind === 'task' && createHash('sha256').update(desired.map((item) => item.content).join('\0')).digest('hex') !== operation.expectedDigest) {
+    return platformResult('blocked', { error: { code: 'PLATFORM_OPERATION_TARGET_CHANGED', message: 'Task comment target changed', retryable: true } });
+  }
+  if (strategy.controlledRecovery && !loaded.sourceIdentity.startsWith('builtin:github@')) return platformResult('blocked', {
+    error: { code: 'PLATFORM_CAPABILITY_UNSUPPORTED', message: 'Provider cannot verify a single recovery write', retryable: false }
+  });
+  if (strategy.controlledRecovery && !taskCommentPreviousMatches(strategy.recoveryBinding, execution)) {
+    return platformResult('blocked', { error: { code: 'PLATFORM_OPERATION_TARGET_CHANGED', message: 'Task comment prior snapshot changed', retryable: true } });
+  }
+  return null;
+}
+
+function bindQueuedTaskComment(strategy: CommentPlanStrategy, execution: PreparedCommentExecution,
+  operation: Omit<RecordOperationInput, 'state' | 'lastCode'>): PlatformResult | null {
+  const { loaded, context, parent, desired, selection } = execution;
+  if (strategy.kind === 'task' && strategy.parentKind === 'issue') {
+    const item = desired[0];
+    const current = readPlatformOperationJournal(strategy.taskId, strategy.cwd).operations.find((entry) => entry.id === operationId(operation));
+    if (item && current?.state === 'pending' && current.attempts === 1 && !current.taskComment && context.platform.currentUser) {
+      try {
+        const previous = selection.byMarker.get(item.marker);
+        bindTaskCommentOperation(strategy.taskId, strategy.cwd, current.id, { issue: parent, actor: context.platform.currentUser,
+          scope: loaded.snapshot.scope.id, source: loaded.sourceIdentity,
+          ...(previous ? { previous: { id: String(previous.id), bodyDigest: createHash('sha256').update(normalizeCommentContent(previous.body)).digest('hex') } } : {}) });
+      } catch (error) {
+        return platformResult('blocked', { error: { code: 'PLATFORM_OPERATION_BINDING_INVALID', message: String(error), retryable: true } });
+      }
+    }
+  }
+  return null;
+}
+
 async function executeCommentPlan(
   strategy: CommentPlanStrategy,
-  client?: PlatformClient
+  client: PlatformClient | undefined,
+  operation: Omit<RecordOperationInput, 'state' | 'lastCode'>
 ): Promise<PlatformResult> {
   const prepared = await prepareCommentExecution(strategy, client);
   if (!prepared.ok) return prepared.result;
-  const { loaded, context, parent, desired, resource, selection, result } = prepared.value;
+  const { context, desired, resource, result } = prepared.value;
   if (result) return result;
+  const validation = validateTaskCommentWrite(strategy, prepared.value, operation);
+  if (validation) return validation;
   if (strategy.dryRun) return platformResult('planned', {
     ...contextFields(context), resource,
     operations: desired.map((item) => ({ name: `comment:${item.marker}`, status: 'planned', reasonCode: null })), error: null
   });
+  const bindingFailure = bindQueuedTaskComment(strategy, prepared.value, operation);
+  if (bindingFailure) return bindingFailure;
+  if (strategy.controlledRecovery && !strategy.beforeRecoveryWrite?.()) return platformResult('blocked', {
+    error: { code: 'PLATFORM_OPERATION_TARGET_CHANGED', message: 'Task comment operation changed before retry', retryable: true }
+  });
+  return applyCommentPlan(strategy, prepared.value);
+}
+
+async function applyCommentPlan(strategy: CommentPlanStrategy, execution: PreparedCommentExecution): Promise<PlatformResult> {
+  const { loaded, context, parent, desired, resource, selection } = execution;
   const operations: PlatformOperation[] = [];
   const currentSummary = desired[0] ? selection.byMarker.get(desired[0].marker) : undefined;
   if (selection.reposition) {
@@ -1022,10 +1091,47 @@ async function executeCommentPlan(
   });
 }
 
+function taskCommentReadbackOwned(execution: PreparedCommentExecution, binding: NonNullable<JournalOperation['taskComment']>, actual: RemoteComment | undefined): boolean {
+  return resourceIdentityEquals(execution.parent, binding.issue)
+    && execution.loaded.snapshot.scope.id === binding.scope && execution.loaded.sourceIdentity === binding.source
+    && execution.context.platform.currentUser?.toLowerCase() === binding.actor.toLowerCase()
+    && !!actual && actual.user?.login?.toLowerCase() === binding.actor.toLowerCase();
+}
+
+function classifyTaskCommentReadback(execution: PreparedCommentExecution, binding: NonNullable<JournalOperation['taskComment']>):
+  { kind: 'target'; result: PlatformResult } | { kind: 'previous' | 'unknown' } {
+  const { context, desired, selection, resource } = execution;
+  const actual = desired[0] && selection.byMarker.get(desired[0].marker);
+  if (!taskCommentReadbackOwned(execution, binding, actual) || !actual || !desired[0]) return { kind: 'unknown' };
+  if (normalizeCommentContent(actual.body) === normalizeCommentContent(desired[0].body)) return { kind: 'target', result: platformResult('no-op', {
+    ...contextFields(context), resource, comment: { kind: 'task', marker: desired[0].marker, ids: [actual.id], parts: 1 }, error: null
+  }) };
+  const previous = binding.previous;
+  if (previous && String(actual.id) === previous.id
+    && createHash('sha256').update(normalizeCommentContent(actual.body)).digest('hex') === previous.bodyDigest) return { kind: 'previous' };
+  return { kind: 'unknown' };
+}
+
+async function inspectUnknownTaskComment(taskRef: string, operation: JournalOperation, options: SyncOptions): Promise<
+  { kind: 'target'; result: PlatformResult } | { kind: 'previous' | 'unknown' }
+> {
+  if (!operation.taskComment) return { kind: 'unknown' };
+  const resolved = resolveTaskRef(taskRef, options.cwd ? { repoRoot: options.cwd } : {});
+  if (!resolved.ok) return { kind: 'unknown' };
+  const inspected = inspectPlatformCommentOperation(taskRef, options);
+  if (!inspected || inspected.id !== operation.id) return { kind: 'unknown' };
+  const prepared = await prepareCommentExecution(taskCommentStrategy(resolved, options), options.client);
+  if (!prepared.ok || prepared.value.result) return { kind: 'unknown' };
+  return classifyTaskCommentReadback(prepared.value, operation.taskComment);
+}
+
 function taskCommentStrategy(resolved: Extract<ReturnType<typeof resolveTaskRef>, { ok: true }>, options: SyncOptions): CommentPlanStrategy {
     const prefix = markerPrefix(resolved.taskId, options);
     return {
       taskId: resolved.taskId, cwd: resolved.repoRoot, agent: options.agent, client: options.client,
+      controlledRecovery: options.controlledRecovery,
+      recoveryBinding: options.queuedOperation?.taskComment,
+      beforeRecoveryWrite: options.beforeRecoveryWrite,
       parentKind: 'issue', kind: options.kind, markerPrefix: prefix,
       backfill: options.backfill,
       prepare: () => {
@@ -1066,6 +1172,9 @@ async function syncPlatformComment(taskRef: string, options: SyncOptions & (Coor
   try {
     strategy = taskCommentStrategy(resolved, options);
     operation = commentOperation(resolved, options);
+    if (options.controlledRecovery && options.queuedOperation && operationId(operation) !== options.queuedOperation.id) {
+      throw Object.assign(new Error('Task comment target changed during recovery'), { code: 'PLATFORM_OPERATION_TARGET_CHANGED' });
+    }
   } catch (error) {
     const value = error as { code?: string; message?: string };
     return Promise.resolve(platformResult('failed', { error: { code: value.code || 'COMMENT_PAYLOAD_INVALID', message: value.message || String(error), retryable: false } }));
@@ -1153,6 +1262,7 @@ export {
   MARKERS,
   chunkArtifactComment,
   inspectPlatformCommentOperation,
+  inspectUnknownTaskComment,
   findMarkerComments,
   checkPlatformCommentOwner,
   listPlatformComments,

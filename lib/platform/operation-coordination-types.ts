@@ -1,11 +1,12 @@
 import type { RecordOperationInput } from '../task/platform-operation-journal.ts';
-import type { PlatformError, PlatformStatus } from './types.ts';
+import type { PlatformError, PlatformOperation, PlatformResult, PlatformStatus } from './types.ts';
 import type { PlatformClient } from './context.ts';
 
 export type OperationResult = Readonly<{
   status: PlatformStatus;
   error?: PlatformError | null;
   warnings?: readonly { code: string }[];
+  operations?: readonly PlatformOperation[];
 }>;
 
 export type CoordinateInput<T extends OperationResult> = Readonly<{
@@ -17,6 +18,7 @@ export type CoordinateInput<T extends OperationResult> = Readonly<{
     error: PlatformError | null;
   }>;
   execute: () => Promise<T>;
+  recovered?: (verified: PlatformResult) => T;
   block: (error: PlatformError) => T;
   persistenceFailure: (error: PlatformError) => T;
 }>;
