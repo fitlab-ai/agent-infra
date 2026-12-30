@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { quiesceSandboxControlRoot } from "../../../lib/sandbox/control/lifecycle.ts";
+import { quiesceSandboxControlRootForCleanup } from "../../helpers/sandbox.ts";
 import type { SandboxControlManifest } from "../../../lib/sandbox/control/protocol.ts";
 import { sandboxControlPaths } from "../../../lib/sandbox/workspace-view.ts";
 import { AGENT_CLIENT_IDS } from "../../../lib/agent-clients/types.ts";
@@ -154,21 +154,6 @@ syncBuiltinESMExports();
     stdio: ["ignore", "pipe", "pipe"],
     timeout: options.timeout ?? 15_000
   });
-}
-
-async function quiesceSandboxControlRootForCleanup(root: string): Promise<void> {
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    try {
-      await quiesceSandboxControlRoot(root);
-      return;
-    } catch (error) {
-      const retryable = error instanceof Error
-        && error.message === "SANDBOX_CONTROL_OWNER_UNAVAILABLE"
-        && attempt < 2;
-      if (!retryable) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-  }
 }
 
 void test("agent-infra sandbox help is wired into the main CLI", () => {
@@ -1855,8 +1840,12 @@ for (const containerPresent of [true, false]) {
   });
 }
 
-void test("sandbox exec --recreate does not rerun project init for an existing sandbox", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox exec --recreate does not rerun project init for an existing sandbox", onPlatforms("linux", "darwin", "win32"), async () => {
   const tmpDir = createTempDir("agent-infra-sandbox-exec-recreate-init-");
+  const controlRoot = sandboxControlPaths({
+    base: path.join(tmpDir, ".agent-infra", "sandbox-control"), project: "demo",
+    container: "demo-dev-feature..restart", identity: { mode: "branch-only" }
+  }).root;
 
   try {
     const fixture = writeSandboxEngineFixture(tmpDir, {
@@ -1886,6 +1875,7 @@ void test("sandbox exec --recreate does not rerun project init for an existing s
     assert.ok(calls.some((call) => call[0] === "run"));
     assert.equal(calls.some((call) => call[0] === "exec" && call.at(-1) === "npm ci"), false);
   } finally {
+    if (fs.existsSync(path.join(controlRoot, "manifest.json"))) await quiesceSandboxControlRootForCleanup(controlRoot);
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

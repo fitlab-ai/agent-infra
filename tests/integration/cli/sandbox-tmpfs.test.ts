@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { quiesceSandboxControlRootForCleanup } from "../../helpers/sandbox.ts";
 
 import {
   createTempDir,
@@ -34,7 +35,8 @@ import {
 import {
   materializeSandboxControl,
   materializeSandboxWorkspaceView,
-  prepareSandboxCompletedTaskMountSource
+  prepareSandboxCompletedTaskMountSource,
+  sandboxControlPaths
 } from "../../../lib/sandbox/workspace-view.ts";
 
 const BRANCH_ONLY_LABELS = {
@@ -1649,8 +1651,9 @@ function hasSequence(call: string[], expected: string[]): boolean {
   return call.some((_, start) => expected.every((arg, index) => call[start + index] === arg));
 }
 
-void test("sandbox create copies codex seeds into tmpfs without binding their runtime targets", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox create copies codex seeds into tmpfs without binding their runtime targets", onPlatforms("linux", "darwin", "win32"), async () => {
   const tmpDir = createTempDir("agent-infra-sandbox-tmpfs-run-");
+  const controlRoot = sandboxControlPaths({ base: path.join(tmpDir, ".agent-infra", "sandbox-control"), project: "demo", container: "demo-dev-feature-x", identity: { mode: "branch-only" } }).root;
 
   try {
     const fixture = writeSandboxEngineFixture(tmpDir, {
@@ -1796,12 +1799,14 @@ void test("sandbox create copies codex seeds into tmpfs without binding their ru
       `expected opencode to NOT be tmpfs, got ${JSON.stringify(runCall)}`
     );
   } finally {
+    if (fs.existsSync(path.join(controlRoot, "manifest.json"))) await quiesceSandboxControlRootForCleanup(controlRoot);
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 
-void test("sandbox create gives each branch a distinct Codex app-server package source", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox create gives each branch a distinct Codex app-server package source", onPlatforms("linux", "darwin", "win32"), async () => {
   const tmpDir = createTempDir("agent-infra-codex-package-branches-");
+  const controlRoots = ["feature-x", "feature-y"].map((branch) => sandboxControlPaths({ base: path.join(tmpDir, ".agent-infra", "sandbox-control"), project: "demo", container: `demo-dev-${branch}`, identity: { mode: "branch-only" } }).root);
 
   try {
     const fixture = writeSandboxEngineFixture(tmpDir, {
@@ -1832,12 +1837,16 @@ void test("sandbox create gives each branch a distinct Codex app-server package 
     assert.equal(sources[1], path.join(tmpDir, ".agent-infra", "sandboxes", "codex", "demo", "feature-y", "packages", "app-server-daemon"));
     assert.notEqual(sources[0], sources[1]);
   } finally {
+    for (const controlRoot of controlRoots) {
+      if (fs.existsSync(path.join(controlRoot, "manifest.json"))) await quiesceSandboxControlRootForCleanup(controlRoot);
+    }
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 
-void test("sandbox create skips missing tmpfs seed entries", onPlatforms("linux", "darwin", "win32"), () => {
+void test("sandbox create skips missing tmpfs seed entries", onPlatforms("linux", "darwin", "win32"), async () => {
   const tmpDir = createTempDir("agent-infra-sandbox-tmpfs-missing-seed-");
+  const controlRoot = sandboxControlPaths({ base: path.join(tmpDir, ".agent-infra", "sandbox-control"), project: "demo", container: "demo-dev-feature-x", identity: { mode: "branch-only" } }).root;
 
   try {
     const fixture = writeSandboxEngineFixture(tmpDir, {
@@ -1878,6 +1887,7 @@ void test("sandbox create skips missing tmpfs seed entries", onPlatforms("linux"
       `missing host auth must not block create or add an auth mount, got ${JSON.stringify(runCall)}`
     );
   } finally {
+    if (fs.existsSync(path.join(controlRoot, "manifest.json"))) await quiesceSandboxControlRootForCleanup(controlRoot);
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
