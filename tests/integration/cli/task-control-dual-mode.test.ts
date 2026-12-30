@@ -240,7 +240,8 @@ void test('task-bound marker requires its runtime binding before entering the cl
 
 void test('shared sandbox control transport selection is fail-closed and distinguishes workspace modes', () => {
   const root = createTempDir('task-control-transport-');
-  const statusDir = path.join(root, 'status');
+  const statusDir = path.join(root, 'status-branch-only');
+  const taskStatusDir = path.join(root, 'status-task-bound');
   const generation = 'generation';
   const controlRootId = 'a'.repeat(96);
   fs.mkdirSync(statusDir);
@@ -258,11 +259,12 @@ void test('shared sandbox control transport selection is fail-closed and disting
   try {
     assert.equal(resolveSandboxControlTransport(cleanEnv(), options).kind, 'direct-host');
     assert.equal(resolveSandboxControlTransport(cleanEnv(base), options).kind, 'broker-client');
-    writeSandboxControlIdentitySentinel(statusDir, {
+    writeSandboxControlIdentitySentinel(taskStatusDir, {
       version: 1, mode: 'task-bound', taskId: TASK_ID, generation, controlRootId
     });
+    const taskBase = { ...base, AGENT_INFRA_CONTROL_STATUS_DIR: taskStatusDir };
     assert.equal(resolveSandboxControlTransport(cleanEnv({
-      ...base,
+      ...taskBase,
       AGENT_INFRA_TASK_ID: TASK_ID,
       AGENT_INFRA_CONTROL_ROOT_DIR: path.join(root, 'control-root'),
       AGENT_INFRA_RUNTIME_DIR: path.join(root, 'runtime')
@@ -271,10 +273,10 @@ void test('shared sandbox control transport selection is fail-closed and disting
     for (const env of [
       { AGENT_INFRA_CONTROL_GENERATION: 'generation' },
       { AGENT_INFRA_TASK_ID: TASK_ID },
-      { ...base, AGENT_INFRA_RUNTIME_DIR: path.join(root, 'runtime') },
-      { ...base, AGENT_INFRA_TASK_ID: TASK_ID },
-      { ...base, AGENT_INFRA_EXECUTOR_MANIFEST: '/manifest' },
-      { ...base, AGENT_INFRA_SANDBOX: undefined }
+      { ...taskBase, AGENT_INFRA_RUNTIME_DIR: path.join(root, 'runtime') },
+      { ...taskBase, AGENT_INFRA_TASK_ID: TASK_ID },
+      { ...taskBase, AGENT_INFRA_EXECUTOR_MANIFEST: '/manifest' },
+      { ...taskBase, AGENT_INFRA_SANDBOX: undefined }
     ]) {
       assert.equal(resolveSandboxControlTransport(cleanEnv(env), options).kind, 'fail-closed');
     }
