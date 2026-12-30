@@ -25,7 +25,7 @@ const hostEnvironment = Object.fromEntries(
 );
 
 function homeEnvironment(root: string): NodeJS.ProcessEnv {
-  return process.platform === 'win32' ? { USERPROFILE: root } : { HOME: root };
+  return { HOME: root, USERPROFILE: root };
 }
 
 function fixture(): string {

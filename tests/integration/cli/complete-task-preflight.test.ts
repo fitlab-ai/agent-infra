@@ -57,7 +57,7 @@ function run(root: string, args: string[]) {
   return spawnSync(process.execPath, [INTERNAL_CLI_PATH, ...args], {
     cwd: root,
     encoding: 'utf8',
-    env: sandboxControlSafeEnv({ ...process.env, HOME: home })
+    env: sandboxControlSafeEnv({ ...process.env, HOME: home, USERPROFILE: home })
   });
 }
 
@@ -94,12 +94,12 @@ void test('compiled preflight does not require a checks snapshot for a bound his
       '|----|-------|-------|----------|--------|----------|', ''
     ].join('\n'));
 
-    const result = spawnSync(filePath('bin/internal-cli.sh'), [
-      'task-verify', TASK_ID, 'complete-task.preflight', '--format', 'json'
+    const result = spawnSync('sh', [
+      filePath('bin/internal-cli.sh'), 'task-verify', TASK_ID, 'complete-task.preflight', '--format', 'json'
     ], {
       cwd: f.root,
       encoding: 'utf8',
-      env: sandboxControlSafeEnv(gitSafeEnv({ ...process.env, HOME: f.home }))
+      env: sandboxControlSafeEnv(gitSafeEnv({ ...process.env, HOME: f.home, USERPROFILE: f.home }))
     });
 
     assert.equal(result.status, 0, result.stderr || result.stdout);
