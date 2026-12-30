@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import type { ProviderError } from '../../../lib/platform/provider-contract.ts';
+import type { releaseNoteContext, stageReleaseNotes } from '../../../lib/platform/release-notes.ts';
 import { createTempDir, INTERNAL_CLI_PATH } from '../../helpers.ts';
 
 function run(args: string[], cwd = process.cwd()) {
@@ -26,7 +28,7 @@ function runWithInput(args: string[], cwd: string, input: string, env: NodeJS.Pr
 void test('platform-release-notes rejects invalid context input with JSON and exit 1', () => {
   const result = run(['context']);
   assert.equal(result.status, 1);
-  const output = JSON.parse(result.stdout);
+  const output = JSON.parse(result.stdout) as { status: string; error: ProviderError };
   assert.equal(output.status, 'failed');
   assert.equal(output.error.code, 'RELEASE_NOTES_INPUT_INVALID');
 });
@@ -43,7 +45,7 @@ void test('platform-release-notes accepts every documented context value flag', 
       '--history-limit', '3'
     ]);
     assert.equal(result.status, 0, result.stderr);
-    const output = JSON.parse(result.stdout);
+    const output = JSON.parse(result.stdout) as Pick<Awaited<ReturnType<typeof releaseNoteContext>>, 'status'> & { error: ProviderError };
     assert.equal(output.status, 'no-op');
     assert.equal(output.error.code, 'PLATFORM_RELEASE_NOTES_UNSUPPORTED');
   } finally {
@@ -54,7 +56,7 @@ void test('platform-release-notes accepts every documented context value flag', 
 void test('platform-release-notes rejects publish without notes input', () => {
   const result = run(['publish', '--tag', 'v1.0.0']);
   assert.equal(result.status, 1);
-  assert.equal(JSON.parse(result.stdout).error.code, 'RELEASE_NOTES_INPUT_INVALID');
+  assert.equal((JSON.parse(result.stdout) as { error: ProviderError }).error.code, 'RELEASE_NOTES_INPUT_INVALID');
 });
 
 void test('platform-release-notes stages an external file and returns structured digest facts', () => {
@@ -66,7 +68,7 @@ void test('platform-release-notes stages an external file and returns structured
   try {
     const result = run(['stage', '--notes-file', notesFile], worktree);
     assert.equal(result.status, 0, result.stderr);
-    const output = JSON.parse(result.stdout);
+    const output = JSON.parse(result.stdout) as Extract<ReturnType<typeof stageReleaseNotes>, { error: null }>;
     assert.equal(output.status, 'applied');
     assert.equal(output.notesFile, fs.realpathSync(notesFile));
     assert.match(output.sha256, /^sha256:[0-9a-f]{64}$/);
@@ -87,7 +89,7 @@ void test('platform-release-notes strictly rejects invalid stage and publish fla
   ]) {
     const result = run(args);
     assert.equal(result.status, 1, `${args.join(' ')}\n${result.stderr}`);
-    assert.equal(JSON.parse(result.stdout).error.code, 'RELEASE_NOTES_INPUT_INVALID');
+    assert.equal((JSON.parse(result.stdout) as { error: ProviderError }).error.code, 'RELEASE_NOTES_INPUT_INVALID');
   }
 });
 
