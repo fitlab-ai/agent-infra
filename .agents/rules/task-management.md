@@ -36,6 +36,8 @@
 - `task-verify` 在进程内执行 typed catalog/check registry；SKILL 只声明业务事件，不传 task-dir、skill 名或特殊 check 序列。
 - 两个入口均保持只读；验证退出码固定为 `0=pass`、`1=fail`、`2=blocked`，网络或平台阻塞不得降格为成功。
 
+任务正规受控 rebase 前，先停止当前角色对任务的写操作，并执行 `ai task status --task {task-id}` 确认普通 workflow 为 idle；状态为 unknown、in-progress 或无法确认时停止。对已开始的当前轮次，用对应的 `task-verify` 核实真实 completed 或已有有效终态；报告 finalized 不等于 completed。另执行 `agent-infra-internal task-activity {task-id} pr-review-inspect` 检查 PR review 是否仍 open；按现有流程完成或合法终止，不修改他人记录或历史，并确认没有未明的当前写回后才 rebase。无需整个任务 completed，也无需完成尚未开始的后续阶段或无关 deferred；此规则约束受控流程，不拦截直接执行的 Git 命令。
+
 ## 平台结果与技能阻塞边界
 
 平台写入或 `task-verify` 返回 `blocked` 表示对应操作/校验尚未完成，不表示网络中断、用户必须介入或成功。技能按当前交付目标读取结构化摘要，保留 blocked 与恢复条件；只继续不依赖该阻塞的独立工作，不自行重放平台写入。平台写入的排队、恢复和幂等由 typed core 执行。

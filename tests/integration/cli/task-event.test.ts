@@ -7,8 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 import { createTempDir, INTERNAL_CLI_PATH, recordArtifactCompletions, sandboxControlSafeEnv, taskWorkspaceProject } from '../../helpers.ts';
-import { applyTaskEvent } from '../../../lib/task/events.ts';
-import { applyPrReviewActivityIntent } from '../../../lib/task/activity-intent.ts';
+import '../../../lib/task/events.ts';
 import { verifyTaskEvent } from '../../../lib/task/verification.ts';
 import { applyHumanDecision } from '../../../lib/task/decision-intents.ts';
 import { parseReworkIntentDocument } from '../../../lib/task/rework-intent.ts';
@@ -28,7 +27,7 @@ import { resolvePostReviewGlobs } from '../../../lib/task/review-fingerprint.ts'
 import { canonicalSemanticDigest } from '../../../lib/task/artifact-operations.ts';
 import { hasValidArtifactCompletion } from '../../../lib/task/completion-facts.ts';
 import { inspectArtifactDirectory } from '../../../lib/task/artifact-lifecycle.ts';
-import { parseTypedTaskFrontmatter, updateTaskFrontmatter } from '../../../lib/task/frontmatter.ts';
+import { parseTypedTaskFrontmatter } from '../../../lib/task/frontmatter.ts';
 import type { TaskEventResult } from '../../../lib/task/events.ts';
 import type { ArtifactContextResult } from '../../../lib/task/artifact-lifecycle.ts';
 import type { LocalArtifactFinalizationResult } from '../../../lib/task/local-artifact-finalization.ts';
@@ -2131,90 +2130,5 @@ void test('validation-run completion replays its existing fact without activity 
     const changed = run(f.root, [...args, '--initiator', 'model', '--request-id', 'validation-run-retry', '--reason-code', 'user-request']);
     assert.equal(changed.status, 0, changed.stdout || changed.stderr);
     assert.equal(parseTaskEventResult(changed.stdout).status, 'applied');
-  } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
-});
-
-void test('superseding a stale code review preserves its report and allows a new review', () => {
-  const f = fixture('code');
-  try {
-    fs.writeFileSync(path.join(f.dir, 'code.md'), '# Code\n');
-    recordFixtureCompletion(f.dir, 'code.md');
-    fs.writeFileSync(f.file, updateTaskFrontmatter(fs.readFileSync(f.file, 'utf8'), { last_reviewed_commit: 'f'.repeat(40) }));
-    const start = applyTaskEvent({ taskRef: f.id, event: 'review-code.started', agent: 'codex', initiator: 'model', requestId: 'review-1', reasonCode: 'user-request' }, { repoRoot: f.root });
-    assert.equal(start.status, 'applied');
-    const report = path.join(f.dir, 'review-code.md');
-    fs.writeFileSync(report, reviewCodeArtifact());
-    bindReviewIdentity(f.root, f.id, 'review-code.md');
-    const finalized = finalizeReview(f, reviewScenarios[2]);
-    assert.equal(finalized.status, 0, finalized.stdout || finalized.stderr);
-    const oldHead = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: f.root, encoding: 'utf8' }).stdout.trim();
-    const bytes = fs.readFileSync(report);
-    const hash = sha256File(report);
-    const sameHead = applyTaskEvent({ taskRef: f.id, event: 'review-code.superseded', agent: 'codex', initiator: 'model', requestId: 'supersede-1', reasonCode: 'user-request', artifact: 'review-code.md', artifactSha256: hash, reviewedHead: oldHead }, { repoRoot: f.root });
-    assert.equal(sameHead.status, 'failed');
-    const commit = spawnSync('git', ['commit', '--allow-empty', '-qm', 'new head'], { cwd: f.root, encoding: 'utf8' });
-    assert.equal(commit.status, 0, commit.stderr);
-    const request = { taskRef: f.id, event: 'review-code.superseded', agent: 'codex', initiator: 'model' as const, requestId: 'supersede-1', reasonCode: 'user-request' as const, artifact: 'review-code.md', artifactSha256: hash, reviewedHead: oldHead };
-    const finalizedText = bytes.toString('utf8');
-    const drafts = [
-      finalizedText.replace('0 阻塞项，0 主要，0 次要', '{unresolved-blockers} 阻塞项，{unresolved-major} 主要，{unresolved-minor} 次要'),
-      finalizedText.replace('0 阻塞项，0 主要，0 次要', 'invalid counts'),
-      finalizedText.replace(/^- \*\*发现（AI 可处理）\*\*：.*\n/mu, '')
-    ];
-    const beforeDraft = fs.readFileSync(f.file, 'utf8');
-    for (const draft of drafts) {
-      assert.notEqual(draft, finalizedText);
-      fs.writeFileSync(report, draft);
-      const draftHash = sha256File(report);
-      const draftResult = run(f.root, [f.id, 'review-code.superseded', '--agent', 'codex', '--initiator', 'model', '--request-id', request.requestId, '--reason-code', 'user-request', '--artifact', request.artifact, '--artifact-sha256', draftHash, '--reviewed-head', oldHead]);
-      assert.equal(draftResult.status, 1, draftResult.stdout || draftResult.stderr);
-      assert.equal(parseTaskEventResult(draftResult.stdout).error?.code, 'EVENT_ARTIFACT_CONFLICT');
-      assert.equal(fs.readFileSync(f.file, 'utf8'), beforeDraft);
-      assert.equal(fs.readFileSync(report, 'utf8'), draft);
-    }
-    fs.writeFileSync(report, bytes);
-    const beforeWrongHash = fs.readFileSync(f.file, 'utf8');
-    assert.equal(applyTaskEvent({ ...request, artifactSha256: '0'.repeat(64) }, { repoRoot: f.root }).status, 'failed');
-    assert.equal(fs.readFileSync(f.file, 'utf8'), beforeWrongHash);
-    const result = run(f.root, [f.id, 'review-code.superseded', '--agent', 'codex', '--initiator', 'model', '--request-id', request.requestId, '--reason-code', 'user-request', '--artifact', request.artifact, '--artifact-sha256', hash, '--reviewed-head', oldHead]);
-    assert.equal(result.status, 0, result.stdout || result.stderr);
-    assert.ok(result.stdout, JSON.stringify(result));
-    assert.equal(parseTaskEventResult(result.stdout).status, 'applied');
-    assert.deepEqual(fs.readFileSync(report), bytes);
-    const after = fs.readFileSync(f.file, 'utf8');
-    assert.equal(parseTypedTaskFrontmatter(after).last_reviewed_commit, 'f'.repeat(40));
-    assert.equal(hasValidArtifactCompletion(after, f.dir, 'review-code.md', 'review-code.completed'), false);
-    const next = applyTaskEvent({ taskRef: f.id, event: 'review-code.started', agent: 'codex', initiator: 'model', requestId: 'review-2', reasonCode: 'user-request' }, { repoRoot: f.root });
-    assert.equal(next.status, 'applied', JSON.stringify(next));
-    assert.equal(next.round, 2);
-    const beforeReplay = fs.readFileSync(f.file, 'utf8');
-    assert.equal(applyTaskEvent(request, { repoRoot: f.root }).status, 'no-op');
-    assert.equal(fs.readFileSync(f.file, 'utf8'), beforeReplay);
-    assert.equal(applyTaskEvent({ ...request, requestId: 'different' }, { repoRoot: f.root }).status, 'failed');
-    assert.equal(applyTaskEvent({ ...request, sourceFinding: 'F-1' }, { repoRoot: f.root }).status, 'failed');
-    assert.equal(fs.readFileSync(f.file, 'utf8'), beforeReplay);
-    fs.writeFileSync(path.join(f.dir, 'pr-review.md'), `# PR Review
-
-## 身份信息
-
-- **被审 head SHA**：${oldHead}
-
-## 发布结果
-
-- **正式 Review 状态**：pending
-`);
-    const pr = applyPrReviewActivityIntent({ kind: 'pr-review-start', taskRef: f.id, agent: 'codex', artifact: 'pr-review.md', head: oldHead }, { repoRoot: f.root });
-    assert.equal(pr.status, 'applied', JSON.stringify(pr));
-    assert.equal(applyTaskEvent(request, { repoRoot: f.root }).status, 'no-op');
-    const report2 = path.join(f.dir, 'review-code-r2.md');
-    fs.writeFileSync(report2, reviewCodeArtifact().replaceAll('review-code.md', 'review-code-r2.md').replace('review-code:1 -->', 'review-code:2 -->'));
-    bindReviewIdentity(f.root, f.id, 'review-code-r2.md');
-    const finalized2 = finalizeReview(f, { stage: 'code', artifact: 'review-code-r2.md' });
-    assert.equal(finalized2.status, 0, finalized2.stdout || finalized2.stderr);
-    const done = applyTaskEvent({ taskRef: f.id, event: 'review-code.completed', agent: 'codex', initiator: 'model', requestId: 'review-2', reasonCode: 'user-request', artifact: 'review-code-r2.md', verdict: 'approved', blockers: 0, major: 0, minor: 0, manualValidation: 0 }, { repoRoot: f.root });
-    assert.equal(done.status, 'applied', JSON.stringify(done));
-    const currentHead = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: f.root, encoding: 'utf8' }).stdout.trim();
-    assert.equal(parseTypedTaskFrontmatter(fs.readFileSync(f.file, 'utf8')).last_reviewed_commit, currentHead);
-    assert.equal(applyTaskEvent(request, { repoRoot: f.root }).status, 'no-op');
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });

@@ -72,8 +72,6 @@ agent-infra-internal task-snapshot {task-id} --format text
 
 正常审查运行 `agent-infra-internal task-artifact {task-id} inspect --family review-code`。当用户明确要求将人工补充意见作为新一轮检视，或在当前请求中提供了需要核实的人工检视意见时，使用 `--reason-code manual-review-supplement` 检查并开启补充轮次。该原因仅允许人工发起的 `review-code`；不得仅因普通审查重复运行而使用。仅当结果为 `ready` 时继续。正常审查若 `selection.disposition` 为 `reuse`，复用 `selection.artifact`，不得执行 started、init 或写入新产物，并直接进入完成校验与下一步提示。补充审查得到 `create` 时按新轮次继续。其他状态从 `inputs` 读取可用的最新 `{code-artifact}` 和 `{plan-artifact}`，从 `next.round` / `next.name` 取得 `{review-round}` / `{review-artifact}`；不得自行扫描轮次或拼装文件名。若没有 code 或 plan artifact，直接审查 Git 差异，并在报告中说明缺少的上下文。随后执行 started 事件并复核返回身份。
 
-若旧轮次报告已完成本地汇总但尚无 completed，且 rebase 后报告所审 HEAD 已过期，先确保前一写入和 rebase 均已结束，再核对同任务 open 轮次、原报告和被审完整 HEAD，并计算报告当前 SHA-256。以稳定请求身份执行 `agent-infra-internal task-event {task-id} review-code.superseded --agent {standard-agent-token} --initiator model --request-id {request-id} --reason-code user-request --artifact {review-artifact} --reviewed-head {old-head} --artifact-sha256 {current-sha256}`；保留报告和现有 receipt。该 hash 仅表示当前观测字节，终止不表示审查通过；完成后重新 inspect 并独立审查新 HEAD。同请求重放保持相同参数；身份不明或冲突时停止，不手改历史。
-
 ### 3. 阅读实现与修复上下文
 
 读取步骤 2 返回的可用 code 与 plan 上下文。把实际读取的 artifact 文件名写入报告 `审查输入` 段；未提供的 artifact 说明为缺失，不要伪造。实现产物缺失时，仍以 Git 审查差异作为审查对象。

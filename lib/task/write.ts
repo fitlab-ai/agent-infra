@@ -14,7 +14,7 @@ import type {
   TaskWorkspaceState
 } from './resolve-ref.ts';
 import { mutateTableRow, upsertSection } from './sections.ts';
-import { lifecycleExecutions, prReviewExecution, codeReviewTerminals, serializeLifecycleExecution } from './lifecycle-execution.ts';
+import { lifecycleExecutions, prReviewExecution, serializeLifecycleExecution } from './lifecycle-execution.ts';
 import { validateCurrentTaskContract } from './current-contract.ts';
 import type {
   TableRowDeleteMutation,
@@ -235,7 +235,7 @@ function applyTaskMutations(original: string, request: TaskWriteRequest): { cand
           ? lifecycleExecutions(proposed)
           : lifecycleExecutions(candidate);
         const pr = prReviewExecution(mutation.lifecycleExecutionDomain === 'pr-review' ? proposed : candidate);
-        set = { ...mutation.set, lifecycle_execution: serializeLifecycleExecution(open, undefined, pr, codeReviewTerminals(mutation.lifecycleExecutionDomain === 'ordinary' ? proposed : candidate)) };
+        set = { ...mutation.set, lifecycle_execution: serializeLifecycleExecution(open, undefined, pr) };
       }
       candidate = updateTaskFrontmatter(candidate, set, mutation.remove);
       operations.push({

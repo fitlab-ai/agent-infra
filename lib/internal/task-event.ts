@@ -11,7 +11,7 @@ Events: ${eventCatalog.join(', ')}
 `;
 
 const FLAGS: Record<string, keyof TaskEventRequest> = {
-  '--reviewed-head': 'reviewedHead', '--agent': 'agent', '--round': 'round', '--question': 'question', '--artifact': 'artifact',
+  '--agent': 'agent', '--round': 'round', '--question': 'question', '--artifact': 'artifact',
   '--artifact-sha256': 'artifactSha256', '--semantic-digest': 'semanticDigest',
   '--initiator': 'initiator', '--request-id': 'requestId', '--reason-code': 'reasonCode',
   '--source-finding': 'sourceFinding', '--source-artifact': 'sourceArtifact', '--source-sha256': 'sourceSha256',

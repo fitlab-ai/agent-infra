@@ -36,6 +36,8 @@ The six internal commands (`task-event` / `task-lifecycle` / `task-finalization`
 - `task-verify` executes the typed catalog/check registry in-process; skills declare business events only.
 - Both entrypoints are read-only. Verification exits remain `0=pass`, `1=fail`, and `2=blocked`; network or platform blocking must never be downgraded to success.
 
+Before a task's managed rebase, stop the current role's task writes and run `ai task status --task {task-id}` to confirm the ordinary workflow is idle. Stop if the state is unknown, in-progress, or cannot be confirmed. For an already started current round, use the corresponding `task-verify` to confirm a real completed event or an existing valid terminal state; a finalized report is not a completed event. Separately run `agent-infra-internal task-activity {task-id} pr-review-inspect` to check whether PR review remains open; complete or legitimately terminate it through the existing flow without editing others' records or history, and rebase only when no current writeback remains unresolved. The whole task need not be completed, nor do unstarted later stages or unrelated deferred items need completion. This rule governs managed workflows; it does not intercept direct Git commands.
+
 ## Platform Results and Skill Blocking Boundaries
 
 A `blocked` platform write or `task-verify` result means that operation or gate is incomplete; it does not by itself mean a network interruption, that the user must intervene, or success. Skills inspect the structured summary, preserve the blocked state and recovery condition, and continue only independent work. They do not replay platform writes; typed core owns their queuing, recovery, and idempotency.
