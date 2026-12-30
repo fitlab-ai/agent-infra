@@ -2155,6 +2155,24 @@ void test('superseding a stale code review preserves its report and allows a new
     const commit = spawnSync('git', ['commit', '--allow-empty', '-qm', 'new head'], { cwd: f.root, encoding: 'utf8' });
     assert.equal(commit.status, 0, commit.stderr);
     const request = { taskRef: f.id, event: 'review-code.superseded', agent: 'codex', initiator: 'model' as const, requestId: 'supersede-1', reasonCode: 'user-request' as const, artifact: 'review-code.md', artifactSha256: hash, reviewedHead: oldHead };
+    const finalizedText = bytes.toString('utf8');
+    const drafts = [
+      finalizedText.replace('0 阻塞项，0 主要，0 次要', '{unresolved-blockers} 阻塞项，{unresolved-major} 主要，{unresolved-minor} 次要'),
+      finalizedText.replace('0 阻塞项，0 主要，0 次要', 'invalid counts'),
+      finalizedText.replace(/^- \*\*发现（AI 可处理）\*\*：.*\n/mu, '')
+    ];
+    const beforeDraft = fs.readFileSync(f.file, 'utf8');
+    for (const draft of drafts) {
+      assert.notEqual(draft, finalizedText);
+      fs.writeFileSync(report, draft);
+      const draftHash = sha256File(report);
+      const draftResult = run(f.root, [f.id, 'review-code.superseded', '--agent', 'codex', '--initiator', 'model', '--request-id', request.requestId, '--reason-code', 'user-request', '--artifact', request.artifact, '--artifact-sha256', draftHash, '--reviewed-head', oldHead]);
+      assert.equal(draftResult.status, 1, draftResult.stdout || draftResult.stderr);
+      assert.equal(parseTaskEventResult(draftResult.stdout).error?.code, 'EVENT_ARTIFACT_CONFLICT');
+      assert.equal(fs.readFileSync(f.file, 'utf8'), beforeDraft);
+      assert.equal(fs.readFileSync(report, 'utf8'), draft);
+    }
+    fs.writeFileSync(report, bytes);
     const beforeWrongHash = fs.readFileSync(f.file, 'utf8');
     assert.equal(applyTaskEvent({ ...request, artifactSha256: '0'.repeat(64) }, { repoRoot: f.root }).status, 'failed');
     assert.equal(fs.readFileSync(f.file, 'utf8'), beforeWrongHash);

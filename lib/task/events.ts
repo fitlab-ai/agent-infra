@@ -1210,6 +1210,8 @@ function supersedeCodeReview(
     const reportContent = fs.readFileSync(report.artifact.path, 'utf8');
     const marker = `<!-- artifact-context:${resolved.taskId}:review-code:${artifact.round} -->`;
     if (!reportContent.includes(marker) || !inspectArtifactContract(reportContent, getArtifactSchema('review-code')!).ok) return reject('report identity or structure is invalid');
+    const summary = parseReviewSummary(reportContent);
+    if (!summary.ok || !summary.summary.counts) return reject('review summary finding counts are not finalized');
     if (sha256File(report.artifact.path) !== identity.artifactSha256 || extractReviewedHead(reportContent) !== identity.head) return reject('report head or observed SHA-256 differs');
     if (hasArtifactCompletionRecord(content, identity.artifact, 'review-code.completed')) return reject('review completion already recorded');
     if (prior) {
