@@ -40,7 +40,22 @@ export function prReviewExecution(content: string): PrReviewExecution {
   if (!Array.isArray(pr.terminals) || (pr.open !== null && (!valid(pr.open) || typeof (pr.open as { startedAt?: unknown }).startedAt !== 'string')) || !pr.terminals.every((item: unknown) => valid(item) && typeof (item as { note?: unknown }).note === 'string')) throw new Error('invalid PR review execution state');
   return pr as PrReviewExecution;
 }
-export function serializeLifecycleExecution(open: readonly LifecycleExecution[], content?: string, prReview?: PrReviewExecution): string {
+export type CodeReviewTerminal = { artifact: string; head: string; artifactSha256: string; agent: string; requestId: string; initiator: string; reasonCode: string };
+export function codeReviewTerminals(content: string): CodeReviewTerminal[] {
+  const value = parseTypedTaskFrontmatter(content).lifecycle_execution;
+  if (value === undefined) return [];
+  if (typeof value !== 'string') throw new Error('invalid lifecycle execution state');
+  const state = JSON.parse(value) as { codeReviewTerminals?: unknown };
+  const terminals = state.codeReviewTerminals ?? [];
+  if (!Array.isArray(terminals) || !terminals.every((item: unknown) => {
+    if (!item || typeof item !== 'object') return false;
+    const row = item as Record<string, unknown>;
+    return ['artifact', 'head', 'artifactSha256', 'agent', 'requestId', 'initiator', 'reasonCode'].every((key) => typeof row[key] === 'string' && row[key] !== '');
+  })) throw new Error('invalid code review terminal state');
+  return terminals as CodeReviewTerminal[];
+}
+export function serializeLifecycleExecution(open: readonly LifecycleExecution[], content?: string, prReview?: PrReviewExecution, codeTerminals?: readonly CodeReviewTerminal[]): string {
   const pr = prReview ?? (content ? prReviewExecution(content) : { open: null, terminals: [] });
-  return JSON.stringify({ version: 1, open, prReview: pr });
+  const terminals = codeTerminals ?? (content ? codeReviewTerminals(content) : []);
+  return JSON.stringify({ version: 1, open, prReview: pr, ...(terminals.length ? { codeReviewTerminals: terminals } : {}) });
 }
