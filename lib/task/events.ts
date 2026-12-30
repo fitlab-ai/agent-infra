@@ -7,7 +7,7 @@ import { resolveBranchWorktree } from '../git/branch-worktree.ts';
 
 import { appendActivityEntry, inspectActivityLog } from './activity-log.ts';
 import { lifecycleExecutions, codeReviewTerminals, serializeLifecycleExecution } from './lifecycle-execution.ts';
-import type { LifecycleExecution } from './lifecycle-execution.ts';
+import type { CodeReviewTerminal, LifecycleExecution } from './lifecycle-execution.ts';
 import {
   buildArtifactLinkSection,
   inspectArtifactDirectory,
@@ -185,9 +185,13 @@ function validateCodeCompletionPayload(request: TaskEventRequest): TaskEventErro
   return null;
 }
 
-function validateCompletionFields(request: TaskEventRequest): TaskEventError | null {
+function validateSupersededReviewFields(request: TaskEventRequest): TaskEventError | null {
   if (request.event === 'review-code.superseded' && (request.sourceFinding !== undefined || request.sourceArtifact !== undefined || request.sourceSha256 !== undefined)) return { code: 'EVENT_PAYLOAD_INVALID', message: 'superseded review does not accept source fields' };
   if (request.event === 'review-code.superseded' && (!request.initiator || !request.requestId || !request.reasonCode || !/^[a-f0-9]{40}$/.test(request.reviewedHead ?? '') || !/^[a-f0-9]{64}$/.test(request.artifactSha256 ?? ''))) return { code: 'EVENT_PAYLOAD_INVALID', message: 'superseded review requires trigger, full reviewed head and artifact SHA-256' };
+  return null;
+}
+
+function validateCompletionFields(request: TaskEventRequest): TaskEventError | null {
   if (request.fixFor && parseArtifactName(request.fixFor)?.family !== 'review-code') return { code: 'EVENT_PAYLOAD_INVALID', message: 'fixFor must reference a canonical review-code artifact' };
   if (request.implementationInput && !/^II-[1-9]\d*$/.test(request.implementationInput)) return { code: 'EVENT_PAYLOAD_INVALID', message: 'implementationInput must be a canonical II-N id' };
   if (request.artifactSha256 !== undefined && !/^[0-9a-f]{64}$/i.test(request.artifactSha256)) return { code: 'EVENT_PAYLOAD_INVALID', message: 'artifactSha256 must be a 64-character hexadecimal digest' };
@@ -234,6 +238,8 @@ function validateTaskEventRequest(request: TaskEventRequest): TaskEventError | n
   if (error3) return error3;
   const error4 = validateCodeCompletionPayload(request);
   if (error4) return error4;
+  const supersededError = validateSupersededReviewFields(request);
+  if (supersededError) return supersededError;
   const error5 = validateCompletionFields(request);
   if (error5) return error5;
   const error6 = validateManualEventFields(request);
@@ -1192,6 +1198,43 @@ function validateEventTransition(
   return { completedArtifact, reviewContent };
 }
 
+function validateSupersededReviewReport(
+  reportPath: string, taskId: string, round: number, content: string, identity: CodeReviewTerminal
+): string | null {
+  const reportContent = fs.readFileSync(reportPath, 'utf8');
+  const marker = `<!-- artifact-context:${taskId}:review-code:${round} -->`;
+  if (!reportContent.includes(marker) || !inspectArtifactContract(reportContent, getArtifactSchema('review-code')!).ok) return 'report identity or structure is invalid';
+  const summary = parseReviewSummary(reportContent);
+  if (!summary.ok || !summary.summary.counts) return 'review summary finding counts are not finalized';
+  if (sha256File(reportPath) !== identity.artifactSha256 || extractReviewedHead(reportContent) !== identity.head) return 'report head or observed SHA-256 differs';
+  if (hasArtifactCompletionRecord(content, identity.artifact, 'review-code.completed')) return 'review completion already recorded';
+  return null;
+}
+
+function validateSupersededReviewHead(repoRoot: string, frontmatter: ReturnType<typeof parseTypedTaskFrontmatter>, reviewedHead: string): string | null {
+  const branch = typeof frontmatter.branch === 'string' ? frontmatter.branch : '';
+  const worktree = branchWorktree(repoRoot, branch);
+  if (!worktree) return 'task branch worktree is unavailable';
+  const currentHead = execNoInput('git', ['-C', worktree, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const commit = execNoInput('git', ['-C', worktree, 'rev-parse', '--verify', `${reviewedHead}^{commit}`], { encoding: 'utf8' }).trim();
+  if (!/^[a-f0-9]{40}$/.test(currentHead) || commit !== reviewedHead || currentHead === reviewedHead) return 'current head must differ from the valid reviewed commit';
+  return null;
+}
+
+function commitSupersededCodeReview(
+  request: TaskEventRequest, frontmatter: ReturnType<typeof parseTypedTaskFrontmatter>,
+  section: ReturnType<typeof inspectActivityLog>['section'], rows: LifecycleExecution[],
+  content: string, terminals: CodeReviewTerminal[], identity: CodeReviewTerminal,
+  round: number, open: LifecycleExecution, options: TaskEventOptions
+): TaskEventResult {
+  const metadata = (options.metadataProvider ?? captureTaskWriteMetadata)();
+  const mutations: Parameters<typeof writeTask>[0]['mutations'][number][] = [{ kind: 'frontmatter', lifecycleExecutionDomain: 'ordinary', set: { lifecycle_execution: serializeLifecycleExecution(rows.filter((row) => row !== open), content, undefined, [...terminals, identity]) }, remove: ['review_input_artifact', 'review_input_sha256', 'lifecycle_input_relations'] }];
+  if (section) mutations.push({ kind: 'section', aliases: ['活动日志', 'Activity Log'], heading: section.heading, body: appendActivityEntry(section, { time: metadata.timestamp, step: `Review Code (Round ${round})`, agent: request.agent, note: `Outcome: Superseded → ${identity.artifact}; head=${identity.head}; sha256=${identity.artifactSha256}` }) });
+  const result = writeTask({ taskRef: request.taskRef, expectedState: 'active', dryRun: request.dryRun, mutations }, { ...options, metadataProvider: () => metadata });
+  if (result.status === 'failed') throw new Error(result.error.message);
+  return { ...failed(request, { code: 'EVENT_ARTIFACT_CONFLICT', message: '' }), status: result.status, changed: result.changed, error: null, taskId: result.taskId, taskMdPath: result.taskMdPath, fromStep: String(frontmatter.current_step ?? ''), toStep: String(frontmatter.current_step ?? ''), action: `Review Code (Round ${round})`, phase: 'terminated', round, timestamp: result.timestamp, agentInfraVersion: result.agentInfraVersion, operations: result.operations };
+}
+
 function supersedeCodeReview(
   request: TaskEventRequest, resolved: ResolvedActiveTask, content: string,
   frontmatter: ReturnType<typeof parseTypedTaskFrontmatter>, section: ReturnType<typeof inspectActivityLog>['section'],
@@ -1207,31 +1250,17 @@ function supersedeCodeReview(
   const report = validateCompletedArtifact(resolved.taskDir, 'review-code', identity.artifact, artifact.round);
   if (!report.ok) return reject(report.error.message);
   try {
-    const reportContent = fs.readFileSync(report.artifact.path, 'utf8');
-    const marker = `<!-- artifact-context:${resolved.taskId}:review-code:${artifact.round} -->`;
-    if (!reportContent.includes(marker) || !inspectArtifactContract(reportContent, getArtifactSchema('review-code')!).ok) return reject('report identity or structure is invalid');
-    const summary = parseReviewSummary(reportContent);
-    if (!summary.ok || !summary.summary.counts) return reject('review summary finding counts are not finalized');
-    if (sha256File(report.artifact.path) !== identity.artifactSha256 || extractReviewedHead(reportContent) !== identity.head) return reject('report head or observed SHA-256 differs');
-    if (hasArtifactCompletionRecord(content, identity.artifact, 'review-code.completed')) return reject('review completion already recorded');
+    const reportError = validateSupersededReviewReport(report.artifact.path, resolved.taskId, artifact.round, content, identity);
+    if (reportError) return reject(reportError);
     if (prior) {
       if (JSON.stringify(prior) !== JSON.stringify(identity)) return reject('terminal identity conflicts');
       return { ...failed(request, { code: 'EVENT_ARTIFACT_CONFLICT', message: '' }), status: 'no-op', error: null, taskId: resolved.taskId, taskMdPath: resolved.taskMdPath, round: artifact.round, phase: 'terminated' };
     }
     const open = rows.filter((row) => row.family === 'review-code');
     if (rows.length !== 1 || open.length !== 1 || open[0]!.round !== artifact.round || open[0]!.agent !== request.agent) return reject('matching open review is required');
-    const branch = typeof frontmatter.branch === 'string' ? frontmatter.branch : '';
-    const worktree = branchWorktree(resolved.repoRoot, branch);
-    if (!worktree) return reject('task branch worktree is unavailable');
-    const currentHead = execNoInput('git', ['-C', worktree, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-    const reviewedHead = execNoInput('git', ['-C', worktree, 'rev-parse', '--verify', `${identity.head}^{commit}`], { encoding: 'utf8' }).trim();
-    if (!/^[a-f0-9]{40}$/.test(currentHead) || reviewedHead !== identity.head || currentHead === identity.head) return reject('current head must differ from the valid reviewed commit');
-    const metadata = (options.metadataProvider ?? captureTaskWriteMetadata)();
-    const mutations: Parameters<typeof writeTask>[0]['mutations'][number][] = [{ kind: 'frontmatter', lifecycleExecutionDomain: 'ordinary', set: { lifecycle_execution: serializeLifecycleExecution(rows.filter((row) => row !== open[0]), content, undefined, [...terminals, identity]) }, remove: ['review_input_artifact', 'review_input_sha256', 'lifecycle_input_relations'] }];
-    if (section) mutations.push({ kind: 'section', aliases: ['活动日志', 'Activity Log'], heading: section.heading, body: appendActivityEntry(section, { time: metadata.timestamp, step: `Review Code (Round ${artifact.round})`, agent: request.agent, note: `Outcome: Superseded → ${identity.artifact}; head=${identity.head}; sha256=${identity.artifactSha256}` }) });
-    const result = writeTask({ taskRef: request.taskRef, expectedState: 'active', dryRun: request.dryRun, mutations }, { ...options, metadataProvider: () => metadata });
-    if (result.status === 'failed') return reject(result.error.message);
-    return { ...failed(request, { code: 'EVENT_ARTIFACT_CONFLICT', message: '' }), status: result.status, changed: result.changed, error: null, taskId: result.taskId, taskMdPath: result.taskMdPath, fromStep: String(frontmatter.current_step ?? ''), toStep: String(frontmatter.current_step ?? ''), action: `Review Code (Round ${artifact.round})`, phase: 'terminated', round: artifact.round, timestamp: result.timestamp, agentInfraVersion: result.agentInfraVersion, operations: result.operations };
+    const headError = validateSupersededReviewHead(resolved.repoRoot, frontmatter, identity.head);
+    if (headError) return reject(headError);
+    return commitSupersededCodeReview(request, frontmatter, section, rows, content, terminals, identity, artifact.round, open[0]!, options);
   } catch (error) { return reject(error instanceof Error ? error.message : String(error)); }
 }
 
