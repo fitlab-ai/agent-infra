@@ -55,7 +55,7 @@ function fieldsMatchExpected(
 }
 
 function result(status: RecoveryResult['status'], recovered: string[], pending: string[], error: RecoveryError | null = null, warnings: readonly OperationWarning[] = []): RecoveryResult {
-  return { status, changed: recovered.length > 0, recovered, pending, error: error ? { code: error.code, message: error.message, ...(error.code === 'TASK_COMMENT_WRITE_REJECTED' ? { retryable: false } : {}) } : null, ...(warnings.length ? { warnings } : {}) };
+  return { status, changed: recovered.length > 0, recovered, pending, error: error ? { code: error.code, message: error.message, ...(['TASK_COMMENT_WRITE_REJECTED', 'TASK_COMMENT_WRITE_NOT_STARTED'].includes(error.code) ? { retryable: error.retryable } : {}) } : null, ...(warnings.length ? { warnings } : {}) };
 }
 
 function summaryPayload(taskDir: string, taskId: string): { body: string; sha256: string } | null {

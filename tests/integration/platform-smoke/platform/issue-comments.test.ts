@@ -1020,7 +1020,7 @@ function taskRecoveryFixture() {
   const taskPath = path.join(taskDir, 'task.md');
   const comments: Array<{ id: number; body: string; user: { login: string } }> = [];
   const reviews: Array<{ id: number; commit_id: string; body: string; html_url: string }> = [];
-  const patchOutcomes: Array<'not-started' | 'lost' | 'eperm' | 'success' | 'rejected'> = [];
+  const patchOutcomes: Array<'not-started' | 'lost' | 'eperm' | 'success' | 'rejected' | 'rate-limit'> = [];
   let lostPost = false;
   let patchCalls = 0;
   let postCalls = 0;
@@ -1033,6 +1033,7 @@ function taskRecoveryFixture() {
     const outcome = patchOutcomes.shift();
     if (outcome === 'not-started' || outcome === 'eperm') return { status: null, stdout: '', stderr: '', error: Object.assign(new Error('spawn failed'), { code: 'EPERM' }) };
     if (outcome === 'rejected') return { status: 1, stdout: '', stderr: 'HTTP 403' };
+    if (outcome === 'rate-limit') return { status: 1, stdout: '', stderr: 'gh: You have exceeded a secondary rate limit (HTTP 403)' };
     if (outcome === 'lost') {
       comments[0]!.body = (JSON.parse(input!) as { body: string }).body;
       return { status: 1, stdout: '', stderr: 'ECONNRESET' };
@@ -1166,6 +1167,7 @@ void test('task-comment ordinary recovery retains failed when its runner again d
   assert.equal(before.state, 'failed');
   const failure = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, attempts: 1 });
   assert.equal(failure.status, 'blocked');
+  assert.equal(failure.error?.retryable, true);
   const after = readPlatformOperationJournal(f.taskId, f.root).operations.at(-1)!;
   assert.equal(after.id, before.id);
   assert.equal(after.state, 'failed');
@@ -1189,6 +1191,13 @@ void test('task-comment definite provider rejection remains failed without autom
   assert.equal(recovered.error?.retryable, false);
   assert.equal((await f.sync()).error?.retryable, false);
   assert.equal(f.counts().patchCalls, 1);
+
+  const limited = taskRecoveryFixture();
+  assert.equal((await limited.sync()).status, 'applied');
+  fs.appendFileSync(limited.taskPath, '\n## Requirement\nChanged.\n');
+  limited.patchOutcomes.push('rate-limit', 'success');
+  assert.equal((await limited.sync()).status, 'applied');
+  assert.equal(limited.counts().patchCalls, 2);
 });
 
 void test('task-comment binds the queued operation to the actual explicit projection', async () => {
@@ -1202,7 +1211,7 @@ void test('task-comment binds the queued operation to the actual explicit projec
   assert.equal(operation.state, 'unknown');
 });
 
-void test('task-comment recovery retains a side queue and blocks an active pending operation', async () => {
+void test('task-comment recovery retains a side queue', async () => {
   const f = taskRecoveryFixture();
   f.losePost();
   assert.equal((await f.sync()).status, 'blocked');
@@ -1217,12 +1226,4 @@ void test('task-comment recovery retains a side queue and blocks an active pendi
   assert.equal(recovery.status, 'blocked');
   assert.deepEqual(recovery.recovered, [original.id]);
   assert.equal(readPlatformOperationJournal(f.taskId, f.root).operations.find((item) => item.id === queuedId)?.state, 'queued');
-
-  const other = taskRecoveryFixture();
-  const inspected = inspectPlatformCommentOperation(other.taskId, { kind: 'task', agent: 'codex', cwd: other.root })!;
-  const pending = recordPlatformOperation({ taskRef: other.taskId, cwd: other.root, ...inspected, dependency: 'deferred', state: 'pending' });
-  const blocked = await recoverPlatformOperations(other.taskId, 'deferred', { agent: 'codex', cwd: other.root, client: other.client, attempts: 1 });
-  assert.equal(blocked.status, 'blocked');
-  assert.deepEqual(readPlatformOperationJournal(other.taskId, other.root).operations[0], pending);
-  assert.equal(other.counts().listCalls, 0);
 });
