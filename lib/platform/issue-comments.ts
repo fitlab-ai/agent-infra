@@ -6,6 +6,7 @@ import { parseTaskFrontmatter } from '../task/frontmatter.ts';
 import { resolveTaskRef } from '../task/resolve-ref.ts';
 import type { CoordinatePlatformWrite, CoordinatedWrite } from './operation-coordination-types.ts';
 import type { PlatformOperation as JournalOperation, RecordOperationInput } from '../task/platform-operation-journal.ts';
+import { operationId } from '../task/platform-operation-journal.ts';
 import { resolvePlatformProviderContext } from './context.ts';
 import type { LoadedContext, PlatformClient } from './context.ts';
 import type { LoadedRuntimeProvider } from './provider-validation.ts';
@@ -51,6 +52,9 @@ type RemoteComment = {
   createdSequence?: number | null;
 };
 type RenderedChunk = { marker: string; body: string; content: string; part: number; total: number };
+function commentContentDigest(items: readonly RenderedChunk[]): string {
+  return createHash('sha256').update(items.map((item) => item.content).join('\0')).digest('hex');
+}
 type CommentKind = 'task' | 'artifact' | 'summary' | 'cancel';
 type SyncOptions = {
   kind: CommentKind;
@@ -1001,7 +1005,11 @@ async function executeCommentPlan(
 ): Promise<PlatformResult> {
   const prepared = await prepareCommentExecution(strategy, client);
   if (!prepared.ok) return prepared.result;
-  const { loaded, context, parent, desired, resource, selection, result } = prepared.value;
+  return applyPreparedCommentPlan(strategy, prepared.value);
+}
+
+async function applyPreparedCommentPlan(strategy: CommentPlanStrategy, prepared: PreparedCommentExecution): Promise<PlatformResult> {
+  const { loaded, context, parent, desired, resource, selection, result } = prepared;
   if (result) return result;
   if (strategy.dryRun) return platformResult('planned', {
     ...contextFields(context), resource,
@@ -1061,10 +1069,22 @@ function taskCommentStrategy(resolved: Extract<ReturnType<typeof resolveTaskRef>
     };
   }
 
+async function prepareTaskCommentRecheck(taskRef: string, options: SyncOptions): Promise<
+  { ok: true; strategy: CommentPlanStrategy; prepared: PreparedCommentExecution; id: string } | { ok: false; result: PlatformResult }
+> {
+  const resolved = resolveTaskRef(taskRef, options.cwd ? { repoRoot: options.cwd } : {});
+  if (!resolved.ok) return { ok: false, result: platformResult('failed', { error: { code: resolved.code, message: resolved.message, retryable: false } }) };
+  const strategy = taskCommentStrategy(resolved, { ...options, requireOwnedTaskComment: true });
+  const prepared = await prepareCommentExecution(strategy, options.client);
+  if (!prepared.ok) return prepared;
+  const expectedDigest = commentContentDigest(prepared.value.desired);
+  return { ok: true, strategy, prepared: prepared.value, id: operationId({ kind: 'task-comment', target: 'task', expectedDigest }) };
+}
+
 function commentOperation(resolved: Extract<ReturnType<typeof resolveTaskRef>, { ok: true }>, options: SyncOptions): Omit<RecordOperationInput, 'state' | 'lastCode'> {
   const source = options.kind === 'task' && options.taskProjection ? options.taskProjection.content : fs.readFileSync(resolved.taskMdPath, 'utf8');
   const expected = expectedComments(resolved.taskId, source, resolved.taskDir, resolved.repoRoot, options);
-  const digest = createHash('sha256').update(expected.map((item) => item.content).join('\0')).digest('hex');
+  const digest = commentContentDigest(expected);
   const kind: JournalOperation['kind'] = options.kind === 'task' ? 'task-comment' : options.kind === 'artifact' ? 'artifact-comment' : options.kind === 'summary' ? 'summary-comment' : 'cancel-comment';
   const target = options.kind === 'artifact' ? options.artifact! : options.kind;
   return { taskRef: resolved.taskId, cwd: resolved.repoRoot, kind, target, expectedDigest: digest, dependency: options.dependency ?? 'deferred' };
@@ -1095,7 +1115,7 @@ function inspectPlatformCommentOperation(taskRef: string, options: SyncOptions):
   const kind = options.kind === 'task' ? 'task-comment' : options.kind === 'summary' ? 'summary-comment'
     : options.kind === 'cancel' ? 'cancel-comment' : 'artifact-comment';
   const target = options.kind === 'artifact' ? options.artifact! : options.kind;
-  const expectedDigest = createHash('sha256').update(desired.map((chunk) => chunk.content).join('\0')).digest('hex');
+  const expectedDigest = commentContentDigest(desired);
   return { kind, target, expectedDigest, id: createHash('sha256').update(`${kind}\0${target}\0${expectedDigest}`).digest('hex') };
 }
 
@@ -1164,7 +1184,9 @@ export {
   COMMENT_BYTE_LIMIT,
   MARKERS,
   chunkArtifactComment,
+  applyPreparedCommentPlan,
   inspectPlatformCommentOperation,
+  prepareTaskCommentRecheck,
   findMarkerComments,
   checkPlatformCommentOwner,
   listPlatformComments,

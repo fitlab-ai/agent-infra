@@ -1022,9 +1022,12 @@ function taskRecoveryFixture() {
   const reviews: Array<{ id: number; commit_id: string; body: string; html_url: string }> = [];
   let patchCalls = 0;
   let postCalls = 0;
+  let rejectPatch = false;
+  let onVersion: (() => void) | undefined;
   const json = (value: unknown) => ({ status: 0, stdout: JSON.stringify(value), stderr: '' });
   const patchComment = (input: string | undefined) => {
     patchCalls += 1;
+    if (rejectPatch) return { status: 1, stdout: '', stderr: 'HTTP 403' };
     comments[0]!.body = (JSON.parse(input!) as { body: string }).body;
     return json({ id: 10 });
   };
@@ -1032,6 +1035,7 @@ function taskRecoveryFixture() {
     retryDelaysMs: [0, 0], sleep() {},
     runner(args, options) {
       if (args[0] === '--version') {
+        onVersion?.();
         return { status: 0, stdout: 'gh version 2.72.0\n', stderr: '' };
       }
       const endpoint = args.find((arg) => arg.startsWith('repos/')) || '';
@@ -1057,7 +1061,38 @@ function taskRecoveryFixture() {
     }
   });
   const sync = (extra: { taskProjection?: { content: string; sha256: string } } = {}) => syncPlatformComment(taskId, { kind: 'task', agent: 'codex', cwd: root, client, ...extra });
-  return { root, taskId, taskDir, taskPath, comments, reviews, client, sync, counts: () => ({ patchCalls, postCalls }) };
+  return { root, taskId, taskDir, taskPath, comments, reviews, client, sync, rejectPatch: () => { rejectPatch = true; }, onVersion: (fn?: () => void) => { onVersion = fn; }, counts: () => ({ patchCalls, postCalls }) };
+}
+
+for (const [name, suffix] of [['prepared target changes', '\nChanged during provider initialization.\n'], ['preparation fails', 'x'.repeat(61000)]] as const) {
+  void test(`explicit recheck preserves unknown when ${name}`, async () => {
+    const f = taskRecoveryFixture();
+    assert.equal((await f.sync()).status, 'applied');
+    fs.appendFileSync(f.taskPath, '\n## Requirement\nCurrent target.\n');
+    const desired = inspectPlatformCommentOperation(f.taskId, { kind: 'task', agent: 'codex', cwd: f.root })!;
+    const unknown = recordPlatformOperation({ taskRef: f.taskId, cwd: f.root, ...desired, dependency: 'deferred', state: 'unknown', lastCode: 'PLATFORM_REQUEST_FAILED' });
+    recordPlatformOperation({ taskRef: f.taskId, cwd: f.root, kind: 'artifact-comment', target: 'later.md', expectedDigest: 'b'.repeat(64), dependency: 'deferred', state: 'queued' });
+    const before = readPlatformOperationJournal(f.taskId, f.root).operations;
+    const originalTask = fs.readFileSync(f.taskPath, 'utf8');
+    f.onVersion(() => { f.onVersion(); fs.appendFileSync(f.taskPath, suffix); });
+    const recheck = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, recheckUnknownTaskCommentId: unknown.id });
+    assert.notEqual(recheck.status, 'applied');
+    assert.deepEqual(readPlatformOperationJournal(f.taskId, f.root).operations, before);
+    assert.equal(f.counts().patchCalls, 0);
+    fs.writeFileSync(f.taskPath, originalTask);
+    const automatic = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, attempts: 1 });
+    assert.equal(automatic.status, 'blocked');
+    assert.equal(f.counts().patchCalls, 0);
+    if (name === 'preparation fails') {
+      f.rejectPatch();
+      const writeFailure = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, recheckUnknownTaskCommentId: unknown.id });
+      assert.equal(writeFailure.status, 'blocked');
+      assert.equal(readPlatformOperationJournal(f.taskId, f.root).operations.find((item) => item.id === unknown.id)?.state, 'unknown');
+      const writes = f.counts().patchCalls;
+      assert.equal((await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, attempts: 1 })).status, 'blocked');
+      assert.equal(f.counts().patchCalls, writes);
+    }
+  });
 }
 
 void test('explicit idle recheck converges the current owned task comment and permits COMMENT', async () => {
