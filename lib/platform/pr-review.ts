@@ -22,7 +22,7 @@ import { resolveTaskRef } from '../task/resolve-ref.ts';
 
 export type PrReviewEvent = 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES';
 export type PrReviewIdentity = { scope: string; round: number; commitSha: string; resource?: ResourceIdentity };
-export type PrReviewListEntry = { id: number | string; commitId: string; body: string; url: string };
+export type PrReviewListEntry = { id: number | string; commitId: string; body: string; url: string; state: string };
 export type PrReviewListResult = PlatformResult & { reviews: PrReviewListEntry[] };
 
 const REVIEW_EVENTS: readonly PrReviewEvent[] = ['COMMENT', 'APPROVE', 'REQUEST_CHANGES'];
@@ -118,7 +118,7 @@ export async function listPrReviews(prNumber: PrToken, options: { cwd?: string; 
         platform: context.platform, capabilities: context.capabilities,
         resource: { kind: 'pull-request', number: identityNumber, identity }, error: null
       }),
-      reviews: fetched.value.map((review) => ({ id: review.id, commitId: review.commitSha || '', body: review.body, url: review.displayUrl || '' }))
+      reviews: fetched.value.map((review) => ({ id: review.id, commitId: review.commitSha || '', body: review.body, url: review.displayUrl || '', state: review.state }))
     };
   }
   return { ...platformResult('failed', { platform: context.platform, capabilities: context.capabilities, error: context.error }), reviews: [] };

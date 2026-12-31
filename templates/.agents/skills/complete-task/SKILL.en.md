@@ -100,16 +100,17 @@ This project enforces the PR flow (prFlow: "required") and the task has no PR ye
 Run /create-pr --task {task-ref} first, then complete; --skip-pr is not accepted under a mandatory PR flow.
 ```
 
-Before lifecycle, verify only the hard gates:
+Before lifecycle, confirm the hard gates:
 - [ ] Task identity, active-state validation, and local atomic lifecycle operations are available
 - [ ] Required-PR delivery is satisfied when `prFlow=required`
-- [ ] Other business evidence (workflow, review, commit, tests, disagreement ledger, manual validation, and platform sync) is recorded or can be checked after lifecycle; manual validation requires a committed transaction, receipt, current artifact digest, and an identity-bearing completion log
+- [ ] Host finalization will check the completion checklist, state check, and post-review check immediately before lifecycle transfer
+- [ ] Other business evidence (workflow, review, tests, disagreement ledger, manual validation, and platform sync) is recorded or can be checked after lifecycle; manual validation requires a committed transaction, receipt, current artifact digest, and an identity-bearing completion log
 
 > **⚠️ Prerequisite Branch Check — you must decide whether to continue or stop before proceeding:**
 >
 > - If the hard gates pass -> continue to Step 3
 > - If a hard gate is missing -> stop and output the prerequisite warning
-> - Missing peripheral evidence does not block lifecycle; represent it as warning/pending steps after lifecycle
+> - A failed or blocked pre-migration business check keeps the task active; terminal verification handles the other peripheral evidence
 >
 > **Do not continue to Steps 3-8 when prerequisites are not met, and do not output "Task {task-id} completed; task directory moved to completed/."**
 
@@ -173,11 +174,11 @@ agent-infra-internal task-verify {task-id} complete-task.preflight --format text
 
 Present the verification summary per `.agents/rules/validation-output.md`, retaining necessary failure, blocked, and soft-warning diagnostics.
 
-This event runs only the required-PR delivery hard preflight; host finalization still enforces identity validation and local atomicity before lifecycle. Peripheral review/manual/platform checks run through `complete-task.completed` after lifecycle and are projected as warning/pending steps. On a hard-gate non-zero exit (fail/blocked), keep the task active, record the stable code/target, and stop.
+This event runs only the required-PR delivery hard preflight. For an active task, host finalization runs the configured `completion-checklist`, `artifact`, and `post-review-commit` typed checks immediately before lifecycle transfer; a failure or block keeps the task active. The terminal gate reuses those three passing results from the same finalization and checks the remaining terminal and peripheral facts. A completed pending retry has no such results and runs the full terminal gate.
 
 If a summary must mirror a human-decided `post-review-commit` exemption, make a best-effort sync in Step 4 with the original failure code/message, PRC id/evidence, and ruling details. A sync failure records `SUMMARY_SYNC_FAILED` and still allows lifecycle; terminal verification decides the final state.
 
-`--force` cannot lift identity validation, local atomicity, or required-PR hard gates; failures there must stop. Other review, manual-validation, and platform evidence is recorded by terminal verification as warning/pending and can be repaired by retrying.
+`--force` cannot lift identity validation, local atomicity, required-PR hard gates, or pre-migration business checks; failures there must stop. Other terminal review, manual-validation, and platform evidence is recorded by terminal verification as warning/pending and can be repaired by retrying.
 
 ### 6. Run the Host Finalization Entry Point
 
