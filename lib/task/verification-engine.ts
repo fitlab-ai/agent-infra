@@ -842,59 +842,75 @@ function preparePostReviewCheck({ taskDir, config, repositoryRoot }: { taskDir: 
   };
 }
 
+type PrReviewSnapshot = NonNullable<ReturnType<typeof inspectPrReviewActivity>['snapshot']>;
+
+function finalApprovedReview(snapshot: PrReviewSnapshot | null, pullRequest: PullRequestSnapshot): PrReviewSnapshot['latestVerdict'] {
+  const review = snapshot?.latestVerdict;
+  if (!review || snapshot?.open || snapshot?.prepared) return null;
+  if (!review.note?.startsWith('Verdict: Approved,') || !['applied', 'no-op'].includes(review.artifactStatus)) return null;
+  if (review.head !== pullRequest.head.sha || review.prNumber !== String(pullRequest.number) || !review.reviewId) return null;
+  return review;
+}
+
+async function selectApprovedPrReviewHead(task: LoadedTask, pullRequest: PullRequestSnapshot, gitRoot: string): Promise<{ head: string } | { result: VerificationCheckResult }> {
+  const activity = inspectPrReviewActivity({ kind: 'pr-review-inspect', taskRef: String(task.metadata.id) }, { repoRoot: gitRoot });
+  const review = finalApprovedReview(activity.snapshot, pullRequest);
+  if (!review) return { result: failResult('post-review-commit', 'Merged PR lacks a matching published approved review', 'PR_REVIEW_IDENTITY_INVALID') };
+  const listed = await listPrReviews(review.prNumber!, { cwd: gitRoot });
+  if (listed.status !== 'no-op' && listed.status !== 'degraded') {
+    return { result: blockedResult('post-review-commit', listed.error?.message || 'PR reviews are unavailable', listed.error?.code || 'PR_REVIEW_UNAVAILABLE') };
+  }
+  const marker = reviewMarker({ scope: String(task.metadata.id), round: review.round, commitSha: review.head });
+  const matches = listed.reviews.some((item) => item.state === 'APPROVED' && String(item.id) === review.reviewId && item.commitId === review.head &&
+    item.body.split(/\r?\n/, 1)[0] === marker && item.body.includes(reviewedCommitMarker(review.head)));
+  return matches
+    ? { head: review.head }
+    : { result: failResult('post-review-commit', 'Merged PR lacks a matching published approved review', 'PR_REVIEW_IDENTITY_INVALID') };
+}
+
+async function selectMergedReviewedHead(task: LoadedTask, pullRequest: PullRequestSnapshot, gitRoot: string, lastReviewedCommit: string): Promise<{ head: string } | { result: VerificationCheckResult }> {
+  const exemption = resolvePostReviewExemption(task.content);
+  if ((exemption.ok && exemption.exemptions.length > 0) || lastReviewedCommit === pullRequest.head.sha) return { head: lastReviewedCommit };
+  if (!exemption.ok) return { result: failResult('post-review-commit', exemption.message, exemption.code) };
+  return selectApprovedPrReviewHead(task, pullRequest, gitRoot);
+}
+
+function mergedReviewRelationResult(task: LoadedTask, relation: Awaited<ReturnType<typeof resolveMaterializedReviewedHeadRelation>>): VerificationCheckResult {
+  if (relation.status === 'merged-equivalent') {
+    return passResult('post-review-commit', `Reviewed PR head is content-equivalent to merge end ${relation.mergeCommit.slice(0, 8)} on target ${relation.comparisonHead.slice(0, 8)}`);
+  }
+  if (relation.status === 'blocked') return blockedResult('post-review-commit', relation.message, relation.code);
+  if (relation.status === 'strict') {
+    return resolvePostReviewIdentityFailure(task.content, {
+      code: 'PR_MERGE_IDENTITY_INVALID', message: 'Merged PR evidence did not establish merged-range equivalence'
+    });
+  }
+  if (relation.code === 'PR_MERGE_IDENTITY_INVALID') return resolvePostReviewIdentityFailure(task.content, relation);
+  return failResult('post-review-commit', relation.message, relation.code);
+}
+
 async function inspectMergedReviewedPullRequest({ task, hasPullRequest, gitRoot, lastReviewedCommit }: { task: LoadedTask; hasPullRequest: boolean; gitRoot: string; lastReviewedCommit: string }) {
   if (!hasPullRequest) return { inspected: null };
   const inspected = await inspectPlatformPullRequest(String(task.metadata.id), { cwd: gitRoot });
   if (!inspected.pullRequest) {
-    const message = inspected.error?.message || "PR merge snapshot is unavailable";
-    const code = inspected.error?.code || "PR_INSPECTION_INVALID";
-    return { result: inspected.status === "blocked"
-      ? blockedResult("post-review-commit", message, code)
-      : failResult("post-review-commit", message, code) };
+    const message = inspected.error?.message || 'PR merge snapshot is unavailable';
+    const code = inspected.error?.code || 'PR_INSPECTION_INVALID';
+    return { result: inspected.status === 'blocked'
+      ? blockedResult('post-review-commit', message, code)
+      : failResult('post-review-commit', message, code) };
   }
-  if (inspected.pullRequest.state !== "closed" || !inspected.pullRequest.mergedAt || !inspected.pullRequest.mergeCommitSha) {
+  if (inspected.pullRequest.state !== 'closed' || !inspected.pullRequest.mergedAt || !inspected.pullRequest.mergeCommitSha) {
     return { inspected };
   }
-  const exemption = resolvePostReviewExemption(task.content);
-  const hasExemption = exemption.ok && exemption.exemptions.length > 0;
-  let approvedHead: string | null = null;
-  if (!hasExemption && lastReviewedCommit !== inspected.pullRequest.head.sha) {
-    if (!exemption.ok) return { result: failResult('post-review-commit', exemption.message, exemption.code) };
-    const activity = inspectPrReviewActivity({ kind: 'pr-review-inspect', taskRef: String(task.metadata.id) }, { repoRoot: gitRoot });
-    const review = activity.snapshot?.latestVerdict;
-    if (review && !activity.snapshot?.open && !activity.snapshot?.prepared &&
-        review.note?.startsWith('Verdict: Approved,') && ['applied', 'no-op'].includes(review.artifactStatus) &&
-        review.head === inspected.pullRequest.head.sha && review.prNumber === String(inspected.pullRequest.number) && review.reviewId) {
-      const listed = await listPrReviews(review.prNumber, { cwd: gitRoot });
-      if (listed.status !== 'no-op' && listed.status !== 'degraded') {
-        return { result: blockedResult('post-review-commit', listed.error?.message || 'PR reviews are unavailable', listed.error?.code || 'PR_REVIEW_UNAVAILABLE') };
-      }
-      const marker = reviewMarker({ scope: String(task.metadata.id), round: review.round, commitSha: review.head });
-      if (listed.reviews.some((item) => item.state === 'APPROVED' && String(item.id) === review.reviewId && item.commitId === review.head &&
-          item.body.split(/\r?\n/, 1)[0] === marker && item.body.includes(reviewedCommitMarker(review.head)))) approvedHead = review.head;
-    }
-  }
-  if (!hasExemption && lastReviewedCommit !== inspected.pullRequest.head.sha && !approvedHead) {
-    return { result: failResult('post-review-commit', 'Merged PR lacks a matching published approved review', 'PR_REVIEW_IDENTITY_INVALID') };
-  }
+  const selected = await selectMergedReviewedHead(task, inspected.pullRequest, gitRoot, lastReviewedCommit);
+  if ('result' in selected) return { result: selected.result };
   const relation = await resolveMaterializedReviewedHeadRelation({
     cwd: gitRoot,
     platformType: inspected.platform.type,
-    lastReviewedCommit: approvedHead ?? lastReviewedCommit,
+    lastReviewedCommit: selected.head,
     pullRequest: inspected.pullRequest
   });
-  if (relation.status === "merged-equivalent") {
-    return { result: passResult("post-review-commit", `Reviewed PR head is content-equivalent to merge end ${relation.mergeCommit.slice(0, 8)} on target ${relation.comparisonHead.slice(0, 8)}`) };
-  }
-  if (relation.status === "blocked") return { result: blockedResult("post-review-commit", relation.message, relation.code) };
-  if (relation.status === "strict") {
-    return { result: resolvePostReviewIdentityFailure(task.content, {
-      code: "PR_MERGE_IDENTITY_INVALID",
-      message: "Merged PR evidence did not establish merged-range equivalence"
-    }) };
-  }
-  if (relation.code === "PR_MERGE_IDENTITY_INVALID") return { result: resolvePostReviewIdentityFailure(task.content, relation) };
-  return { result: failResult("post-review-commit", relation.message, relation.code) };
+  return { result: mergedReviewRelationResult(task, relation) };
 }
 
 function collectPostReviewCommits({ gitRoot, lastReviewedCommit, reviewArtifact, globs }: { gitRoot: string; lastReviewedCommit: string; reviewArtifact: { fileName: string | null }; globs: string[] }) {
