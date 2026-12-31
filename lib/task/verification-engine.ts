@@ -858,7 +858,8 @@ async function inspectMergedReviewedPullRequest({ task, hasPullRequest, gitRoot,
   const exemption = resolvePostReviewExemption(task.content);
   const hasExemption = exemption.ok && exemption.exemptions.length > 0;
   let approvedHead: string | null = null;
-  if (!hasExemption) {
+  if (!hasExemption && lastReviewedCommit !== inspected.pullRequest.head.sha) {
+    if (!exemption.ok) return { result: failResult('post-review-commit', exemption.message, exemption.code) };
     const activity = inspectPrReviewActivity({ kind: 'pr-review-inspect', taskRef: String(task.metadata.id) }, { repoRoot: gitRoot });
     const review = activity.snapshot?.latestVerdict;
     if (review && !activity.snapshot?.open && !activity.snapshot?.prepared &&
@@ -869,9 +870,12 @@ async function inspectMergedReviewedPullRequest({ task, hasPullRequest, gitRoot,
         return { result: blockedResult('post-review-commit', listed.error?.message || 'PR reviews are unavailable', listed.error?.code || 'PR_REVIEW_UNAVAILABLE') };
       }
       const marker = reviewMarker({ scope: String(task.metadata.id), round: review.round, commitSha: review.head });
-      if (listed.reviews.some((item) => String(item.id) === review.reviewId && item.commitId === review.head &&
+      if (listed.reviews.some((item) => item.state === 'APPROVED' && String(item.id) === review.reviewId && item.commitId === review.head &&
           item.body.split(/\r?\n/, 1)[0] === marker && item.body.includes(reviewedCommitMarker(review.head)))) approvedHead = review.head;
     }
+  }
+  if (!hasExemption && lastReviewedCommit !== inspected.pullRequest.head.sha && !approvedHead) {
+    return { result: failResult('post-review-commit', 'Merged PR lacks a matching published approved review', 'PR_REVIEW_IDENTITY_INVALID') };
   }
   const relation = await resolveMaterializedReviewedHeadRelation({
     cwd: gitRoot,
@@ -880,7 +884,6 @@ async function inspectMergedReviewedPullRequest({ task, hasPullRequest, gitRoot,
     pullRequest: inspected.pullRequest
   });
   if (relation.status === "merged-equivalent") {
-    if (!hasExemption && !approvedHead) return { result: failResult('post-review-commit', 'Merged PR lacks a matching published approved review', 'PR_REVIEW_IDENTITY_INVALID') };
     return { result: passResult("post-review-commit", `Reviewed PR head is content-equivalent to merge end ${relation.mergeCommit.slice(0, 8)} on target ${relation.comparisonHead.slice(0, 8)}`) };
   }
   if (relation.status === "blocked") return { result: blockedResult("post-review-commit", relation.message, relation.code) };

@@ -222,13 +222,30 @@ void test("complete-task gate verifies target advancement and consecutive PR ran
       assert.equal(result.checks[0].status, "pass");
       assert.match(result.checks[0].message, /content-equivalent to merge end/);
     }
+    const configPath = path.join(caller, '.agents', '.airc.json');
+    const originalConfig = fs.readFileSync(configPath, 'utf8');
+    for (const state of ['DISMISSED', 'CHANGES_REQUESTED', 'COMMENTED']) {
+      const config = JSON.parse(originalConfig);
+      const provider = config.platform.providers[platformType].config;
+      provider.reviews['1'][0].state = state;
+      provider.evidenceEnabled = false;
+      fs.writeFileSync(configPath, JSON.stringify(config));
+      const invalid = await verifyInProcess({ mode: 'gate', skillName: 'complete-task', taskDir: taskA, checks: [], repositoryRoot: caller });
+      assert.equal(invalid.gate, 'fail', state);
+      assert.equal(invalid.checks[0]?.fail_type, 'PR_REVIEW_IDENTITY_INVALID', state);
+    }
+    fs.writeFileSync(configPath, originalConfig);
     const taskPath = path.join(taskB, 'task.md');
     const approved = fs.readFileSync(taskPath, 'utf8');
     fs.writeFileSync(taskPath, approved.replace('Verdict: Approved, blockers: 0, major: 0, minor: 0', 'Verdict: Commented, blockers: 0, major: 0, minor: 1'));
+    const config = JSON.parse(originalConfig);
+    config.platform.providers[platformType].config.reviews['2'][0].state = 'COMMENTED';
+    fs.writeFileSync(configPath, JSON.stringify(config));
     const commented = await verifyInProcess({ mode: 'gate', skillName: 'complete-task', taskDir: taskB, checks: [], repositoryRoot: caller });
-    assert.equal(commented.gate, 'fail');
-    assert.equal(commented.checks[0]?.fail_type, 'PR_REVIEW_IDENTITY_INVALID');
+    assert.equal(commented.gate, 'pass');
+    assert.match(commented.checks[0]!.message, /content-equivalent to merge end/);
     fs.writeFileSync(taskPath, approved);
+    fs.writeFileSync(configPath, originalConfig);
     assert.deepEqual(repositorySnapshot(caller), before);
   } finally {
     fs.rmSync(fixtureRoot, { recursive: true, force: true });
@@ -369,7 +386,7 @@ void test("complete-task keeps merged identity failures closed without a valid e
     });
     assert.ok(missing.checks[0]);
     assert.equal(missing.gate, "fail");
-    assert.equal(missing.checks[0].fail_type, "PR_MERGE_IDENTITY_INVALID");
+    assert.equal(missing.checks[0].fail_type, "PR_REVIEW_IDENTITY_INVALID");
 
     const malformed = writeTask(fixtureRoot, "TASK-20260731-000005", 5, reviewedHead, [
       "| PRC-1 | post-review-commit | - | - | open | decision is pending |"
