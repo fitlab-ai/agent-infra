@@ -8,7 +8,9 @@ import test from 'node:test';
 
 import { canonicalTaskCreateCandidate, validateTaskCreateCandidate } from '../../../lib/task/create.ts';
 import { taskCreate } from '../../../lib/internal/task-create.ts';
-import { createTask } from '../../../lib/task/create-service.ts';
+import { createTask, type TaskCreateDependencies, type TaskCreateResult } from '../../../lib/task/create-service.ts';
+import { platformResult } from '../../../lib/platform/types.ts';
+import type { WorkflowWarningIntentResult } from '../../../lib/task/workflow-warning-intents.ts';
 import { buildLifecycleFacts, recommendNext } from '../../../lib/task/capabilities.ts';
 import { parseTaskQualification } from '../../../lib/task/qualification-audit.ts';
 import { writeSandboxControlIdentitySentinel } from '../../../lib/sandbox/control/identity-sentinel.ts';
@@ -77,17 +79,20 @@ void test('a locally created task remains progressable when Issue creation is bl
     const created = await createTask(candidate(), {
       repoRoot: root,
       dependencies: {
-        createIssue: () => Promise.resolve(({
-          status: 'blocked', operations: [], issue: null,
-          error: { code: 'NETWORK_TIMEOUT', message: 'Issue creation timed out', retryable: true }
-        }) as any),
-        addWarning: () => ({ status: 'applied' }) as any
-      }
+        createIssue: () => Promise.resolve({
+          ...platformResult('blocked', { error: { code: 'NETWORK_TIMEOUT', message: 'Issue creation timed out', retryable: true } }),
+          task: { id: null, issueNumber: null }, issue: null
+        }),
+        addWarning: (): WorkflowWarningIntentResult => ({
+          status: 'applied', changed: true, intent: 'add', taskId: null, entityId: null,
+          before: null, after: null, warnings: [], operations: [], error: null
+        })
+      } satisfies Partial<TaskCreateDependencies>
     });
     assert.equal(created.status, 'degraded');
     assert.equal(created.warnings[0]?.code, 'ISSUE_CREATE_FAILED');
     assert.ok(created.task.id);
-    assert.equal(fs.existsSync(path.join(taskWorkspaceRoot(root),  'active', created.task.id!, 'task.md')), true);
+    assert.equal(fs.existsSync(path.join(taskWorkspaceRoot(root),  'active', created.task.id, 'task.md')), true);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -195,18 +200,18 @@ void test('task-create internal CLI persists a task and replays as no-op', () =>
       cwd: root, encoding: 'utf8', env: { ...hostEnvironment, ...homeEnvironment(root) }
     });
     assert.equal(first.status, 0, first.stderr || first.stdout);
-    const applied = JSON.parse(first.stdout);
+    const applied = (JSON.parse(first.stdout) as TaskCreateResult);
     assert.equal(applied.status, 'applied');
     assert.equal(applied.task.state, 'active');
     assert.deepEqual(applied.operations.at(-1), { name: 'task:verify', status: 'pass', reasonCode: null });
-    assert.match(applied.task.id, /^TASK-\d{8}-\d{6}$/);
-    assert.equal(fs.existsSync(path.join(taskWorkspaceRoot(root, root),  'active', applied.task.id, 'task.md')), true);
+    assert.match(applied.task.id!, /^TASK-\d{8}-\d{6}$/);
+    assert.equal(fs.existsSync(path.join(taskWorkspaceRoot(root, root),  'active', applied.task.id!, 'task.md')), true);
 
     const second = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', internalCli, 'task-create', '--input', input], {
       cwd: root, encoding: 'utf8', env: { ...hostEnvironment, ...homeEnvironment(root) }
     });
     assert.equal(second.status, 0, second.stderr || second.stdout);
-    const replayed = JSON.parse(second.stdout);
+    const replayed = (JSON.parse(second.stdout) as TaskCreateResult);
     assert.equal(replayed.status, 'no-op');
     assert.equal(replayed.task.id, applied.task.id);
     assert.equal(replayed.task.state, 'active');
@@ -224,7 +229,7 @@ void test('task-create internal CLI keeps qualification tables separate and rout
       cwd: root, encoding: 'utf8', env: { ...hostEnvironment, ...homeEnvironment(root) }
     });
     assert.equal(result.status, 0, result.stderr || result.stdout);
-    const taskId = JSON.parse(result.stdout).task.id as string;
+    const taskId = (JSON.parse(result.stdout) as TaskCreateResult).task.id!;
     const taskDir = path.join(taskWorkspaceRoot(root, root),  'active', taskId);
     const content = fs.readFileSync(path.join(taskDir, 'task.md'), 'utf8');
     const qualification = parseTaskQualification(content);
@@ -250,7 +255,7 @@ void test('task-create internal CLI parses and routes 27 and 50 qualification ca
         cwd: root, encoding: 'utf8', env: { ...hostEnvironment, ...homeEnvironment(root) }
       });
       assert.equal(result.status, 0, result.stderr || result.stdout);
-      const taskId = JSON.parse(result.stdout).task.id as string;
+      const taskId = (JSON.parse(result.stdout) as TaskCreateResult).task.id!;
       const taskDir = path.join(taskWorkspaceRoot(root, root),  'active', taskId);
       const content = fs.readFileSync(path.join(taskDir, 'task.md'), 'utf8');
       const qualification = parseTaskQualification(content);
@@ -285,7 +290,7 @@ void test('task-create internal CLI rejects an invalid qualification template be
       cwd: root, encoding: 'utf8', env: { ...hostEnvironment, ...homeEnvironment(root) }
     });
     assert.equal(result.status, 1, result.stderr || result.stdout);
-    assert.equal(JSON.parse(result.stdout).error.code, 'TASK_CREATE_QUALIFICATION_INVALID');
+    assert.equal((JSON.parse(result.stdout) as TaskCreateResult).error!.code, 'TASK_CREATE_QUALIFICATION_INVALID');
     assert.deepEqual(fs.readdirSync(path.join(taskWorkspaceRoot(root, root),  'active')), []);
     assert.equal(fs.existsSync(path.join(taskWorkspaceRoot(root, root),  'active', '.short-ids.json')), false);
   } finally {
@@ -302,9 +307,9 @@ void test('task-create marks transport-preceding candidate schema rejection as u
       cwd: root, encoding: 'utf8', env: { ...hostEnvironment, ...homeEnvironment(root) }
     });
     assert.equal(result.status, 1, result.stderr || result.stdout);
-    const payload = JSON.parse(result.stdout);
+    const payload = (JSON.parse(result.stdout) as TaskCreateResult);
     assert.equal(payload.status, 'failed');
-    assert.equal(payload.error.code, 'TASK_CREATE_PAYLOAD_INVALID');
+    assert.equal(payload.error!.code, 'TASK_CREATE_PAYLOAD_INVALID');
     assert.deepEqual(payload.control, {
       requestId: null,
       accepted: false,
@@ -321,27 +326,35 @@ void test('task-create file read failure does not become an unaccepted schema re
   const input = path.join(root, 'candidate.json');
   fs.writeFileSync(input, JSON.stringify(candidate()));
   const originalLstat = fs.lstatSync;
-  const originalWrite = process.stdout.write;
+  const originalWrite = Reflect.get<typeof process.stdout, 'write'>(process.stdout, 'write');
   const originalExitCode = process.exitCode;
   let stdout = '';
   try {
-    (fs as unknown as { lstatSync: typeof fs.lstatSync }).lstatSync = ((filePath: fs.PathLike, options?: { bigint?: boolean }) => {
+    function mockLstat(filePath: fs.PathLike, options?: undefined): fs.Stats;
+    function mockLstat(filePath: fs.PathLike, options?: fs.StatSyncOptions & { bigint?: false; throwIfNoEntry: false }): fs.Stats | undefined;
+    function mockLstat(filePath: fs.PathLike, options: fs.StatSyncOptions & { bigint: true; throwIfNoEntry: false }): fs.BigIntStats | undefined;
+    function mockLstat(filePath: fs.PathLike, options?: fs.StatSyncOptions & { bigint?: false }): fs.Stats;
+    function mockLstat(filePath: fs.PathLike, options: fs.StatSyncOptions & { bigint: true }): fs.BigIntStats;
+    function mockLstat(filePath: fs.PathLike, options: fs.StatSyncOptions & { bigint: boolean; throwIfNoEntry?: false }): fs.Stats | fs.BigIntStats;
+    function mockLstat(filePath: fs.PathLike, options?: fs.StatSyncOptions): fs.Stats | fs.BigIntStats | undefined;
+    function mockLstat(filePath: fs.PathLike, options?: fs.StatSyncOptions): fs.Stats | fs.BigIntStats | undefined {
       const stat = originalLstat(filePath, options);
       if (path.resolve(String(filePath)) === input) fs.unlinkSync(input);
       return stat;
-    }) as typeof fs.lstatSync;
-    (process.stdout as unknown as { write: typeof process.stdout.write }).write = ((chunk: string | Uint8Array) => {
+    }
+    Object.assign(fs, { lstatSync: mockLstat } satisfies Pick<typeof fs, 'lstatSync'>);
+    process.stdout.write = ((chunk: string | Uint8Array) => {
       stdout += String(chunk);
       return true;
-    }) as typeof process.stdout.write;
+    });
     await taskCreate(['--input', input]);
-    const payload = JSON.parse(stdout);
+    const payload = (JSON.parse(stdout) as TaskCreateResult);
     assert.equal(process.exitCode, 1);
     assert.equal(payload.status, 'failed');
-    assert.equal(payload.error.code, 'ENOENT');
+    assert.equal(payload.error!.code, 'ENOENT');
     assert.equal('control' in payload, false);
   } finally {
-    (fs as unknown as { lstatSync: typeof fs.lstatSync }).lstatSync = originalLstat;
+    Object.assign(fs, { lstatSync: originalLstat });
     process.stdout.write = originalWrite;
     process.exitCode = originalExitCode;
     fs.rmSync(root, { recursive: true, force: true });
@@ -374,7 +387,7 @@ void test('task-create preserves controlled candidate content without changing t
       cwd: root, encoding: 'utf8', env: { ...hostEnvironment, ...homeEnvironment(root) }
     });
     assert.equal(result.status, 0, result.stderr || result.stdout);
-    const taskId = JSON.parse(result.stdout).task.id as string;
+    const taskId = (JSON.parse(result.stdout) as TaskCreateResult).task.id!;
     const task = fs.readFileSync(path.join(taskWorkspaceRoot(root, root),  'active', taskId, 'task.md'), 'utf8');
     assert.match(task, /^# 任务：Optical detail `@2x`$/m);
     assert.match(task, /Description `@2x`; contact test@example.com; mention @alice; URL https:\/\/example\.com\/@2x/);
@@ -398,7 +411,7 @@ void test('task-create internal CLI rejects symbolic-link input without writing'
       cwd: root, encoding: 'utf8', env: { ...hostEnvironment, ...homeEnvironment(root) }
     });
     assert.equal(result.status, 1);
-    assert.equal(JSON.parse(result.stdout).error.code, 'TASK_CREATE_INPUT_INVALID');
+    assert.equal((JSON.parse(result.stdout) as TaskCreateResult).error!.code, 'TASK_CREATE_INPUT_INVALID');
     assert.deepEqual(fs.readdirSync(path.join(taskWorkspaceRoot(root, root),  'active')), []);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -430,9 +443,9 @@ void test('task-create internal CLI returns controlled recovery evidence when th
       }
     });
     assert.equal(result.status, 2, result.stderr || result.stdout);
-    const payload = JSON.parse(result.stdout);
+    const payload = (JSON.parse(result.stdout) as TaskCreateResult);
     assert.equal(payload.status, 'blocked');
-    assert.equal(payload.error.code, 'SANDBOX_CONTROL_BROKER_UNAVAILABLE');
+    assert.equal(payload.error!.code, 'SANDBOX_CONTROL_BROKER_UNAVAILABLE');
     assert.deepEqual(payload.control, {
       requestId: null,
       accepted: false,
@@ -451,8 +464,8 @@ void test('task-create preserves accepted evidence for a broker result-unknown t
     error: { code: 'SANDBOX_CONTROL_RESULT_UNKNOWN', message: 'SANDBOX_CONTROL_RESULT_UNKNOWN: result unknown', retryable: false }
   }));
   assert.equal(result.exitCode, 1, result.stderr || result.stdout);
-  const payload = JSON.parse(result.stdout);
-  assert.equal(payload.error.code, 'SANDBOX_CONTROL_RESULT_UNKNOWN');
+  const payload = (JSON.parse(result.stdout) as TaskCreateResult);
+  assert.equal(payload.error!.code, 'SANDBOX_CONTROL_RESULT_UNKNOWN');
   assert.deepEqual(payload.control, {
     requestId: result.requestId,
     accepted: true,
@@ -466,8 +479,8 @@ void test('task-create preserves accepted evidence when an accepted terminal res
     outputState: 'available', payload: null
   }), { removeAcceptedMarkerAfterTerminal: true });
   assert.equal(result.exitCode, 1, result.stderr || result.stdout);
-  const payload = JSON.parse(result.stdout);
-  assert.equal(payload.error.code, 'SANDBOX_CONTROL_RESPONSE_INVALID');
+  const payload = (JSON.parse(result.stdout) as TaskCreateResult);
+  assert.equal(payload.error!.code, 'SANDBOX_CONTROL_RESPONSE_INVALID');
   assert.deepEqual(payload.control, {
     requestId: result.requestId,
     accepted: true,
