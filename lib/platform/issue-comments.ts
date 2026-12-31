@@ -6,7 +6,6 @@ import { parseTaskFrontmatter } from '../task/frontmatter.ts';
 import { resolveTaskRef } from '../task/resolve-ref.ts';
 import type { CoordinatePlatformWrite, CoordinatedWrite } from './operation-coordination-types.ts';
 import type { PlatformOperation as JournalOperation, RecordOperationInput } from '../task/platform-operation-journal.ts';
-
 import { resolvePlatformProviderContext } from './context.ts';
 import type { LoadedContext, PlatformClient } from './context.ts';
 import type { LoadedRuntimeProvider } from './provider-validation.ts';
@@ -42,7 +41,7 @@ import {
 import type { FenceRange } from './comment-safety.ts';
 
 function isRetryable(error: { code: string; retryable?: boolean }): boolean {
-  return error.retryable ?? (error.code === 'TASK_COMMENT_WRITE_NOT_STARTED' || providerErrorRetryable(error.code));
+  return error.retryable ?? providerErrorRetryable(error.code);
 }
 
 type RemoteComment = {
@@ -52,10 +51,6 @@ type RemoteComment = {
   createdSequence?: number | null;
 };
 type RenderedChunk = { marker: string; body: string; content: string; part: number; total: number };
-
-function commentContentDigest(items: readonly RenderedChunk[]): string {
-  return createHash('sha256').update(items.map((item) => item.content).join('\0')).digest('hex');
-}
 type CommentKind = 'task' | 'artifact' | 'summary' | 'cancel';
 type SyncOptions = {
   kind: CommentKind;
@@ -71,6 +66,7 @@ type SyncOptions = {
   queuedOperation?: JournalOperation;
   coordinate?: CoordinatePlatformWrite;
   taskProjection?: { content: string; sha256: string };
+  requireOwnedTaskComment?: boolean;
 };
 type CommentPlanStrategy = Readonly<{
   taskId: string;
@@ -88,6 +84,7 @@ type CommentPlanStrategy = Readonly<{
   authorizeReposition?: (comment: RemoteComment, currentUser: string | null) => { code: string; message: string; retryable: boolean } | null;
   verifyReadback?: boolean;
   dryRun?: boolean;
+  requireOwnedTaskComment?: boolean;
 }>;
 
 async function syncCommentPlan(
@@ -96,14 +93,13 @@ async function syncCommentPlan(
   queuedOperation?: JournalOperation,
   coordinate?: CoordinatePlatformWrite
 ): Promise<PlatformResult> {
-  const execute = () => executeCommentPlan(strategy, strategy.client, operation);
+  const execute = () => executeCommentPlan(strategy, strategy.client);
   if (strategy.dryRun) return execute();
   if (queuedOperation) return execute();
   if (typeof coordinate !== 'function') return platformResult('failed', {
     error: { code: 'PLATFORM_COORDINATOR_REQUIRED', message: 'Platform write coordinator is required', retryable: false }
   });
   return coordinate({ operation, agent: strategy.agent, client: strategy.client, execute,
-    ...(strategy.kind === 'task' ? { recovered: (verified: PlatformResult) => verified } : {}),
     block: (error) => platformResult('blocked', { error }),
     persistenceFailure: (error) => platformResult('failed', { error }) });
 }
@@ -618,6 +614,15 @@ function selectExistingTask(strategy: CommentPlanStrategy, context: PlatformResu
   if (!currentUser) return { ok: false, result: platformResult('blocked', { ...contextFields(context), resource, error: {
     code: 'COMMENT_IDENTITY_UNVERIFIED', message: 'Current comment author is unavailable', retryable: false
   } }) };
+  if (strategy.requireOwnedTaskComment) {
+    const owned = comments.filter((comment) => normalizeCommentContent(comment.body).split('\n', 1)[0] === MARKERS.task(strategy.taskId)
+      && comment.user?.login?.toLowerCase() === currentUser.toLowerCase());
+    if (owned.length !== 1 || !selected.comment || String(owned[0]!.id) !== String(selected.comment.id)) {
+      return { ok: false, result: platformResult('blocked', { ...contextFields(context), resource, error: {
+        code: 'COMMENT_IDENTITY_UNVERIFIED', message: 'A unique owned task comment is required for recovery', retryable: false
+      } }) };
+    }
+  }
   return { ok: true, existing };
 }
 function selectExistingComments(
@@ -824,12 +829,6 @@ function artifactOwnerConflict(strategy: CommentPlanStrategy, current: RemoteCom
   return !author || !user || author.toLowerCase() !== user.toLowerCase();
 }
 
-function commentWriteError<T extends { code: string; message: string }>(error: T): T {
-  if (error.code === 'TASK_COMMENT_WRITE_NOT_STARTED') return { ...error, retryable: true };
-  if (error.code === 'TASK_COMMENT_WRITE_REJECTED') return { ...error, retryable: false };
-  return error;
-}
-
 async function writeDesiredComments(
   strategy: CommentPlanStrategy,
   loaded: LoadedContext,
@@ -856,11 +855,10 @@ async function writeDesiredComments(
     const written = loaded.provider.comments?.write
       ? await loaded.provider.comments.write({ context: providerOperationContext(loaded), parent, body: item.body,
         ...(current ? { existingComment: providerResourceToken(loaded.provider, 'comment', String(current.id)) } : {}),
-        ...(strategy.kind === 'task' ? { taskCommentWrite: true } : {}),
         mutation: { idempotencyKey: `comment:${strategy.taskId}:${item.marker}` } })
       : unsupportedProviderOperation(loaded.provider, 'comments.write');
     if (!written.ok) return { ok: false, result: platformResult(isRetryable(written.error) ? 'blocked' : 'failed', {
-      ...contextFields(context), resource, operations: [...operations, { name: 'comment:write', status: 'failed', reasonCode: written.error.code }], error: commentWriteError(written.error)
+      ...contextFields(context), resource, operations, error: written.error
     }) };
     const id = providerCommentId(written.value.remoteId, loaded.provider);
     ids.push(id);
@@ -908,7 +906,6 @@ type PreparedCommentExecution = Readonly<{
   desired: RenderedChunk[];
   resource: PlatformResult['resource'];
   selection: CommentPlanSelection;
-  ownedTaskMarkers: number;
   result?: PlatformResult;
 }>;
 
@@ -947,9 +944,6 @@ async function prepareCommentExecution(
       desired,
       resource,
       selection: selection.value,
-      ownedTaskMarkers: strategy.kind === 'task' ? listed.value.filter((comment) =>
-        normalizeCommentContent(comment.body).split('\n', 1)[0] === desired[0]?.marker
-        && comment.user?.login?.toLowerCase() === context.platform.currentUser?.toLowerCase()).length : 0,
       result: selection.result
     }
   };
@@ -1003,25 +997,16 @@ function issueSummaryPosition(taskId: string, comments: readonly RemoteComment[]
 
 async function executeCommentPlan(
   strategy: CommentPlanStrategy,
-  client: PlatformClient | undefined,
-  operation: Omit<RecordOperationInput, 'state' | 'lastCode'>
+  client?: PlatformClient
 ): Promise<PlatformResult> {
   const prepared = await prepareCommentExecution(strategy, client);
   if (!prepared.ok) return prepared.result;
-  const { context, desired, resource, result } = prepared.value;
+  const { loaded, context, parent, desired, resource, selection, result } = prepared.value;
   if (result) return result;
-  if (strategy.kind === 'task' && commentContentDigest(desired) !== operation.expectedDigest) return platformResult('blocked', {
-    error: { code: 'PLATFORM_OPERATION_TARGET_CHANGED', message: 'Task comment target changed', retryable: true }
-  });
   if (strategy.dryRun) return platformResult('planned', {
     ...contextFields(context), resource,
     operations: desired.map((item) => ({ name: `comment:${item.marker}`, status: 'planned', reasonCode: null })), error: null
   });
-  return applyCommentPlan(strategy, prepared.value);
-}
-
-async function applyCommentPlan(strategy: CommentPlanStrategy, execution: PreparedCommentExecution): Promise<PlatformResult> {
-  const { loaded, context, parent, desired, resource, selection } = execution;
   const operations: PlatformOperation[] = [];
   const currentSummary = desired[0] ? selection.byMarker.get(desired[0].marker) : undefined;
   if (selection.reposition) {
@@ -1048,37 +1033,13 @@ async function applyCommentPlan(strategy: CommentPlanStrategy, execution: Prepar
   });
 }
 
-function classifyTaskCommentReadback(execution: PreparedCommentExecution):
-  { kind: 'target'; result: PlatformResult } | { kind: 'unknown' } {
-  const { context, desired, selection, resource } = execution;
-  const actual = desired[0] && selection.byMarker.get(desired[0].marker);
-  if (execution.ownedTaskMarkers !== 1 || !actual || !desired[0] || !context.platform.currentUser
-    || actual.user?.login?.toLowerCase() !== context.platform.currentUser.toLowerCase()) return { kind: 'unknown' };
-  if (normalizeCommentContent(actual.body) === normalizeCommentContent(desired[0].body)) return { kind: 'target', result: platformResult('no-op', {
-    ...contextFields(context), resource, comment: { kind: 'task', marker: desired[0].marker, ids: [actual.id], parts: 1 }, error: null
-  }) };
-  return { kind: 'unknown' };
-}
-
-async function inspectUnknownTaskComment(taskRef: string, operation: JournalOperation, options: SyncOptions): Promise<
-  { kind: 'target'; result: PlatformResult } | { kind: 'unknown' }
-> {
-  const resolved = resolveTaskRef(taskRef, options.cwd ? { repoRoot: options.cwd } : {});
-  if (!resolved.ok) return { kind: 'unknown' };
-  const inspected = inspectPlatformCommentOperation(taskRef, options);
-  if (!inspected || inspected.id !== operation.id) return { kind: 'unknown' };
-  const prepared = await prepareCommentExecution(taskCommentStrategy(resolved, options), options.client);
-  if (!prepared.ok || prepared.value.result) return { kind: 'unknown' };
-  if (commentContentDigest(prepared.value.desired) !== operation.expectedDigest) return { kind: 'unknown' };
-  return classifyTaskCommentReadback(prepared.value);
-}
-
 function taskCommentStrategy(resolved: Extract<ReturnType<typeof resolveTaskRef>, { ok: true }>, options: SyncOptions): CommentPlanStrategy {
     const prefix = markerPrefix(resolved.taskId, options);
     return {
       taskId: resolved.taskId, cwd: resolved.repoRoot, agent: options.agent, client: options.client,
       parentKind: 'issue', kind: options.kind, markerPrefix: prefix,
       backfill: options.backfill,
+      requireOwnedTaskComment: options.requireOwnedTaskComment,
       prepare: () => {
         const taskContent = fs.readFileSync(resolved.taskMdPath, 'utf8');
         const parent = taskIssueIdentity(parseTaskFrontmatter(taskContent));
@@ -1103,7 +1064,7 @@ function taskCommentStrategy(resolved: Extract<ReturnType<typeof resolveTaskRef>
 function commentOperation(resolved: Extract<ReturnType<typeof resolveTaskRef>, { ok: true }>, options: SyncOptions): Omit<RecordOperationInput, 'state' | 'lastCode'> {
   const source = options.kind === 'task' && options.taskProjection ? options.taskProjection.content : fs.readFileSync(resolved.taskMdPath, 'utf8');
   const expected = expectedComments(resolved.taskId, source, resolved.taskDir, resolved.repoRoot, options);
-  const digest = commentContentDigest(expected);
+  const digest = createHash('sha256').update(expected.map((item) => item.content).join('\0')).digest('hex');
   const kind: JournalOperation['kind'] = options.kind === 'task' ? 'task-comment' : options.kind === 'artifact' ? 'artifact-comment' : options.kind === 'summary' ? 'summary-comment' : 'cancel-comment';
   const target = options.kind === 'artifact' ? options.artifact! : options.kind;
   return { taskRef: resolved.taskId, cwd: resolved.repoRoot, kind, target, expectedDigest: digest, dependency: options.dependency ?? 'deferred' };
@@ -1117,7 +1078,6 @@ async function syncPlatformComment(taskRef: string, options: SyncOptions & (Coor
   try {
     strategy = taskCommentStrategy(resolved, options);
     operation = commentOperation(resolved, options);
-
   } catch (error) {
     const value = error as { code?: string; message?: string };
     return Promise.resolve(platformResult('failed', { error: { code: value.code || 'COMMENT_PAYLOAD_INVALID', message: value.message || String(error), retryable: false } }));
@@ -1135,7 +1095,7 @@ function inspectPlatformCommentOperation(taskRef: string, options: SyncOptions):
   const kind = options.kind === 'task' ? 'task-comment' : options.kind === 'summary' ? 'summary-comment'
     : options.kind === 'cancel' ? 'cancel-comment' : 'artifact-comment';
   const target = options.kind === 'artifact' ? options.artifact! : options.kind;
-  const expectedDigest = commentContentDigest(desired);
+  const expectedDigest = createHash('sha256').update(desired.map((chunk) => chunk.content).join('\0')).digest('hex');
   return { kind, target, expectedDigest, id: createHash('sha256').update(`${kind}\0${target}\0${expectedDigest}`).digest('hex') };
 }
 
@@ -1205,7 +1165,6 @@ export {
   MARKERS,
   chunkArtifactComment,
   inspectPlatformCommentOperation,
-  inspectUnknownTaskComment,
   findMarkerComments,
   checkPlatformCommentOwner,
   listPlatformComments,

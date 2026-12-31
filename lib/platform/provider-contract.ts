@@ -334,8 +334,6 @@ type PlatformProvider = {
       parent: ResourceIdentity;
       body: string;
       existingComment?: ResourceIdentity;
-
-      taskCommentWrite?: boolean;
       mutation: MutationIdentity;
     }): Promise<ProviderResult<MutationReceipt>>;
     delete(input: {

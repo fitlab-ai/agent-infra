@@ -495,7 +495,6 @@ const PROVIDER_ERROR_CATALOG: Readonly<Record<string, { message: string; retryab
   INVALID_PLATFORM_RESPONSE: { message: 'The platform returned an invalid response', retryable: true },
   PLATFORM_REQUEST_INVALID: { message: 'The platform rejected the request', retryable: false },
   PLATFORM_REQUEST_FAILED: { message: 'The platform request failed', retryable: false },
-  TASK_COMMENT_WRITE_NOT_STARTED: { message: 'The task comment process did not start', retryable: true },
   GH_CLI_VERSION_INVALID: { message: 'The platform CLI returned an invalid version', retryable: false },
   GH_CLI_VERSION_UNSUPPORTED: { message: 'The installed GitHub CLI version is unsupported', retryable: false },
   PR_HEAD_INVALID: { message: 'The pull request head is invalid', retryable: false },

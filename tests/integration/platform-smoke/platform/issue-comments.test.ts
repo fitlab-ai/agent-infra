@@ -1020,40 +1020,24 @@ function taskRecoveryFixture() {
   const taskPath = path.join(taskDir, 'task.md');
   const comments: Array<{ id: number; body: string; user: { login: string } }> = [];
   const reviews: Array<{ id: number; commit_id: string; body: string; html_url: string }> = [];
-  const patchOutcomes: Array<'not-started' | 'lost' | 'eperm' | 'success' | 'rejected' | 'rate-limit'> = [];
-  let lostPost = false;
   let patchCalls = 0;
   let postCalls = 0;
-  let listCalls = 0;
-  let onList: (() => void) | undefined;
-  let onVersion: (() => void) | undefined;
   const json = (value: unknown) => ({ status: 0, stdout: JSON.stringify(value), stderr: '' });
   const patchComment = (input: string | undefined) => {
     patchCalls += 1;
-    const outcome = patchOutcomes.shift();
-    if (outcome === 'not-started' || outcome === 'eperm') return { status: null, stdout: '', stderr: '', error: Object.assign(new Error('spawn failed'), { code: 'EPERM' }) };
-    if (outcome === 'rejected') return { status: 1, stdout: '', stderr: 'HTTP 403' };
-    if (outcome === 'rate-limit') return { status: 1, stdout: '', stderr: 'gh: You have exceeded a secondary rate limit (HTTP 403)' };
-    if (outcome === 'lost') {
-      comments[0]!.body = (JSON.parse(input!) as { body: string }).body;
-      return { status: 1, stdout: '', stderr: 'ECONNRESET' };
-    }
-    if (outcome === 'success') { comments[0]!.body = (JSON.parse(input!) as { body: string }).body; return json({ id: 10 }); }
-    throw new Error('unexpected PATCH');
+    comments[0]!.body = (JSON.parse(input!) as { body: string }).body;
+    return json({ id: 10 });
   };
   const client = createGitHubClient({
     retryDelaysMs: [0, 0], sleep() {},
     runner(args, options) {
       if (args[0] === '--version') {
-        onVersion?.();
         return { status: 0, stdout: 'gh version 2.72.0\n', stderr: '' };
       }
       const endpoint = args.find((arg) => arg.startsWith('repos/')) || '';
       if (endpoint === 'repos/acme/widgets') return json({ full_name: 'acme/widgets', permissions: { triage: true, push: true } });
       if (args[1] === 'graphql') return json({ data: { viewer: { login: 'codex' } } });
       if (endpoint.endsWith('/comments?per_page=100')) {
-        listCalls += 1;
-        onList?.();
         return json([comments]);
       }
       if (endpoint.includes('/pulls/42/reviews') && !args.includes('POST')) return json([reviews]);
@@ -1066,7 +1050,6 @@ function taskRecoveryFixture() {
       if (args.includes('POST')) {
         postCalls += 1;
         comments.push({ id: 10, body: (JSON.parse(options.input!) as { body: string }).body, user: { login: 'codex' } });
-        if (lostPost) return { status: 1, stdout: '', stderr: 'ECONNRESET' };
         return json({ id: 10 });
       }
       if (args.includes('PATCH')) return patchComment(options.input);
@@ -1074,63 +1057,24 @@ function taskRecoveryFixture() {
     }
   });
   const sync = (extra: { taskProjection?: { content: string; sha256: string } } = {}) => syncPlatformComment(taskId, { kind: 'task', agent: 'codex', cwd: root, client, ...extra });
-  return { root, taskId, taskDir, taskPath, comments, reviews, patchOutcomes, client, sync,
-    losePost: () => { lostPost = true; }, changeOnList: (fn: () => void) => { onList = fn; },
-    changeOnVersion: (fn: () => void) => { onVersion = fn; },
-    counts: () => ({ patchCalls, postCalls, listCalls }) };
+  return { root, taskId, taskDir, taskPath, comments, reviews, client, sync, counts: () => ({ patchCalls, postCalls }) };
 }
 
-void test('task-comment readback preserves unknown when the prepared projection changes', async () => {
+void test('explicit idle recheck converges the current owned task comment and permits COMMENT', async () => {
   const f = taskRecoveryFixture();
   assert.equal((await f.sync()).status, 'applied');
-  const previousTask = fs.readFileSync(f.taskPath, 'utf8');
-  const previousBody = f.comments[0]!.body;
-  fs.appendFileSync(f.taskPath, '\n## Requirement\nChanged.\n');
-  f.patchOutcomes.push('lost', 'eperm');
-  assert.equal((await f.sync()).status, 'failed');
-  f.comments[0]!.body = previousBody;
-  const before = readPlatformOperationJournal(f.taskId, f.root).operations;
-  const unknown = before.at(-1)!;
-  assert.equal(unknown.state, 'unknown');
-  const writesBefore = f.counts();
-  assert.equal(writesBefore.patchCalls, 2);
-  const mismatch = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, attempts: 1 });
-  assert.equal(mismatch.status, 'blocked');
-  assert.deepEqual(readPlatformOperationJournal(f.taskId, f.root).operations, before);
-  assert.equal(f.counts().patchCalls, writesBefore.patchCalls);
-  f.changeOnVersion(() => { fs.writeFileSync(f.taskPath, previousTask); });
-  const recovery = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, attempts: 1 });
-  assert.equal(recovery.status, 'blocked');
-  assert.deepEqual(recovery.pending, [unknown.id]);
-  assert.deepEqual(readPlatformOperationJournal(f.taskId, f.root).operations, before);
-  assert.equal(f.counts().patchCalls, writesBefore.patchCalls);
-  assert.equal(f.counts().postCalls, writesBefore.postCalls);
-});
-
-void test('task-comment target readback preserves history and permits a real COMMENT', async () => {
-  const f = taskRecoveryFixture();
-  f.losePost();
-  assert.equal((await f.sync()).status, 'blocked');
-  const original = readPlatformOperationJournal(f.taskId, f.root).operations[0]!;
-  const listBefore = f.counts().listCalls;
-  const resumed = await f.sync();
-  assert.equal(resumed.status, 'no-op');
-  assert.deepEqual(resumed.comment?.ids, [10]);
-  assert.equal(f.counts().listCalls, listBefore + 1);
-  const settled = readPlatformOperationJournal(f.taskId, f.root).operations[0]!;
-  assert.equal(settled.state, 'succeeded');
-  assert.equal(settled.id, original.id);
-  assert.equal(settled.attempts, original.attempts);
-  assert.equal(settled.lastCode, original.lastCode);
+  fs.appendFileSync(f.taskPath, '\n## Requirement\nCurrent target.\n');
+  const desired = inspectPlatformCommentOperation(f.taskId, { kind: 'task', agent: 'codex', cwd: f.root })!;
+  const unknown = recordPlatformOperation({ taskRef: f.taskId, cwd: f.root, ...desired, dependency: 'deferred', state: 'unknown', lastCode: 'PLATFORM_REQUEST_FAILED' });
+  assert.equal((await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, attempts: 1 })).status, 'blocked');
+  const recovered = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, recheckUnknownTaskCommentId: unknown.id });
+  assert.equal(recovered.status, 'applied');
+  assert.equal(f.counts().patchCalls, 1);
   assert.equal(f.counts().postCalls, 1);
-  fs.appendFileSync(f.taskPath, '\n## Requirement\nChanged.\n');
-  f.patchOutcomes.push('lost', 'eperm');
-  const failed = await f.sync();
-  assert.equal(failed.status, 'failed');
-  assert.equal(failed.error?.code, 'PLATFORM_REQUEST_FAILED');
-  assert.equal(failed.error?.retryable, undefined);
-  const nextUnknown = readPlatformOperationJournal(f.taskId, f.root).operations.at(-1)!;
-  assert.equal(nextUnknown.state, 'unknown');
+  recordPlatformOperation({ taskRef: f.taskId, cwd: f.root, ...desired, dependency: 'deferred', state: 'unknown' });
+  const noOp = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, recheckUnknownTaskCommentId: unknown.id });
+  assert.equal(noOp.status, 'applied');
+  assert.equal(f.counts().patchCalls, 1);
   const body = '## Findings\n- task scoped';
   fs.writeFileSync(path.join(f.taskDir, 'pr-review.md'), '# Review\n\n**Body file**: `pr-review-body.md`\n');
   fs.writeFileSync(path.join(f.taskDir, 'pr-review-body.md'), `${body}\n`);
@@ -1138,92 +1082,44 @@ void test('task-comment target readback preserves history and permits a real COM
     identity: { scope: f.taskId, round: 1, commitSha: 'a'.repeat(40) }, event: 'COMMENT', body, recoveryArtifact: 'pr-review.md' });
   assert.equal(review.status, 'applied');
   assert.equal(f.reviews.length, 1);
-  const operations = readPlatformOperationJournal(f.taskId, f.root).operations;
-  assert.equal(operations.find((item) => item.id === nextUnknown.id)?.state, 'succeeded');
-  assert.equal(operations.at(-1)?.kind, 'pull-request-review');
 });
 
-void test('task-comment readback blocks when the current actor owns multiple markers', async () => {
+void test('explicit recheck refuses missing, foreign or ambiguous task comments without writing', async () => {
+  for (const variant of ['missing', 'foreign', 'ambiguous'] as const) {
+    const f = taskRecoveryFixture();
+    assert.equal((await f.sync()).status, 'applied');
+    fs.appendFileSync(f.taskPath, '\n## Requirement\nCurrent target.\n');
+    const desired = inspectPlatformCommentOperation(f.taskId, { kind: 'task', agent: 'codex', cwd: f.root })!;
+    const unknown = recordPlatformOperation({ taskRef: f.taskId, cwd: f.root, ...desired, dependency: 'deferred', state: 'unknown' });
+    const existing = f.comments[0]!;
+    if (variant === 'missing') f.comments.length = 0;
+    if (variant === 'foreign') existing.user.login = 'other';
+    if (variant === 'ambiguous') f.comments.push({ ...existing, id: 11, user: { login: 'other' } }, { ...existing, id: 12, user: { login: 'codex' } });
+    const writes = f.counts();
+    const result = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, recheckUnknownTaskCommentId: unknown.id });
+    assert.notEqual(result.status, 'applied', variant);
+    assert.equal(f.counts().postCalls, writes.postCalls, variant);
+    assert.equal(f.counts().patchCalls, writes.patchCalls, variant);
+  }
+});
+
+void test('explicit recheck refuses changed target before mutating the original queue', async () => {
   const f = taskRecoveryFixture();
-  f.losePost();
-  assert.equal((await f.sync()).status, 'blocked');
-  const original = readPlatformOperationJournal(f.taskId, f.root).operations[0]!;
-  const body = f.comments[0]!.body;
-  f.comments.push({ id: 11, body, user: { login: 'other' } }, { id: 12, body, user: { login: 'codex' } });
-  const result = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, attempts: 1 });
+  const desired = inspectPlatformCommentOperation(f.taskId, { kind: 'task', agent: 'codex', cwd: f.root })!;
+  const unknown = recordPlatformOperation({ taskRef: f.taskId, cwd: f.root, ...desired, dependency: 'deferred', state: 'unknown', lastCode: 'PLATFORM_REQUEST_FAILED' });
+  recordPlatformOperation({ taskRef: f.taskId, cwd: f.root, kind: 'artifact-comment', target: 'later.md', expectedDigest: 'b'.repeat(64), dependency: 'deferred', state: 'queued' });
+  const before = readPlatformOperationJournal(f.taskId, f.root).operations;
+  fs.appendFileSync(f.taskPath, '\n## Requirement\nChanged.\n');
+  const result = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, recheckUnknownTaskCommentId: unknown.id });
   assert.equal(result.status, 'blocked');
-  assert.deepEqual(readPlatformOperationJournal(f.taskId, f.root).operations[0], original);
-  assert.equal(f.counts().postCalls, 1);
-});
-
-void test('task-comment ordinary recovery retains failed when its runner again does not start', async () => {
-  const f = taskRecoveryFixture();
-  assert.equal((await f.sync()).status, 'applied');
-  fs.appendFileSync(f.taskPath, '\n## Requirement\nChanged.\n');
-  f.patchOutcomes.push('not-started', 'not-started', 'success');
-  const first = await f.sync();
-  assert.equal(first.error?.retryable, true);
-  const before = readPlatformOperationJournal(f.taskId, f.root).operations.at(-1)!;
-  assert.equal(before.state, 'failed');
-  const failure = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, attempts: 1 });
-  assert.equal(failure.status, 'blocked');
-  assert.equal(failure.error?.retryable, true);
-  const after = readPlatformOperationJournal(f.taskId, f.root).operations.at(-1)!;
-  assert.equal(after.id, before.id);
-  assert.equal(after.state, 'failed');
-  assert.equal(after.attempts, before.attempts + 1);
-  const recovered = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, attempts: 1 });
-  assert.equal(recovered.status, 'applied');
-  assert.equal(f.counts().patchCalls, 3);
-});
-
-void test('task-comment definite provider rejection remains failed without automatic replay', async () => {
-  const f = taskRecoveryFixture();
-  assert.equal((await f.sync()).status, 'applied');
-  fs.appendFileSync(f.taskPath, '\n## Requirement\nChanged.\n');
-  f.patchOutcomes.push('rejected');
-  const failed = await f.sync();
-  assert.equal(failed.status, 'failed');
-  assert.equal(failed.error?.retryable, false);
-  assert.equal(readPlatformOperationJournal(f.taskId, f.root).operations.at(-1)!.state, 'failed');
-  const recovered = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, attempts: 3 });
-  assert.equal(recovered.status, 'failed');
-  assert.equal(recovered.error?.retryable, false);
-  assert.equal((await f.sync()).error?.retryable, false);
-  assert.equal(f.counts().patchCalls, 1);
-
-  const limited = taskRecoveryFixture();
-  assert.equal((await limited.sync()).status, 'applied');
-  fs.appendFileSync(limited.taskPath, '\n## Requirement\nChanged.\n');
-  limited.patchOutcomes.push('rate-limit', 'success');
-  assert.equal((await limited.sync()).status, 'applied');
-  assert.equal(limited.counts().patchCalls, 2);
-});
-
-void test('task-comment binds the queued operation to the actual explicit projection', async () => {
-  const f = taskRecoveryFixture();
-  f.losePost();
-  const content = `${fs.readFileSync(f.taskPath, 'utf8')}\n## Explicit projection\nValue.\n`;
-  const sha256 = createHash('sha256').update(content).digest('hex');
-  assert.equal((await f.sync({ taskProjection: { content, sha256 } })).status, 'blocked');
-  const operation = readPlatformOperationJournal(f.taskId, f.root).operations[0]!;
-  assert.equal(operation.expectedDigest, sha256);
-  assert.equal(operation.state, 'unknown');
-});
-
-void test('task-comment recovery retains a side queue', async () => {
-  const f = taskRecoveryFixture();
-  f.losePost();
-  assert.equal((await f.sync()).status, 'blocked');
-  const original = readPlatformOperationJournal(f.taskId, f.root).operations[0]!;
-  let queuedId = '';
-  f.changeOnList(() => {
-    if (queuedId) return;
-    queuedId = recordPlatformOperation({ taskRef: f.taskId, cwd: f.root, kind: 'artifact-comment', target: 'later.md',
-      expectedDigest: 'b'.repeat(64), dependency: 'deferred', state: 'queued' }).id;
-  });
-  const recovery = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, attempts: 1, limit: 1 });
-  assert.equal(recovery.status, 'blocked');
-  assert.deepEqual(recovery.recovered, [original.id]);
-  assert.equal(readPlatformOperationJournal(f.taskId, f.root).operations.find((item) => item.id === queuedId)?.state, 'queued');
+  assert.deepEqual(readPlatformOperationJournal(f.taskId, f.root).operations, before);
+  assert.equal(f.counts().postCalls, 0);
+  assert.equal(f.counts().patchCalls, 0);
+  const malformed = fs.readFileSync(f.taskPath, 'utf8').replace(/^id:/m, 'missing_id:');
+  fs.writeFileSync(f.taskPath, malformed);
+  const unavailable = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, recheckUnknownTaskCommentId: unknown.id });
+  assert.equal(unavailable.status, 'blocked');
+  assert.deepEqual(readPlatformOperationJournal(f.taskId, f.root).operations, before);
+  assert.equal(f.counts().postCalls, 0);
+  assert.equal(f.counts().patchCalls, 0);
 });

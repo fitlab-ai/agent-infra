@@ -1,12 +1,11 @@
 import type { RecordOperationInput } from '../task/platform-operation-journal.ts';
-import type { PlatformError, PlatformOperation, PlatformResult, PlatformStatus } from './types.ts';
+import type { PlatformError, PlatformStatus } from './types.ts';
 import type { PlatformClient } from './context.ts';
 
 export type OperationResult = Readonly<{
   status: PlatformStatus;
   error?: PlatformError | null;
   warnings?: readonly { code: string }[];
-  operations?: readonly PlatformOperation[];
 }>;
 
 export type CoordinateInput<T extends OperationResult> = Readonly<{
@@ -18,7 +17,6 @@ export type CoordinateInput<T extends OperationResult> = Readonly<{
     error: PlatformError | null;
   }>;
   execute: () => Promise<T>;
-  recovered?: (verified: PlatformResult) => T;
   block: (error: PlatformError) => T;
   persistenceFailure: (error: PlatformError) => T;
 }>;
@@ -27,9 +25,3 @@ export type CoordinatePlatformWrite = <T extends OperationResult>(input: Coordin
 export type CoordinatedWrite = { coordinate: CoordinatePlatformWrite };
 export type DryRunWrite = { dryRun: true };
 export type ReplayWrite = { skipQueue: true };
-
-export function taskCommentDefiniteFailure(output: OperationResult): boolean {
-  const code = output.error?.code;
-  return (code === 'TASK_COMMENT_WRITE_NOT_STARTED' || code === 'TASK_COMMENT_WRITE_REJECTED')
-    && !!output.operations?.some((entry) => entry.name === 'comment:write' && entry.reasonCode === code);
-}

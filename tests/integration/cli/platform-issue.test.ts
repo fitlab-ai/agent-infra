@@ -36,6 +36,14 @@ void test('task platform recovery rejects non-positive and non-integer retry bud
       assert.equal(recovered.status, 1, `${attempts}: ${recovered.stdout}`);
       assert.equal(JSON.parse(recovered.stdout).error.code, 'PLATFORM_OPERATION_RECOVERY_PAYLOAD_INVALID');
     }
+    const invalid = runRecovery([taskId, 'recover', '--agent', 'codex', '--recheck-unknown-task-comment', 'invalid'], { cwd: root });
+    assert.equal(invalid.status, 1, invalid.stdout);
+    const head = recordPlatformOperation({ taskRef: taskId, cwd: root, kind: 'task-comment', target: 'task', expectedDigest: 'a'.repeat(64), dependency: 'deferred', state: 'unknown' });
+    const before = readPlatformOperationJournal(taskId, root);
+    const wrongHead = runRecovery([taskId, 'recover', '--agent', 'codex', '--recheck-unknown-task-comment', 'b'.repeat(64)], { cwd: root });
+    assert.equal(wrongHead.status, 2, wrongHead.stdout);
+    assert.deepEqual(readPlatformOperationJournal(taskId, root), before);
+    assert.equal(before.operations[0]?.id, head.id);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

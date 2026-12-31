@@ -79,6 +79,10 @@ void test('recovery preserves an unresolved task before a queued replacement', a
     assert.deepEqual(journal.operations[0], pending);
     assert.deepEqual(journal.operations.map((operation) => operation.id), [pending.id, replacement.id, later.id]);
     assert.deepEqual(journal.operations.map((operation) => operation.state), ['pending', 'queued', 'queued']);
+    const explicit = await recoverPlatformOperations(TASK_ID, 'deferred', { agent: 'codex', cwd: f.repoRoot, recheckUnknownTaskCommentId: pending.id });
+    assert.equal(explicit.status, 'blocked');
+    assert.deepEqual(readPlatformOperationJournal(TASK_ID, f.repoRoot).operations, journal.operations);
+    assert.equal(fs.existsSync(callsPath), false);
   } finally {
     fs.rmSync(f.repoRoot, { recursive: true, force: true });
   }

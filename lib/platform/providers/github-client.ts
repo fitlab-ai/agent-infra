@@ -185,18 +185,6 @@ function createGitHubClient(options: ClientOptions = {}): GitHubClient {
   const delays = options.retryDelaysMs || retryDelaysFromEnvironment();
   const sleep = options.sleep || defaultSleep;
 
-  function taskCommentWriteFailure(result: ReturnType<typeof runner>, request: RequestOptions, attempt: number, error: GitHubRequestFailure): GitHubError | null {
-    if (!request.taskCommentWrite || attempt !== 0) return null;
-    const spawnCode = (result.error as NodeJS.ErrnoException | undefined)?.code;
-    if (result.status === null && (spawnCode === 'EPERM' || spawnCode === 'ENOENT')) {
-      return { code: 'TASK_COMMENT_WRITE_NOT_STARTED', message: 'Task comment process did not start' };
-    }
-    if (result.status !== null && !error.requestRetryable && /\bHTTP (?:401|403|404|422)\b/iu.test(result.stderr)) {
-      return { code: 'TASK_COMMENT_WRITE_REJECTED', message: error.message };
-    }
-    return null;
-  }
-
   function run(args: string[], request: RequestOptions = {}): ClientResult<string> {
     const method = request.method || 'GET';
     const retryableMethod = method === 'GET' || method === 'PATCH' || method === 'PUT';
@@ -205,8 +193,6 @@ function createGitHubClient(options: ClientOptions = {}): GitHubClient {
       const result = runner(args, request);
       if (result.status === 0) return { ok: true, value: result.stdout };
       const error = classifyGitHubFailure(result);
-      const taskCommentFailure = taskCommentWriteFailure(result, request, attempt, error);
-      if (taskCommentFailure) return { ok: false, error: taskCommentFailure };
       const requestDetail = requestDiagnostics(args, request, attempt + 1, error.message);
       const contextualError = requestDetail
         ? { ...error, message: `${error.message}${requestDetail}` }

@@ -251,7 +251,6 @@ async function queueTaskScopedReview(
       pullRequestReview
     },
     agent: options.agent,
-    client: options.client,
     execute: () => publishPrReview({ ...options, expectedProviderScopeId: providerScopeId!, skipQueue: true }),
     block: (error) => platformResult('blocked', {
       platform: context.platform, capabilities: context.capabilities,
