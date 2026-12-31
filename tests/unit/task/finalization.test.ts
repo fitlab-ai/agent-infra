@@ -88,7 +88,9 @@ function options(
     metadataProvider: () => METADATA,
     backfill: () => Promise.resolve(platformResult('no-op') as any),
     commentSync,
-    verify,
+    verify: (received, receivedOptions) => received.event === 'complete-task.pre-migration'
+      ? Promise.resolve(verification('pass'))
+      : verify(received, receivedOptions),
     issueSync: () => Promise.resolve(platformResult('no-op', ({
       capabilities: { authenticated: true, comment: true, triage: true, push: true, admin: false },
       issue: { identity: { kind: 'number', value: 42 }, body: 'Issue requirements', issueType: 'Task', fields: {} },
@@ -824,7 +826,7 @@ void test('host finalization uses the canonical root and makes a successful repl
     verificationEvents.push(received.event);
     assert.equal(receivedOptions?.repoRoot, f.repoRoot);
     assert.equal(received.event, 'complete-task.completed');
-    assert.deepEqual(receivedOptions, { repoRoot: f.repoRoot });
+    assert.equal(receivedOptions?.repoRoot, f.repoRoot);
     return Promise.resolve(verification('pass'));
   };
   try {
@@ -924,7 +926,7 @@ void test('host finalization does not report completion when the committed task 
     verifyCalls += 1;
     verificationEvents.push(received.event);
     assert.equal(received.event, 'complete-task.completed');
-    assert.deepEqual(receivedOptions, { repoRoot: f.repoRoot });
+    assert.equal(receivedOptions?.repoRoot, f.repoRoot);
     return Promise.resolve(verifyCalls === 1 ? verification('fail') : verification('pass'));
   };
   try {

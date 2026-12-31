@@ -24,7 +24,7 @@ function fixture() {
   fs.writeFileSync(path.join(root, '.agents', '.airc.json'), JSON.stringify({ project: taskWorkspaceProject(root), prFlow: 'disabled', task: { shortIdLength: 2 } }));
   fs.writeFileSync(path.join(taskRoot(root), 'active', '.short-ids.json'), `${JSON.stringify({ version: 1, ids: { '01': TASK_ID } })}\n`);
   fs.writeFileSync(path.join(root, '.agents', 'skills', 'complete-task', 'config', 'verify.json'), JSON.stringify({
-    skill: 'complete-task', checks: { 'required-pr-delivery': null }
+    skill: 'complete-task', checks: { 'required-pr-delivery': null, 'completion-checklist': null, artifact: null, 'post-review-commit': null }
   }));
   fs.writeFileSync(path.join(activeDir, 'task.md'), [
     '---', `id: ${TASK_ID}`, 'status: active', 'current_step: code-review',
@@ -228,5 +228,33 @@ void test('completed verification resolves the archived task without moving it b
     assert.equal(fs.existsSync(path.join(taskRoot(f.root), 'active', TASK_ID, 'task.md')), false);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+void test('finalization keeps incomplete business records active until they are complete', () => {
+  for (const [checked, stateCheck, shouldComplete] of [[false, true, false], [true, false, false], [true, true, true]] as const) {
+    const f = fixture();
+    try {
+      const configPath = path.join(f.root, '.agents', 'skills', 'complete-task', 'config', 'verify.json');
+      fs.writeFileSync(configPath, JSON.stringify({ skill: 'complete-task', checks: {
+        'required-pr-delivery': null,
+        'completion-checklist': { require_all_checked: true },
+        artifact: { file_pattern: 'task.md', required_sections: ['状态核对'], state_check_patterns: ['agent-infra-internal[ \\t]+task-snapshot\\b'] },
+        'post-review-commit': null
+      } }));
+      const taskPath = path.join(f.activeDir, 'task.md');
+      fs.appendFileSync(taskPath, `\n## 完成检查清单\n\n- [${checked ? 'x' : ' '}] Work completed\n`);
+      if (stateCheck) fs.appendFileSync(taskPath, '\n## 状态核对\n\nagent-infra-internal task-snapshot TASK-20260101-000001 --format text\n');
+      const result = run(f.root, ['task-finalization', TASK_ID, 'complete', '--agent', 'codex']);
+      if (shouldComplete) {
+        assert.equal(result.status, 0, result.stderr || result.stdout);
+        assert.equal(fs.existsSync(path.join(taskRoot(f.root), 'completed', TASK_ID, 'task.md')), true);
+      } else {
+        assert.notEqual(result.status, 0, result.stdout);
+        assert.equal(fs.existsSync(taskPath), true);
+      }
+    } finally {
+      fs.rmSync(f.root, { recursive: true, force: true });
+    }
   }
 });
