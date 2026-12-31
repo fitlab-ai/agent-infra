@@ -26,7 +26,7 @@ description: >
 - `complete-manual-validation` 仍是维护者确认覆盖充分后的最终登记入口。
 - 禁止直接操作临时 worktree、lease 或 container；只调用 `agent-infra-internal task-validate`。
 - 产物不得记录 token、环境变量、完整 argv、绝对用户路径或原始 transcript；每个验证目标必须由核心写入同一 current-only evidence envelope。
-- 生成会由 task 评论引用的验证 artifact Markdown 前，先读取 `.agents/rules/sync-content-generation.md` 并遵循其中的生成端约束；验证 artifact 默认保留在本地并可用于 PR 摘要，不自动发布或作为收尾回填要求；用户明确选择时可通过既有 artifact sync 发布。
+- 生成会由 task 评论引用的验证 artifact Markdown 前，先读取 `.agents/rules/sync-content-generation.md` 并遵循其中的生成端约束；验证 artifact 默认保留在本地，不自动发布或作为收尾回填要求；用户明确选择时可通过既有 artifact sync 发布。
 - branch-only 降级路径在系统临时目录下创建一次 `tmp-` 开头的独立目录，标记 `recoverable: false`：不写 task.md、不发 lifecycle 事件、不同步 Issue、不跑 `task-verify`；报告与 evidence 同目录，结果提供取回路径，产物须带回宿主机由维护者登记。
 
 ## 第 0 步：状态核对（执行前硬约束）

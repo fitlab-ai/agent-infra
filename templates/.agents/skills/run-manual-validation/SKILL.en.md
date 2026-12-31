@@ -26,7 +26,7 @@ Before generating a validation report, read `.agents/rules/evidence-reporting.md
 - `complete-manual-validation` remains the maintainer's final registration after coverage is judged sufficient.
 - Never manipulate temporary worktrees, leases, or containers directly; only call `agent-infra-internal task-validate`.
 - Never record tokens, environment variables, full argv, absolute user paths, or raw transcripts in the artifact; the core must write one current-only evidence envelope for each validation target.
-- Before generating validation artifact Markdown referenced by the task comment, read `.agents/rules/sync-content-generation.md` and follow its generator-side constraints. By default, keep the validation artifact local and available for the PR summary; do not publish it automatically or require completion backfill. The user may explicitly choose to publish it through the existing artifact sync.
+- Before generating validation artifact Markdown referenced by the task comment, read `.agents/rules/sync-content-generation.md` and follow its generator-side constraints. By default, keep the validation artifact local; do not publish it automatically or require completion backfill. The user may explicitly choose to publish it through the existing artifact sync.
 - The branch-only fallback creates one unique `tmp-` directory under the system temporary directory and is marked `recoverable: false`: no task.md write-back, lifecycle events, Issue sync, or `task-verify`; keep the report and evidence together, provide the retrieval path in the result, and carry the artifact back to the host that owns the task workspace for registration.
 
 ## Step 0: State Check (pre-execution hard gate)
