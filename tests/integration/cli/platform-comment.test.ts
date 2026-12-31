@@ -410,27 +410,35 @@ void test('platform-comment backfill syncs all completion artifacts and resolves
     assert.equal(result.status, 0, result.stderr || result.stdout);
     const output = JSON.parse(result.stdout) as CompletionBackfillResult;
     assert.deepEqual(output.artifacts.map((item: { artifact: string }) => item.artifact), [
-      'analysis.md', 'plan.md', 'code.md', 'manual-validation.md', 'validation-run.md', 'pr-review.md', 'pr-review-r2.md'
+      'analysis.md', 'plan.md', 'code.md', 'pr-review.md', 'pr-review-r2.md'
     ]);
     const comments = JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as Array<{ body: string }>;
-    assert.equal(comments.length, 7);
+    assert.equal(comments.length, 5);
     const updated = fs.readFileSync(taskMd, 'utf8');
     assert.match(updated, /\| WW-1 \|[^\n]+\| resolved \|/);
     assert.match(updated, /\| WW-2 \|[^\n]+\| open \|/);
 
     const replay = runComment(['backfill', f.taskId, '--agent', 'codex'], f);
     assert.equal(replay.status, 0, replay.stderr || replay.stdout);
-    assert.equal((JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as RemoteComment[]).length, 7);
+    assert.equal((JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as RemoteComment[]).length, 5);
 
     const direct = runComment(['sync', f.taskId, '--kind', 'artifact', '--artifact', 'pr-review.md', '--agent', 'codex'], f);
     assert.equal(direct.status, 0, direct.stderr || direct.stdout);
-    assert.equal((JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as RemoteComment[]).length, 7);
+    assert.equal((JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as RemoteComment[]).length, 5);
 
-    for (const artifact of ['manual-validation.md', 'validation-run.md']) {
+    for (const [index, artifact] of ['manual-validation.md', 'validation-run.md'].entries()) {
+      const before = JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as RemoteComment[];
+      assert.equal(before.some((comment) => comment.body.includes(`# ${artifact}\n`)), false);
       const synced = runComment(['sync', f.taskId, '--kind', 'artifact', '--artifact', artifact, '--agent', 'codex'], f);
       assert.equal(synced.status, 0, synced.stderr || synced.stdout);
-      assert.equal((JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as RemoteComment[]).length, 7);
+      const after = JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as RemoteComment[];
+      assert.equal(after.length, 6 + index);
+      assert.equal(after.filter((comment) => comment.body.includes(`# ${artifact}\n`)).length, 1);
     }
+
+    const replayAfterExplicit = runComment(['backfill', f.taskId, '--agent', 'codex'], f);
+    assert.equal(replayAfterExplicit.status, 0, replayAfterExplicit.stderr || replayAfterExplicit.stdout);
+    assert.equal((JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as RemoteComment[]).length, 7);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
