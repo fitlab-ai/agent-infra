@@ -1362,6 +1362,18 @@ function finishFinalizationVerification(repoRoot: string, taskId: string, receip
   return terminalResult(taskId, updated, { lifecycle: step, verification }, result.changed, detail);
 }
 
+async function prepareFinalizationVerification(resolved: Extract<ReturnType<typeof resolveTaskRef>, { ok: true }>, options: TaskFinalizationOptions, repoRoot: string): Promise<{ engine?: ReturnType<typeof createCompletionVerificationEngine>; failure?: TaskFinalizationResult }> {
+  if (resolved.state !== 'active') return {};
+  const engine = createCompletionVerificationEngine();
+  const prechecked = await (options.verify ?? verifyTaskEvent)(
+    { taskRef: resolved.taskId, event: 'complete-task.pre-migration' }, { repoRoot, engine }
+  );
+  if (prechecked.status !== 'pass') {
+    return { failure: failed(resolved.taskId, verificationFailure(prechecked), { verification: verificationStep(prechecked) }) };
+  }
+  return { engine };
+}
+
 async function commitFinalizationLifecycle(request: TaskFinalizationRequest, options: TaskFinalizationOptions, repoRoot: string, resolved: Extract<ReturnType<typeof resolveTaskRef>, { ok: true }>, receipt: TaskFinalizationReceipt): Promise<TaskFinalizationResult> {
   const registry = inspectShortIdRegistry(repoRoot);
   if (registry.status !== 'valid') return failed(resolved.taskId, {
@@ -1369,15 +1381,9 @@ async function commitFinalizationLifecycle(request: TaskFinalizationRequest, opt
     message: `cannot verify canonical short-id registry: ${registry.error.code}: ${registry.error.message}`,
     retryable: false
   });
-  const engine = resolved.state === 'active' ? createCompletionVerificationEngine() : undefined;
-  if (resolved.state === 'active') {
-    const prechecked = await (options.verify ?? verifyTaskEvent)(
-      { taskRef: resolved.taskId, event: 'complete-task.pre-migration' }, { repoRoot, engine }
-    );
-    if (prechecked.status !== 'pass') {
-      return failed(resolved.taskId, verificationFailure(prechecked), { verification: verificationStep(prechecked) });
-    }
-  }
+  const precheck = await prepareFinalizationVerification(resolved, options, repoRoot);
+  if (precheck.failure) return precheck.failure;
+  const engine = precheck.engine;
   receipt = updateReceipt(repoRoot, receipt, { verification: 'pending' });
   const lifecycleRequest = { taskRef: resolved.taskId, intent: 'complete' as const, agent: request.agent };
   const lifecycleOptions = {
