@@ -330,11 +330,19 @@ void test('task-create file read failure does not become an unaccepted schema re
   const originalExitCode = process.exitCode;
   let stdout = '';
   try {
-    Object.assign(fs, { lstatSync: (filePath: fs.PathLike, options?: { bigint?: boolean }) => {
+    function mockLstat(filePath: fs.PathLike, options?: undefined): fs.Stats;
+    function mockLstat(filePath: fs.PathLike, options?: fs.StatSyncOptions & { bigint?: false; throwIfNoEntry: false }): fs.Stats | undefined;
+    function mockLstat(filePath: fs.PathLike, options: fs.StatSyncOptions & { bigint: true; throwIfNoEntry: false }): fs.BigIntStats | undefined;
+    function mockLstat(filePath: fs.PathLike, options?: fs.StatSyncOptions & { bigint?: false }): fs.Stats;
+    function mockLstat(filePath: fs.PathLike, options: fs.StatSyncOptions & { bigint: true }): fs.BigIntStats;
+    function mockLstat(filePath: fs.PathLike, options: fs.StatSyncOptions & { bigint: boolean; throwIfNoEntry?: false }): fs.Stats | fs.BigIntStats;
+    function mockLstat(filePath: fs.PathLike, options?: fs.StatSyncOptions): fs.Stats | fs.BigIntStats | undefined;
+    function mockLstat(filePath: fs.PathLike, options?: fs.StatSyncOptions): fs.Stats | fs.BigIntStats | undefined {
       const stat = originalLstat(filePath, options);
       if (path.resolve(String(filePath)) === input) fs.unlinkSync(input);
       return stat;
-    }});
+    }
+    Object.assign(fs, { lstatSync: mockLstat } satisfies Pick<typeof fs, 'lstatSync'>);
     process.stdout.write = ((chunk: string | Uint8Array) => {
       stdout += String(chunk);
       return true;
