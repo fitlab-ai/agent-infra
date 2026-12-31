@@ -65,8 +65,6 @@ type PlatformOperation = Readonly<{
   state: PlatformOperationState;
   attempts: number;
   lastCode: string | null;
-  taskComment?: Readonly<{ issue: ResourceIdentity; actor: string; scope: string; source: string;
-    previous?: Readonly<{ id: string; bodyDigest: string }>; notApplied?: boolean; originalCode?: string }>;
   issueMetadata?: PlatformIssueMetadataIntent;
   issueCreate?: PlatformIssueCreateIntent;
   pullRequest?: PlatformPullRequestIntent;
@@ -209,23 +207,6 @@ function invalidPullRequestReview(item: PlatformOperation): boolean {
         : item.pullRequestReview !== undefined);
 }
 
-function invalidPreviousTaskComment(previous: NonNullable<PlatformOperation['taskComment']>['previous']): boolean {
-  return previous !== undefined && (!previous || typeof previous.id !== 'string' || !previous.id.trim()
-    || typeof previous.bodyDigest !== 'string' || !/^[a-f0-9]{64}$/u.test(previous.bodyDigest));
-}
-
-function invalidTaskCommentBinding(item: PlatformOperation): boolean {
-  const binding = item.taskComment;
-  if (binding === undefined) return false;
-  if (item.kind !== 'task-comment' || !binding || !isResourceIdentity(binding.issue)
-    || typeof binding.actor !== 'string' || !binding.actor.trim()
-    || typeof binding.scope !== 'string' || !binding.scope.trim()
-    || typeof binding.source !== 'string' || !binding.source.trim()
-    || (binding.notApplied !== undefined && typeof binding.notApplied !== 'boolean')
-    || (binding.originalCode !== undefined && typeof binding.originalCode !== 'string')) return true;
-  return invalidPreviousTaskComment(binding.previous);
-}
-
 function invalidOperationBase(item: PlatformOperation): boolean {
   return !item || typeof item !== 'object' || !/^[a-f0-9]{64}$/u.test(item.id)
       || !['task-comment', 'artifact-comment', 'summary-comment', 'cancel-comment', 'issue-create', 'issue-metadata', 'pull-request', 'pull-request-summary', 'pull-request-review'].includes(item.kind)
@@ -234,7 +215,7 @@ function invalidOperationBase(item: PlatformOperation): boolean {
       || !['deferred', 'required'].includes(item.dependency)
       || !['queued', 'pending', 'unknown', 'succeeded', 'failed'].includes(item.state)
       || !Number.isSafeInteger(item.attempts) || item.attempts < 0
-      || !(item.lastCode === null || typeof item.lastCode === 'string') || invalidTaskCommentBinding(item);
+      || !(item.lastCode === null || typeof item.lastCode === 'string');
 }
 
 function invalidJournalIdentity(journal: Partial<PlatformOperationJournal>, taskId: string): boolean {
@@ -309,13 +290,6 @@ function updateOperations(
   return [...operations, next];
 }
 
-function taskCommentOutcome(target: PlatformOperation | undefined, input: RecordOperationInput): PlatformOperation['taskComment'] {
-  const binding = target?.taskComment;
-  if (!binding) return undefined;
-  return input.state === 'unknown' && target.attempts === 1 && binding.source.startsWith('builtin:github@')
-    && input.lastCode === 'TASK_COMMENT_WRITE_NOT_STARTED' ? { ...binding, notApplied: true } : binding;
-}
-
 function recordPlatformOperation(input: RecordOperationInput): PlatformOperation {
   if (!/^[a-f0-9]{64}$/u.test(input.expectedDigest) || !input.target.trim()) {
     throw Object.assign(new Error('Platform operation requires a stable target and SHA-256 digest'), { code: 'PLATFORM_OPERATION_PAYLOAD_INVALID' });
@@ -330,7 +304,6 @@ function recordPlatformOperation(input: RecordOperationInput): PlatformOperation
   const target = targetIndex >= 0 ? journal.operations[targetIndex] : undefined;
   const replacement = replacementIndex >= 0 ? journal.operations[replacementIndex] : undefined;
   const previousAttempts = Math.max(target?.attempts ?? 0, replacement?.attempts ?? 0);
-  const taskComment = taskCommentOutcome(target, input);
   const next: PlatformOperation = {
     id,
     kind: input.kind,
@@ -340,7 +313,6 @@ function recordPlatformOperation(input: RecordOperationInput): PlatformOperation
     state: input.state,
     attempts: previousAttempts + (input.state === 'pending' ? 1 : 0),
     lastCode: input.lastCode ?? null,
-    ...(taskComment ? { taskComment } : {}),
     ...operationIntentFields(input),
     updatedAt: new Date().toISOString()
   };
@@ -349,47 +321,10 @@ function recordPlatformOperation(input: RecordOperationInput): PlatformOperation
   return next;
 }
 
-function bindTaskCommentOperation(taskRef: string, cwd: string, id: string, binding: NonNullable<PlatformOperation['taskComment']>): void {
-  const { taskId, file } = resolveJournal(taskRef, cwd);
-  const journal = parseJournal(file, taskId);
-  const index = journal.operations.findIndex((item) => item.id === id);
-  const item = journal.operations[index];
-  if (!item || item.kind !== 'task-comment' || item.state !== 'pending' || item.attempts !== 1 || item.taskComment) {
-    throw Object.assign(new Error('Task comment operation cannot be bound safely'), { code: 'PLATFORM_OPERATION_BINDING_INVALID' });
-  }
-  writeJournal(file, { ...journal, operations: journal.operations.map((entry, i) => i === index ? { ...entry, taskComment: binding } : entry) });
-}
-
-function updateTaskCommentIfUnchanged(taskRef: string, cwd: string, expected: PlatformOperation,
-  update: (current: PlatformOperation) => PlatformOperation | null): PlatformOperation | null {
-  const { taskId, file } = resolveJournal(taskRef, cwd);
-  const journal = parseJournal(file, taskId);
-  const index = journal.operations.findIndex((item) => item.id === expected.id);
-  if (index < 0 || JSON.stringify(journal.operations[index]) !== JSON.stringify(expected)) return null;
-  const next = update(journal.operations[index]!);
-  if (!next) return null;
-  writeJournal(file, { ...journal, operations: journal.operations.map((entry, i) => i === index ? next : entry) });
-  return next;
-}
-
-function settleTaskCommentOperation(taskRef: string, cwd: string, expected: PlatformOperation): boolean {
-  return !!updateTaskCommentIfUnchanged(taskRef, cwd, expected, (current) =>
-    current.state === 'unknown' ? { ...current, state: 'succeeded' } : null);
-}
-
-function beginTaskCommentRetry(taskRef: string, cwd: string, expected: PlatformOperation): PlatformOperation | null {
-  return updateTaskCommentIfUnchanged(taskRef, cwd, expected, (current) => {
-    if (current.state !== 'unknown' || current.attempts !== 1 || !current.taskComment?.notApplied) return null;
-    return { ...current, state: 'pending', attempts: current.attempts + 1,
-      taskComment: { ...current.taskComment, notApplied: false, ...(current.lastCode ? { originalCode: current.lastCode } : {}) },
-      updatedAt: new Date().toISOString() };
-  });
-}
-
 function readPlatformOperationJournal(taskRef: string, cwd?: string): PlatformOperationJournal {
   const { taskId, file } = resolveJournal(taskRef, cwd);
   return parseJournal(file, taskId);
 }
 
-export { JOURNAL_FILE as PLATFORM_OPERATION_JOURNAL_FILE, operationId, recordPlatformOperation, readPlatformOperationJournal, bindTaskCommentOperation, settleTaskCommentOperation, beginTaskCommentRetry };
+export { JOURNAL_FILE as PLATFORM_OPERATION_JOURNAL_FILE, operationId, recordPlatformOperation, readPlatformOperationJournal };
 export type { PlatformIssueCreateIntent, PlatformIssueMetadataIntent, PlatformOperation, PlatformOperationJournal, PlatformOperationKind, PlatformOperationState, PlatformPullRequestIntent, PlatformPullRequestReviewIntent, PlatformPullRequestSummaryIntent, PlatformPullRequestSummaryManualValidationIntent, RecordOperationInput };

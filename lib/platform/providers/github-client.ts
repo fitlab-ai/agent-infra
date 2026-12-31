@@ -185,21 +185,27 @@ function createGitHubClient(options: ClientOptions = {}): GitHubClient {
   const delays = options.retryDelaysMs || retryDelaysFromEnvironment();
   const sleep = options.sleep || defaultSleep;
 
-  function taskCommentWriteNotStarted(result: ReturnType<typeof runner>, request: RequestOptions, attempt: number): boolean {
+  function taskCommentWriteFailure(result: ReturnType<typeof runner>, request: RequestOptions, attempt: number): GitHubError | null {
+    if (!request.taskCommentWrite || attempt !== 0) return null;
     const spawnCode = (result.error as NodeJS.ErrnoException | undefined)?.code;
-    return !!request.taskCommentWrite && attempt === 0 && result.status === null && (spawnCode === 'EPERM' || spawnCode === 'ENOENT');
+    if (result.status === null && (spawnCode === 'EPERM' || spawnCode === 'ENOENT')) {
+      return { code: 'TASK_COMMENT_WRITE_NOT_STARTED', message: 'Task comment process did not start' };
+    }
+    if (result.status !== null && /\bHTTP (?:401|403|404|422)\b/iu.test(result.stderr)) {
+      return { code: 'TASK_COMMENT_WRITE_REJECTED', message: classifyGitHubFailure(result).message };
+    }
+    return null;
   }
 
   function run(args: string[], request: RequestOptions = {}): ClientResult<string> {
     const method = request.method || 'GET';
-    const retryableMethod = !request.singleAttempt && (method === 'GET' || method === 'PATCH' || method === 'PUT');
+    const retryableMethod = method === 'GET' || method === 'PATCH' || method === 'PUT';
     let attempt = 0;
     while (true) {
       const result = runner(args, request);
       if (result.status === 0) return { ok: true, value: result.stdout };
-      if (taskCommentWriteNotStarted(result, request, attempt)) {
-        return { ok: false, error: { code: 'TASK_COMMENT_WRITE_NOT_STARTED', message: 'Task comment process did not start' } };
-      }
+      const taskCommentFailure = taskCommentWriteFailure(result, request, attempt);
+      if (taskCommentFailure) return { ok: false, error: taskCommentFailure };
       const error = classifyGitHubFailure(result);
       const requestDetail = requestDiagnostics(args, request, attempt + 1, error.message);
       const contextualError = requestDetail

@@ -868,7 +868,7 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
       });
       return { ok: true, value: comments.map((comment) => commentSnapshot(comment, ordered ? Number(comment.id) : null)) };
     },
-    write({ context, parent, body, existingComment, singleAttempt, taskCommentWrite }) {
+    write({ context, parent, body, existingComment, taskCommentWrite }) {
       const number = resourceIdentityNumber(parent);
       if (!number) return invalid('ISSUE_NUMBER_INVALID', 'Issue number must be positive');
       const commentId = githubResourceToken(existingComment);
@@ -876,7 +876,6 @@ function createGitHubOperations(client: GitHubClient): Pick<LocalProvider<Platfo
       const response = client.json<GitHubReceipt>(['api', endpoint, '-X', commentId ? 'PATCH' : 'POST', '--input', '-'], {
         cwd: context.workingDirectory,
         method: commentId ? 'PATCH' : 'POST',
-        ...(singleAttempt ? { singleAttempt: true } : {}),
         ...(taskCommentWrite ? { taskCommentWrite: true } : {}),
         input: JSON.stringify({ body })
       });

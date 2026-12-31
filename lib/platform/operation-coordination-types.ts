@@ -27,3 +27,9 @@ export type CoordinatePlatformWrite = <T extends OperationResult>(input: Coordin
 export type CoordinatedWrite = { coordinate: CoordinatePlatformWrite };
 export type DryRunWrite = { dryRun: true };
 export type ReplayWrite = { skipQueue: true };
+
+export function taskCommentDefiniteFailure(output: OperationResult): boolean {
+  const code = output.error?.code;
+  return (code === 'TASK_COMMENT_WRITE_NOT_STARTED' || code === 'TASK_COMMENT_WRITE_REJECTED')
+    && !!output.operations?.some((entry) => entry.name === 'comment:write' && entry.reasonCode === code);
+}
