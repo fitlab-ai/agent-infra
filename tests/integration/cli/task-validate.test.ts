@@ -27,6 +27,8 @@ function spawnTaskValidate(cwd: string, env: NodeJS.ProcessEnv, args: string[]) 
 function fixture(linkedWorktree = false) {
   const root = createTempDir('task-validate-');
   initIsolatedGitRepo(root);
+  const eolConfig = spawnSync('git', ['config', '--local', 'core.autocrlf', 'false'], { cwd: root, encoding: 'utf8', env: gitSafeEnv() });
+  assert.equal(eolConfig.status, 0, eolConfig.stderr);
   spawnSync('git', ['config', 'user.name', 'Test'], { cwd: root, env: gitSafeEnv() });
   spawnSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root, env: gitSafeEnv() });
   const id = 'TASK-20260101-000001';
