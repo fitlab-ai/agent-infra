@@ -26,6 +26,7 @@ import type { PlatformResult } from '../platform/types.ts';
 import { mergeOperationWarnings, type OperationWarning } from './operation-outcome.ts';
 import { resolveTaskRef } from './resolve-ref.ts';
 import { readPlatformOperationJournal, recordPlatformOperation } from './platform-operation-journal.ts';
+import type { RecordOperationInput } from './platform-operation-journal.ts';
 import '../platform/provider-validation.ts';
 
 type RecoveryOptions = Readonly<{ agent: string; client?: PlatformClient; cwd?: string; limit?: number; attempts?: number; excludeId?: string; beforeId?: string }>;
@@ -437,9 +438,9 @@ function recoveryOutcomeInput(task: ResolvedTask, operation: RecoveryOperation, 
   };
 }
 
-function persistRecoveryOutcome(task: ResolvedTask, operation: RecoveryOperation, targetOperation: RecoveryOperation, remote: RecoveryRemote): RecoveryResult | null {
+function persistRecoveryOutcome(operation: RecoveryOperation, input: () => RecordOperationInput): RecoveryResult | null {
   try {
-    recordPlatformOperation(recoveryOutcomeInput(task, operation, targetOperation, remote));
+    recordPlatformOperation(input());
     return null;
   } catch (error) {
     const value = error as { code?: string; message?: string };
@@ -447,18 +448,19 @@ function persistRecoveryOutcome(task: ResolvedTask, operation: RecoveryOperation
   }
 }
 
+function supersedeLocalOnlyOperation(task: ResolvedTask, operation: RecoveryOperation): RecoveryResult | null {
+  if (operation.kind !== 'artifact-comment' || !isLocalOnlyArtifact(operation.target)) return null;
+  const failure = persistRecoveryOutcome(operation, () => ({
+    taskRef: task.taskId, cwd: task.repoRoot, kind: operation.kind, target: operation.target,
+    expectedDigest: operation.expectedDigest, dependency: operation.dependency, state: 'failed', lastCode: 'PLATFORM_OPERATION_SUPERSEDED'
+  }));
+  return failure ?? result('applied', [operation.id], []);
+}
+
 async function recoverSelectedOperation(task: ResolvedTask, operation: RecoveryOperation, options: RecoveryOptions): Promise<RecoveryResult> {
-  if (operation.kind === 'artifact-comment' && isLocalOnlyArtifact(operation.target)) {
-    try {
-      recordPlatformOperation({ taskRef: task.taskId, cwd: task.repoRoot, kind: operation.kind, target: operation.target,
-        expectedDigest: operation.expectedDigest, dependency: operation.dependency, state: 'failed', lastCode: 'PLATFORM_OPERATION_SUPERSEDED' });
-      return result('applied', [operation.id], []);
-    } catch (error) {
-      const value = error as { code?: string; message?: string };
-      return pendingResult(operation.id, value.code || 'PLATFORM_OPERATION_JOURNAL_WRITE_FAILED', value.message || String(error));
-    }
-  }
-  if (operation.kind === 'task-comment' && (operation.state === 'pending' || operation.state === 'unknown')) {
+  const localOnly = supersedeLocalOnlyOperation(task, operation);
+  if (localOnly) return localOnly;
+  if (operation.kind === 'task-comment' && ['pending', 'unknown'].includes(operation.state)) {
     return pendingResult(operation.id, 'PLATFORM_OPERATION_OUTCOME_UNKNOWN', 'The previous task comment outcome cannot be attributed from the journal');
   }
   try { recordPendingOperation(task, operation); }
@@ -471,7 +473,7 @@ async function recoverSelectedOperation(task: ResolvedTask, operation: RecoveryO
   const targetOperation = prepared.targetOperation;
   const remote = await runRecoveryHandler({ taskId: task.taskId, taskDir: task.taskDir, repoRoot: task.repoRoot, operation: targetOperation, options });
   const succeeded = (remote.status === 'applied' || remote.status === 'no-op') && !remote.error;
-  const persistenceFailure = persistRecoveryOutcome(task, operation, targetOperation, remote);
+  const persistenceFailure = persistRecoveryOutcome(operation, () => recoveryOutcomeInput(task, operation, targetOperation, remote));
   if (persistenceFailure) return persistenceFailure;
   if (!succeeded) return result(remote.status === 'failed' ? 'failed' : 'blocked', [], [targetOperation.id], remote.error ?? {
     code: 'PLATFORM_OPERATION_RECOVERY_UNKNOWN', message: 'Platform operation outcome remains unknown', retryable: true
