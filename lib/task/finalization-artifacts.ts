@@ -9,17 +9,15 @@ import type {
   InspectOptions
 } from './artifact-lifecycle.ts';
 
-const COMPLETION_BACKFILL_FAMILIES = [
+const COMPLETION_BACKFILL_FAMILIES: readonly ArtifactFamily[] = [
   'analysis',
   'review-analysis',
   'plan',
   'review-plan',
   'code',
   'review-code',
-  'manual-validation',
-  'validation-run',
   'pr-review'
-] as const satisfies readonly ArtifactFamily[];
+];
 
 type CompletionArtifactResult = {
   status: 'ready' | 'failed';

@@ -175,6 +175,13 @@ void test('completion backfill eligibility accepts only structured artifact warn
     assert.deepEqual(inspectCompletionBackfillEligibility(TASK_ID, { cwd: f.repoRoot }), {
       status: 'ready', eligible: false, error: null
     });
+    for (const artifact of ['manual-validation.md', 'validation-run-r2.md']) {
+      fs.writeFileSync(taskMd, `${fs.readFileSync(taskMd, 'utf8').split('## Workflow Warnings')[0]}${warningTable(`${artifact} sync failed`)}`);
+      assert.deepEqual(inspectCompletionBackfillEligibility(TASK_ID, { cwd: f.repoRoot }), {
+        status: 'ready', eligible: false, error: null
+      });
+    }
+    fs.writeFileSync(taskMd, fs.readFileSync(taskMd, 'utf8').split('## Workflow Warnings')[0]!);
     fs.writeFileSync(path.join(f.taskDir, 'analysis.md'), '# analysis\n');
     fs.appendFileSync(taskMd, warningTable('analysis.md sync failed'));
     assert.equal(inspectCompletionBackfillEligibility(TASK_ID, { cwd: f.repoRoot }).eligible, true);

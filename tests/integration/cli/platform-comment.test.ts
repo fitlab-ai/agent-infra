@@ -9,6 +9,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createTempDir, INTERNAL_CLI_PATH, filePath, taskWorkspaceProject } from '../../helpers.ts';
 import { sha256File, receiptForOutput, upsertArtifactReceipt } from '../../../lib/task/artifact-receipts.ts';
 import { upsertSection } from '../../../lib/task/sections.ts';
+import { recordPlatformOperation } from '../../../lib/task/platform-operation-journal.ts';
 import type { PlatformOperationJournal } from '../../../lib/task/platform-operation-journal.ts';
 import type { RecoveryResult } from '../../../lib/task/platform-operation-recovery.ts';
 import type { RemoteComment } from '../../../lib/platform/issue-comments.ts';
@@ -410,27 +411,55 @@ void test('platform-comment backfill syncs all completion artifacts and resolves
     assert.equal(result.status, 0, result.stderr || result.stdout);
     const output = JSON.parse(result.stdout) as CompletionBackfillResult;
     assert.deepEqual(output.artifacts.map((item: { artifact: string }) => item.artifact), [
-      'analysis.md', 'plan.md', 'code.md', 'manual-validation.md', 'validation-run.md', 'pr-review.md', 'pr-review-r2.md'
+      'analysis.md', 'plan.md', 'code.md', 'pr-review.md', 'pr-review-r2.md'
     ]);
     const comments = JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as Array<{ body: string }>;
-    assert.equal(comments.length, 7);
+    assert.equal(comments.length, 5);
     const updated = fs.readFileSync(taskMd, 'utf8');
     assert.match(updated, /\| WW-1 \|[^\n]+\| resolved \|/);
     assert.match(updated, /\| WW-2 \|[^\n]+\| open \|/);
 
     const replay = runComment(['backfill', f.taskId, '--agent', 'codex'], f);
     assert.equal(replay.status, 0, replay.stderr || replay.stdout);
-    assert.equal((JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as RemoteComment[]).length, 7);
+    assert.equal((JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as RemoteComment[]).length, 5);
 
     const direct = runComment(['sync', f.taskId, '--kind', 'artifact', '--artifact', 'pr-review.md', '--agent', 'codex'], f);
     assert.equal(direct.status, 0, direct.stderr || direct.stdout);
-    assert.equal((JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as RemoteComment[]).length, 7);
+    assert.equal((JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as RemoteComment[]).length, 5);
 
-    for (const artifact of ['manual-validation.md', 'validation-run.md']) {
+    for (const artifact of ['manual-validation.md', 'validation-run.md', 'manual-validation-r1.md']) {
+      fs.writeFileSync(path.join(taskDir, artifact), '# local-only\n');
       const synced = runComment(['sync', f.taskId, '--kind', 'artifact', '--artifact', artifact, '--agent', 'codex'], f);
-      assert.equal(synced.status, 0, synced.stderr || synced.stdout);
-      assert.equal((JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as RemoteComment[]).length, 7);
+      assert.equal(synced.status, 1, synced.stderr || synced.stdout);
+      assert.equal((JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as RemoteComment[]).length, 5);
     }
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+void test('recovery retires local-only artifact operations and continues with eligible comments', () => {
+  const f = fixture();
+  const taskDir = path.join(taskWorkspaceRoot(f.root), 'active', f.taskId);
+  try {
+    for (const name of ['manual-validation.md', 'validation-run.md', 'analysis.md']) {
+      fs.writeFileSync(path.join(taskDir, name), `# ${name}\n`);
+      recordPlatformOperation({ taskRef: f.taskId, cwd: f.root, kind: 'artifact-comment', target: name,
+        expectedDigest: createHash('sha256').update(name).digest('hex'), dependency: 'required', state: 'queued' });
+    }
+    const recovered = spawnSync(process.execPath, [INTERNAL_CLI_PATH, 'task-platform-recovery', f.taskId, 'recover', '--agent', 'codex'], {
+      cwd: f.root, env: f.env, encoding: 'utf8'
+    });
+    assert.equal(recovered.status, 0, recovered.stderr || recovered.stdout);
+    const comments = JSON.parse(fs.readFileSync(f.commentsPath, 'utf8')) as RemoteComment[];
+    assert.equal(comments.length, 1);
+    assert.match(comments[0]!.body, /analysis/);
+    const journal = JSON.parse(fs.readFileSync(path.join(taskDir, '.platform-operations.json'), 'utf8')) as PlatformOperationJournal;
+    assert.deepEqual(journal.operations.map((item) => [item.target, item.state, item.lastCode]), [
+      ['manual-validation.md', 'failed', 'PLATFORM_OPERATION_SUPERSEDED'],
+      ['validation-run.md', 'failed', 'PLATFORM_OPERATION_SUPERSEDED'],
+      ['analysis.md', 'succeeded', null]
+    ]);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }

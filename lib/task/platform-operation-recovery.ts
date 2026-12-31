@@ -1,3 +1,4 @@
+import { isLocalOnlyArtifact } from './artifact-name.ts';
 import { execNoInput } from '../exec-no-input.ts';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -447,6 +448,16 @@ function persistRecoveryOutcome(task: ResolvedTask, operation: RecoveryOperation
 }
 
 async function recoverSelectedOperation(task: ResolvedTask, operation: RecoveryOperation, options: RecoveryOptions): Promise<RecoveryResult> {
+  if (operation.kind === 'artifact-comment' && isLocalOnlyArtifact(operation.target)) {
+    try {
+      recordPlatformOperation({ taskRef: task.taskId, cwd: task.repoRoot, kind: operation.kind, target: operation.target,
+        expectedDigest: operation.expectedDigest, dependency: operation.dependency, state: 'failed', lastCode: 'PLATFORM_OPERATION_SUPERSEDED' });
+      return result('applied', [operation.id], []);
+    } catch (error) {
+      const value = error as { code?: string; message?: string };
+      return pendingResult(operation.id, value.code || 'PLATFORM_OPERATION_JOURNAL_WRITE_FAILED', value.message || String(error));
+    }
+  }
   if (operation.kind === 'task-comment' && (operation.state === 'pending' || operation.state === 'unknown')) {
     return pendingResult(operation.id, 'PLATFORM_OPERATION_OUTCOME_UNKNOWN', 'The previous task comment outcome cannot be attributed from the journal');
   }

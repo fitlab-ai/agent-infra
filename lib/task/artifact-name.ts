@@ -44,5 +44,14 @@ export function parseArtifactName(name: string): { family: ArtifactFamily; round
   return { family: match[1] as ArtifactFamily, round, name };
 }
 
-export { ARTIFACT_FAMILY_CATALOG };
+function isLocalOnlyFamily(family: string): boolean {
+  return family === 'manual-validation' || family === 'validation-run';
+}
+
+function isLocalOnlyArtifact(name: string): boolean {
+  const artifact = parseArtifactName(name);
+  return artifact !== null && isLocalOnlyFamily(artifact.family);
+}
+
+export { ARTIFACT_FAMILY_CATALOG, isLocalOnlyArtifact, isLocalOnlyFamily };
 export type { ArtifactFamily, ArtifactFamilySpec };

@@ -31,11 +31,11 @@ void test('completion inventory returns only canonical lifecycle artifacts in st
     assert.equal(result.status, 'ready');
     assert.deepEqual(COMPLETION_BACKFILL_FAMILIES, [
       'analysis', 'review-analysis', 'plan', 'review-plan',
-      'code', 'review-code', 'manual-validation', 'validation-run', 'pr-review'
+      'code', 'review-code', 'pr-review'
     ]);
     assert.deepEqual(result.artifacts.map((artifact) => artifact.name), [
       'analysis.md', 'analysis-r2.md', 'plan.md', 'code.md',
-      'manual-validation.md', 'validation-run.md', 'pr-review.md', 'pr-review-r2.md'
+      'pr-review.md', 'pr-review-r2.md'
     ]);
   } finally {
     fs.rmSync(f.repoRoot, { recursive: true, force: true });
