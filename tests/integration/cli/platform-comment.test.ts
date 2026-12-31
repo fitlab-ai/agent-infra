@@ -442,7 +442,7 @@ void test('recovery retires local-only artifact operations and continues with el
   const f = fixture();
   const taskDir = path.join(taskWorkspaceRoot(f.root), 'active', f.taskId);
   try {
-    for (const name of ['manual-validation.md', 'validation-run.md', 'analysis.md']) {
+    for (const name of ['manual-validation-r1.md', 'validation-run-r01.md', 'analysis.md']) {
       fs.writeFileSync(path.join(taskDir, name), `# ${name}\n`);
       recordPlatformOperation({ taskRef: f.taskId, cwd: f.root, kind: 'artifact-comment', target: name,
         expectedDigest: createHash('sha256').update(name).digest('hex'), dependency: 'required', state: 'queued' });
@@ -456,8 +456,8 @@ void test('recovery retires local-only artifact operations and continues with el
     assert.match(comments[0]!.body, /analysis/);
     const journal = JSON.parse(fs.readFileSync(path.join(taskDir, '.platform-operations.json'), 'utf8')) as PlatformOperationJournal;
     assert.deepEqual(journal.operations.map((item) => [item.target, item.state, item.lastCode]), [
-      ['manual-validation.md', 'failed', 'PLATFORM_OPERATION_SUPERSEDED'],
-      ['validation-run.md', 'failed', 'PLATFORM_OPERATION_SUPERSEDED'],
+      ['manual-validation-r1.md', 'failed', 'PLATFORM_OPERATION_SUPERSEDED'],
+      ['validation-run-r01.md', 'failed', 'PLATFORM_OPERATION_SUPERSEDED'],
       ['analysis.md', 'succeeded', null]
     ]);
   } finally {

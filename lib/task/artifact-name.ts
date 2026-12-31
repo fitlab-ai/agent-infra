@@ -44,14 +44,19 @@ export function parseArtifactName(name: string): { family: ArtifactFamily; round
   return { family: match[1] as ArtifactFamily, round, name };
 }
 
+function parseIssueArtifactStem(stem: string): { family: string; round: number } | null {
+  const match = stem.match(/^(analysis|review-analysis|plan|review-plan|code|review-code|manual-validation|validation-run|pr-review)(?:-r(\d+))?$/);
+  return match ? { family: match[1]!, round: match[2] ? Number(match[2]) : 1 } : null;
+}
+
 function isLocalOnlyFamily(family: string): boolean {
   return family === 'manual-validation' || family === 'validation-run';
 }
 
 function isLocalOnlyArtifact(name: string): boolean {
-  const artifact = parseArtifactName(name);
+  const artifact = name.endsWith('.md') ? parseIssueArtifactStem(name.slice(0, -3)) : null;
   return artifact !== null && isLocalOnlyFamily(artifact.family);
 }
 
-export { ARTIFACT_FAMILY_CATALOG, isLocalOnlyArtifact, isLocalOnlyFamily };
+export { ARTIFACT_FAMILY_CATALOG, isLocalOnlyArtifact, isLocalOnlyFamily, parseIssueArtifactStem };
 export type { ArtifactFamily, ArtifactFamilySpec };
