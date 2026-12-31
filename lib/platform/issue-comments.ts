@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { isLocalOnlyFamily, parseIssueArtifactStem } from '../task/artifact-name.ts';
 
 import { parseTaskFrontmatter } from '../task/frontmatter.ts';
 import { resolveTaskRef } from '../task/resolve-ref.ts';
@@ -198,11 +197,11 @@ function taskCommentLanguage(repoRoot: string): string {
 
 function artifactIdentity(artifact: string): { stem: string; title: string } {
   const stem = path.basename(artifact, '.md');
-  const identity = parseIssueArtifactStem(stem);
-  if (!identity) throw new Error(`unsupported artifact '${artifact}'`);
-  if (isLocalOnlyFamily(identity.family)) throw new Error(`local-only artifact '${artifact}' cannot be published`);
-  const base = ARTIFACT_TITLES[identity.family]!;
-  return { stem, title: `${base}（Round ${identity.round}）` };
+  const match = stem.match(/^(analysis|review-analysis|plan|review-plan|code|review-code|manual-validation|validation-run|pr-review)(?:-r(\d+))?$/);
+  if (!match) throw new Error(`unsupported artifact '${artifact}'`);
+  const base = ARTIFACT_TITLES[match[1]!]!;
+  const round = match[2] ? Number(match[2]) : 1;
+  return { stem, title: `${base}（Round ${round}）` };
 }
 
 type SourceChunk = { content: string; start: number; end: number };

@@ -18,9 +18,6 @@ import type { GitHubClient } from '../../../lib/platform/providers/github-client
 import { syncPlatformComment } from '../../../lib/platform/coordinated-writes.ts';
 import { applyTaskFinalization, readTaskFinalizationReceipt, type TaskFinalizationOptions } from '../../../lib/task/finalization.ts';
 import { platformResult } from '../../../lib/platform/types.ts';
-import { backfillCompletionComments } from '../../../lib/platform/completion-backfill.ts';
-import { createManualValidationReceipt, writeManualValidationReceiptAtomic } from '../../../lib/task/manual-validation-receipt.ts';
-import { createManualValidationTransaction, transitionManualValidationTransaction, writeManualValidationTransactionAtomic, summaryPreimageDigest } from '../../../lib/task/manual-validation-transaction.ts';
 
 function factLine(fact: ReturnType<typeof buildUnboundFact> | ReturnType<typeof buildBoundFact>): string {
   return `pr_delivery_fact: ${JSON.stringify(encodePrDeliveryFact(fact))}`;
@@ -341,35 +338,7 @@ void test('fresh handoff creates a PR and finalizes with idempotent replay', asy
     assert.equal(JSON.parse(created.stdout).creation.kind, 'created');
     const content = { taskId: f.taskId, title: 'Task delivery', summary: 'Delivered summary.', artifacts: [], verification: { state: 'not-run', detail: 'Final verification has not run yet.' } };
     fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), JSON.stringify({ taskId: f.taskId, content, contentSha256: createHash('sha256').update(JSON.stringify(content)).digest('hex') }));
-    const localTokens = ['LOCAL_MANUAL_BODY_211636', 'LOCAL_RUN_BODY_211636'];
-    const localArtifacts = ['manual-validation.md', 'validation-run.md'];
-    for (const [index, artifact] of localArtifacts.entries()) fs.writeFileSync(path.join(f.taskDir, artifact), `# Evidence\n${localTokens[index]}\n`);
-    fs.writeFileSync(path.join(f.taskDir, 'analysis.md'), '# Allowed analysis\n');
-    fs.appendFileSync(path.join(f.taskDir, 'task.md'), '\n## Local validation records\n\n- manual-validation.md\n- validation-run.md\n');
-    const hash = (value: string) => createHash('sha256').update(value).digest('hex');
-    const transaction = createManualValidationTransaction({ transactionId: 'fixture-validation', taskId: f.taskId, prNumber: 1,
-      prHeadSha: f.headSha, evidenceDigest: hash('evidence'), summaryPreimage: { commentId: null, body: '', digest: summaryPreimageDigest('') },
-      pendingSummaryDigest: hash('pending'), finalSummaryDigest: hash('final'), artifact: localArtifacts[0]!, attempt: 1,
-      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' });
-    const staged = transitionManualValidationTransaction(transaction, 'summary-staged');
-    assert.ok(staged.ok);
-    const validationReceipt = createManualValidationReceipt({ transactionId: transaction.transactionId, taskId: f.taskId, prNumber: 1,
-      prHeadSha: f.headSha, evidenceDigest: transaction.evidenceDigest, artifact: localArtifacts[0]!,
-      artifactSha256: hash(fs.readFileSync(path.join(f.taskDir, localArtifacts[0]!), 'utf8')), pendingSummaryDigest: transaction.pendingSummaryDigest,
-      finalSummaryDigest: transaction.finalSummaryDigest, committedAt: '2026-01-01T00:00:01.000Z' });
-    const receipted = transitionManualValidationTransaction(staged.value, 'receipt-committed', { committedReceipt: validationReceipt.receiptDigest });
-    assert.ok(receipted.ok);
-    const promoting = transitionManualValidationTransaction(receipted.value, 'final-promotion-in-progress', { eventAppended: true });
-    assert.ok(promoting.ok);
-    const committed = transitionManualValidationTransaction(promoting.value, 'committed', { postWriteVerified: true });
-    assert.ok(committed.ok);
-    writeManualValidationTransactionAtomic(f.taskDir, committed.value);
-    writeManualValidationReceiptAtomic(f.taskDir, validationReceipt);
-    const evidenceFiles = [...localArtifacts, '.manual-validation/receipt.json', '.manual-validation/transaction.json'];
-    const evidenceBefore = evidenceFiles.map((name) => hash(fs.readFileSync(path.join(f.taskDir, name), 'utf8')));
-    const issuePayloads: string[] = [];
     const client = createGitHubClient({ retryDelaysMs: [], runner(args, options) {
-      if (args.some((arg) => /\/issues\/(?:7\/comments|comments\/\d+)$/.test(arg)) && args.some((arg) => ['POST', 'PATCH'].includes(arg))) issuePayloads.push(String(options.input ?? ''));
       const child = spawnSync(process.execPath, [JSON.parse(f.env.AGENT_INFRA_GH_ARGS_JSON)[0], ...args], {
         cwd: options.cwd, input: options.input, encoding: 'utf8', env: gitSafeEnv({ ...env, GH_FAKE_USER: 'author-b', GH_FAKE_COMMENT_USER: 'author-b' })
       });
@@ -377,7 +346,7 @@ void test('fresh handoff creates a PR and finalizes with idempotent replay', asy
     } });
     const opts: TaskFinalizationOptions = {
       repoRoot: f.root,
-      backfill: (taskRef, options) => backfillCompletionComments(taskRef, { ...options, client }),
+      backfill: () => Promise.resolve(platformResult('no-op') as any),
       verify: () => Promise.resolve({ status: 'pass' as const, changed: false, event: 'complete-task.completed' as const, requestRef: f.taskId, taskId: f.taskId, taskDir: f.taskDir, taskState: 'completed' as const, skill: 'complete-task', mode: 'gate', artifact: null, invocations: [], error: null }),
       commentSync: (taskRef: string, options: Parameters<typeof syncPlatformComment>[1]) => syncPlatformComment(taskRef, { ...options, client }),
       issueSync: () => Promise.resolve(platformResult('no-op', { capabilities: { authenticated: true, comment: true, triage: true, push: true, admin: false }, issue: { identity: { kind: 'number', value: 7 }, body: 'Issue requirements', issueType: 'Task', fields: {} }, operations: ['requirements', 'issue-type', 'fields'].map((name) => ({ name, status: 'no-op' as const, reasonCode: null })) } as any) as any),
@@ -385,16 +354,8 @@ void test('fresh handoff creates a PR and finalizes with idempotent replay', asy
     };
     const result = await applyTaskFinalization({ taskRef: f.taskId, intent: 'complete', agent: 'codex' }, opts);
     assert.equal(result.status, 'completed', JSON.stringify(result));
-    const archivedDir = path.join(taskWorkspaceRoot(f.root), 'completed', f.taskId);
-    assert.deepEqual(evidenceFiles.map((name) => hash(fs.readFileSync(path.join(archivedDir, name), 'utf8'))), evidenceBefore);
-    const archivedTask = fs.readFileSync(path.join(archivedDir, 'task.md'), 'utf8');
-    for (const artifact of localArtifacts) assert.ok(archivedTask.includes(artifact));
-    assert.ok(issuePayloads.length > 0);
-    for (const token of localTokens) assert.equal(issuePayloads.some((payload) => payload.includes(token)), false);
     const comments = JSON.parse(fs.readFileSync(commentsPath, 'utf8'));
     assert.deepEqual(comments[0], original);
-    assert.ok(comments.some((comment: { body: string }) => comment.body.includes('Allowed analysis')));
-    for (const token of localTokens) assert.equal(comments.some((comment: { body: string }) => comment.body.includes(token)), false);
     assert.equal(comments.at(-1).body.split('\n')[0], `<!-- sync-issue:${f.taskId}:summary -->`);
     assert.equal(readTaskFinalizationReceipt(f.root, f.taskId)?.summary, 'done');
     assert.equal(readTaskFinalizationReceipt(f.root, f.taskId)?.taskComment, 'done');

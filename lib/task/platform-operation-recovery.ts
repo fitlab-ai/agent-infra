@@ -1,4 +1,3 @@
-import { isLocalOnlyArtifact } from './artifact-name.ts';
 import { execNoInput } from '../exec-no-input.ts';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,7 +25,6 @@ import type { PlatformResult } from '../platform/types.ts';
 import { mergeOperationWarnings, type OperationWarning } from './operation-outcome.ts';
 import { resolveTaskRef } from './resolve-ref.ts';
 import { readPlatformOperationJournal, recordPlatformOperation } from './platform-operation-journal.ts';
-import type { RecordOperationInput } from './platform-operation-journal.ts';
 import '../platform/provider-validation.ts';
 
 type RecoveryOptions = Readonly<{ agent: string; client?: PlatformClient; cwd?: string; limit?: number; attempts?: number; excludeId?: string; beforeId?: string }>;
@@ -438,9 +436,9 @@ function recoveryOutcomeInput(task: ResolvedTask, operation: RecoveryOperation, 
   };
 }
 
-function persistRecoveryOutcome(operation: RecoveryOperation, input: () => RecordOperationInput): RecoveryResult | null {
+function persistRecoveryOutcome(task: ResolvedTask, operation: RecoveryOperation, targetOperation: RecoveryOperation, remote: RecoveryRemote): RecoveryResult | null {
   try {
-    recordPlatformOperation(input());
+    recordPlatformOperation(recoveryOutcomeInput(task, operation, targetOperation, remote));
     return null;
   } catch (error) {
     const value = error as { code?: string; message?: string };
@@ -448,19 +446,8 @@ function persistRecoveryOutcome(operation: RecoveryOperation, input: () => Recor
   }
 }
 
-function supersedeLocalOnlyOperation(task: ResolvedTask, operation: RecoveryOperation): RecoveryResult | null {
-  if (operation.kind !== 'artifact-comment' || !isLocalOnlyArtifact(operation.target)) return null;
-  const failure = persistRecoveryOutcome(operation, () => ({
-    taskRef: task.taskId, cwd: task.repoRoot, kind: operation.kind, target: operation.target,
-    expectedDigest: operation.expectedDigest, dependency: operation.dependency, state: 'failed', lastCode: 'PLATFORM_OPERATION_SUPERSEDED'
-  }));
-  return failure ?? result('applied', [operation.id], []);
-}
-
 async function recoverSelectedOperation(task: ResolvedTask, operation: RecoveryOperation, options: RecoveryOptions): Promise<RecoveryResult> {
-  const localOnly = supersedeLocalOnlyOperation(task, operation);
-  if (localOnly) return localOnly;
-  if (operation.kind === 'task-comment' && ['pending', 'unknown'].includes(operation.state)) {
+  if (operation.kind === 'task-comment' && (operation.state === 'pending' || operation.state === 'unknown')) {
     return pendingResult(operation.id, 'PLATFORM_OPERATION_OUTCOME_UNKNOWN', 'The previous task comment outcome cannot be attributed from the journal');
   }
   try { recordPendingOperation(task, operation); }
@@ -473,7 +460,7 @@ async function recoverSelectedOperation(task: ResolvedTask, operation: RecoveryO
   const targetOperation = prepared.targetOperation;
   const remote = await runRecoveryHandler({ taskId: task.taskId, taskDir: task.taskDir, repoRoot: task.repoRoot, operation: targetOperation, options });
   const succeeded = (remote.status === 'applied' || remote.status === 'no-op') && !remote.error;
-  const persistenceFailure = persistRecoveryOutcome(operation, () => recoveryOutcomeInput(task, operation, targetOperation, remote));
+  const persistenceFailure = persistRecoveryOutcome(task, operation, targetOperation, remote);
   if (persistenceFailure) return persistenceFailure;
   if (!succeeded) return result(remote.status === 'failed' ? 'failed' : 'blocked', [], [targetOperation.id], remote.error ?? {
     code: 'PLATFORM_OPERATION_RECOVERY_UNKNOWN', message: 'Platform operation outcome remains unknown', retryable: true
