@@ -26,6 +26,7 @@ import { enumerateAllTaskDirs, resolveTaskRef } from './resolve-ref.ts';
 import { inspectShortIdRegistry } from './short-id.ts';
 import { verifyTaskEvent } from './verification.ts';
 import type { TaskVerificationResult, VerificationCheckView } from './verification.ts';
+import { createCompletionVerificationEngine } from './verification-engine.ts';
 import { projectFinalizationWarning } from './workflow-warning-intents.ts';
 import {
   mergeOperationWarnings,
@@ -1368,6 +1369,15 @@ async function commitFinalizationLifecycle(request: TaskFinalizationRequest, opt
     message: `cannot verify canonical short-id registry: ${registry.error.code}: ${registry.error.message}`,
     retryable: false
   });
+  const engine = resolved.state === 'active' ? createCompletionVerificationEngine() : undefined;
+  if (resolved.state === 'active') {
+    const prechecked = await (options.verify ?? verifyTaskEvent)(
+      { taskRef: resolved.taskId, event: 'complete-task.pre-migration' }, { repoRoot, engine }
+    );
+    if (prechecked.status !== 'pass') {
+      return failed(resolved.taskId, verificationFailure(prechecked), { verification: verificationStep(prechecked) });
+    }
+  }
   receipt = updateReceipt(repoRoot, receipt, { verification: 'pending' });
   const lifecycleRequest = { taskRef: resolved.taskId, intent: 'complete' as const, agent: request.agent };
   const lifecycleOptions = {
@@ -1389,7 +1399,7 @@ async function commitFinalizationLifecycle(request: TaskFinalizationRequest, opt
   try {
     verificationResult = await (options.verify ?? verifyTaskEvent)(
       { taskRef: resolved.taskId, event: 'complete-task.completed' },
-      { repoRoot }
+      { repoRoot, ...(engine ? { engine } : {}) }
     );
   } catch (error) {
     const detail = errorOf(error, 'VERIFY_FAILED', true);

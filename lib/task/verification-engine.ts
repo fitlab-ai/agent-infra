@@ -44,6 +44,8 @@ import { parseArtifactName } from "./artifact-name.ts";
 import { summaryCommentState } from "../platform/pr-summary.ts";
 import { taskIssueIdentity } from "../platform/task-identities.ts";
 import { hasValidArtifactCompletion } from './completion-facts.ts';
+import { inspectPrReviewActivity } from './activity-intent.ts';
+import { listPrReviews, reviewMarker, reviewedCommitMarker } from '../platform/pr-review.ts';
 import { inspectReviewIdentity } from './review-identity.ts';
 
 const TASK_ENUMS = {
@@ -853,13 +855,32 @@ async function inspectMergedReviewedPullRequest({ task, hasPullRequest, gitRoot,
   if (inspected.pullRequest.state !== "closed" || !inspected.pullRequest.mergedAt || !inspected.pullRequest.mergeCommitSha) {
     return { inspected };
   }
+  const exemption = resolvePostReviewExemption(task.content);
+  const hasExemption = exemption.ok && exemption.exemptions.length > 0;
+  let approvedHead: string | null = null;
+  if (!hasExemption) {
+    const activity = inspectPrReviewActivity({ kind: 'pr-review-inspect', taskRef: String(task.metadata.id) }, { repoRoot: gitRoot });
+    const review = activity.snapshot?.latestVerdict;
+    if (review && !activity.snapshot?.open && !activity.snapshot?.prepared &&
+        review.note?.startsWith('Verdict: Approved,') && ['applied', 'no-op'].includes(review.artifactStatus) &&
+        review.head === inspected.pullRequest.head.sha && review.prNumber === String(inspected.pullRequest.number) && review.reviewId) {
+      const listed = await listPrReviews(review.prNumber, { cwd: gitRoot });
+      if (listed.status !== 'no-op' && listed.status !== 'degraded') {
+        return { result: blockedResult('post-review-commit', listed.error?.message || 'PR reviews are unavailable', listed.error?.code || 'PR_REVIEW_UNAVAILABLE') };
+      }
+      const marker = reviewMarker({ scope: String(task.metadata.id), round: review.round, commitSha: review.head });
+      if (listed.reviews.some((item) => String(item.id) === review.reviewId && item.commitId === review.head &&
+          item.body.split(/\r?\n/, 1)[0] === marker && item.body.includes(reviewedCommitMarker(review.head)))) approvedHead = review.head;
+    }
+  }
   const relation = await resolveMaterializedReviewedHeadRelation({
     cwd: gitRoot,
     platformType: inspected.platform.type,
-    lastReviewedCommit,
+    lastReviewedCommit: approvedHead ?? lastReviewedCommit,
     pullRequest: inspected.pullRequest
   });
   if (relation.status === "merged-equivalent") {
+    if (!hasExemption && !approvedHead) return { result: failResult('post-review-commit', 'Merged PR lacks a matching published approved review', 'PR_REVIEW_IDENTITY_INVALID') };
     return { result: passResult("post-review-commit", `Reviewed PR head is content-equivalent to merge end ${relation.mergeCommit.slice(0, 8)} on target ${relation.comparisonHead.slice(0, 8)}`) };
   }
   if (relation.status === "blocked") return { result: blockedResult("post-review-commit", relation.message, relation.code) };
@@ -1291,11 +1312,12 @@ function resolveVerificationRepositoryRoot(repositoryRoot: string | undefined, t
   return repoRoot;
 }
 
-async function runVerificationGate({ skillName, taskDir, artifactFile, repositoryRoot, checks: configuredChecks, shared }: { skillName: string; taskDir: string; artifactFile?: string; repositoryRoot: string; checks: ReturnType<typeof loadVerificationConfig>["checks"]; shared: VerificationShared }) {
+async function runVerificationGate({ skillName, taskDir, artifactFile, repositoryRoot, checks: configuredChecks, shared, prechecked }: { skillName: string; taskDir: string; artifactFile?: string; repositoryRoot: string; checks: ReturnType<typeof loadVerificationConfig>["checks"]; shared: VerificationShared; prechecked?: readonly VerificationCheckResult[] }) {
   const checks = [];
   for (const [type, checkConfig] of Object.entries(configuredChecks || {})) {
     if (checkConfig === null) continue;
-    const result = normalizeVerificationRecord(await runCheck(type, {
+    const previous = prechecked?.find((check) => check.type === type);
+    const result = previous ?? normalizeVerificationRecord(await runCheck(type, {
       mode: "gate",
       skillName,
       taskDir: path.resolve(taskDir),
@@ -1343,17 +1365,34 @@ type VerificationInput = VerificationGateInput | VerificationCheckInput;
 type VerificationGateOutput = Awaited<ReturnType<typeof runVerificationGate>>;
 type VerificationCheckOutput = VerificationCheckResult & { skill: string; checks?: VerificationCheckResult[] };
 
-function verifyInProcess(input: VerificationGateInput): Promise<VerificationGateOutput>;
-function verifyInProcess(input: VerificationCheckInput): Promise<VerificationCheckOutput>;
-function verifyInProcess(input: VerificationInput): Promise<VerificationGateOutput | VerificationCheckOutput>;
-async function verifyInProcess({ mode, skillName, taskDir, artifactFile, checks: requestedChecks, repositoryRoot }: VerificationInput): Promise<VerificationGateOutput | VerificationCheckOutput> {
+async function verifyWithPrechecks({ mode, skillName, taskDir, artifactFile, checks: requestedChecks, repositoryRoot }: VerificationInput, prechecked?: readonly VerificationCheckResult[]): Promise<VerificationGateOutput | VerificationCheckOutput> {
   const repoRoot = resolveVerificationRepositoryRoot(repositoryRoot, taskDir);
   const verifyConfig = loadVerificationConfig(repoRoot, skillName);
   const shared: VerificationShared = { ...sharedUtils, repoRoot };
   const input = { skillName, taskDir, artifactFile, repositoryRoot: repoRoot, shared };
   return mode === "gate"
-    ? runVerificationGate({ ...input, checks: verifyConfig.checks })
+    ? runVerificationGate({ ...input, checks: verifyConfig.checks, prechecked })
     : runRequestedVerificationCheck({ ...input, requestedChecks, configuredChecks: verifyConfig.checks });
 }
 
-export { verifyInProcess };
+function verifyInProcess(input: VerificationGateInput): Promise<VerificationGateOutput>;
+function verifyInProcess(input: VerificationCheckInput): Promise<VerificationCheckOutput>;
+function verifyInProcess(input: VerificationInput): Promise<VerificationGateOutput | VerificationCheckOutput>;
+function verifyInProcess(input: VerificationInput): Promise<VerificationGateOutput | VerificationCheckOutput> {
+  return verifyWithPrechecks(input);
+}
+
+function createCompletionVerificationEngine() {
+  const results: VerificationCheckResult[] = [];
+  return async (input: VerificationInput): Promise<VerificationGateOutput | VerificationCheckOutput> => {
+    const result = await verifyWithPrechecks(input, input.mode === "gate" ? results : undefined);
+    if (input.mode !== "gate" && input.skillName === "complete-task" &&
+      ["completion-checklist", "artifact", "post-review-commit"].includes(input.checks[0]) &&
+      "effectiveStatus" in result && result.effectiveStatus === "pass") {
+      results.push(result);
+    }
+    return result;
+  };
+}
+
+export { verifyInProcess, createCompletionVerificationEngine };

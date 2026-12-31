@@ -402,7 +402,7 @@ function writeFinalizationTaskFixture(root: string, taskId: string): void {
   fs.writeFileSync(path.join(taskWorkspaceRoot(root),  'active', '.short-ids.json'), `${JSON.stringify({ version: 1, ids: { '08': taskId } })}\n`);
   fs.writeFileSync(path.join(root, '.agents', 'skills', 'complete-task', 'config', 'verify.json'), JSON.stringify({
     skill: 'complete-task',
-    checks: { 'required-pr-delivery': null }
+    checks: { 'required-pr-delivery': null, 'completion-checklist': null, artifact: null, 'post-review-commit': null }
   }));
   fs.writeFileSync(path.join(activeTaskDir, 'task.md'), [
     '---', `id: ${taskId}`, 'type: bugfix', 'workflow: bug-fix', 'status: active',
