@@ -52,7 +52,7 @@
     "installer"
   ],
   "dependencies": {
-    "@clack/prompts": "1.9.0",
+    "@clack/prompts": "1.9.1",
     "cross-spawn": "^8.0.0",
     "fs-native-extensions": "1.6.0",
     "picocolors": "1.1.1",
