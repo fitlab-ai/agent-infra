@@ -215,7 +215,7 @@ function readFinalManualEvidence(resolved: ResolvedTaskRef, manual: ManualValida
   return completion.value.receipt.evidenceDigest;
 }
 
-function readCommittedManualEvidence(resolved: ResolvedTaskRef, rendered: string, current: PlatformChangeRequestSnapshot, prNumber: number): ManualValidationReceipt {
+function readCommittedManualEvidence(resolved: ResolvedTaskRef, rendered: string | null, current: PlatformChangeRequestSnapshot, prNumber: number): ManualValidationReceipt {
   const completion = readManualValidationCompletion(resolved.taskDir, { taskId: resolved.taskId, prNumber, prHeadSha: current.head.sha });
   if (!completion.ok) throw preparationError(completion.error.code, completion.error.message);
   const { receipt, transaction } = completion.value;
@@ -225,7 +225,7 @@ function readCommittedManualEvidence(resolved: ResolvedTaskRef, rendered: string
   if (transaction.phase !== 'committed'
     || transaction.evidenceDigest !== receipt.evidenceDigest || transaction.pendingSummaryDigest !== receipt.pendingSummaryDigest
     || transaction.finalSummaryDigest !== receipt.finalSummaryDigest || artifactDigest !== receipt.artifactSha256
-    || !manualValidationFinalSummaryProjectionMatches(rendered, receipt)) {
+    || (rendered !== null && !manualValidationFinalSummaryProjectionMatches(rendered, receipt))) {
     throw preparationError('MANUAL_VALIDATION_SUMMARY_PROJECTION_INVALID', 'summary does not match committed manual-validation evidence');
   }
   return receipt;
@@ -250,8 +250,13 @@ function manualValidationEvidence(
   current: PlatformChangeRequestSnapshot
 ): { evidenceDigest: string; receipt?: ManualValidationReceipt } | null {
   const hasFinal = validateManualSummaryPhase(manual, rendered);
-  if (!manual && !hasFinal) return null;
   const prNumber = current.number;
+  if (!manual && !hasFinal) {
+    if (!Number.isSafeInteger(prNumber) || prNumber <= 0) return null;
+    try { readCommittedManualEvidence(resolved, null, current, prNumber); }
+    catch { return null; }
+    throw preparationError('MANUAL_VALIDATION_SUMMARY_PROJECTION_INVALID', 'summary would remove committed manual validation');
+  }
   if (!Number.isSafeInteger(prNumber) || prNumber <= 0) throw preparationError('MANUAL_VALIDATION_PR_NUMBER_REQUIRED', 'manual-validation summary requires a positive safe pull-request number from the authoritative snapshot');
   if (!manual) {
     const receipt = readCommittedManualEvidence(resolved, rendered, current, prNumber);

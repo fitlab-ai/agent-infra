@@ -1004,6 +1004,19 @@ void test('ordinary summary refresh preserves a committed manual validation rece
     assert.equal(writtenBodies.length, 1);
     assert.ok(writtenBodies[0]!.includes(`<!-- manual-validation-receipt: transaction=${transactionId}; receipt=${receipt.receiptDigest}; evidence=${evidenceDigest}; head=${fixture.headSha} -->`));
     assert.equal(manualValidationFinalSummaryDigest(writtenBodies[0]!), receipt.finalSummaryDigest);
+    const nonPassed = JSON.parse(body);
+    nonPassed.manualValidation.state = 'pending';
+    const writes = { value: 0 };
+    const downgrade = await syncPullRequestSummary(fixture.taskId, {
+      cwd: fixture.root, agent: 'codex', body: JSON.stringify(nonPassed), changeReportFile: fixture.reportPath,
+      primaryResult: 'no_op', strict: true,
+      client: resolvedContextClient(fixture.root, 'success', fixture.baseSha, fixture.headSha, {
+        comments: [{ id: 9, body: writtenBodies[0]! }], commentWrites: writes
+      })
+    });
+    assert.equal(downgrade.status, 'failed');
+    assert.equal(downgrade.error?.code, 'MANUAL_VALIDATION_SUMMARY_PROJECTION_INVALID');
+    assert.equal(writes.value, 0);
     const altered = JSON.parse(body);
     altered.manualValidation.detail = 'Changed manual validation.';
     const options = {
