@@ -618,15 +618,9 @@ function selectExistingTask(strategy: CommentPlanStrategy, context: PlatformResu
   if (!currentUser) return { ok: false, result: platformResult('blocked', { ...contextFields(context), resource, error: {
     code: 'COMMENT_IDENTITY_UNVERIFIED', message: 'Current comment author is unavailable', retryable: false
   } }) };
-  if (strategy.requireOwnedTaskComment) {
-    const owned = comments.filter((comment) => normalizeCommentContent(comment.body).split('\n', 1)[0] === MARKERS.task(strategy.taskId)
-      && comment.user?.login?.toLowerCase() === currentUser.toLowerCase());
-    if (owned.length !== 1 || !selected.comment || String(owned[0]!.id) !== String(selected.comment.id)) {
-      return { ok: false, result: platformResult('blocked', { ...contextFields(context), resource, error: {
-        code: 'COMMENT_IDENTITY_UNVERIFIED', message: 'A unique owned task comment is required for recovery', retryable: false
-      } }) };
-    }
-  }
+  if (strategy.requireOwnedTaskComment && existing.length === 0) return { ok: false, result: platformResult('blocked', { ...contextFields(context), resource, error: {
+    code: 'COMMENT_IDENTITY_UNVERIFIED', message: 'An owned task comment is required for recovery', retryable: false
+  } }) };
   return { ok: true, existing };
 }
 function selectExistingComments(

@@ -1025,11 +1025,12 @@ function taskRecoveryFixture() {
   let rejectPatch = false;
   let onVersion: (() => void) | undefined;
   const json = (value: unknown) => ({ status: 0, stdout: JSON.stringify(value), stderr: '' });
-  const patchComment = (input: string | undefined) => {
+  const patchComment = (endpoint: string, input: string | undefined) => {
     patchCalls += 1;
     if (rejectPatch) return { status: 1, stdout: '', stderr: 'HTTP 403' };
-    comments[0]!.body = (JSON.parse(input!) as { body: string }).body;
-    return json({ id: 10 });
+    const id = Number(endpoint.split('/').at(-1));
+    comments.find((comment) => comment.id === id)!.body = (JSON.parse(input!) as { body: string }).body;
+    return json({ id });
   };
   const client = createGitHubClient({
     retryDelaysMs: [0, 0], sleep() {},
@@ -1056,7 +1057,7 @@ function taskRecoveryFixture() {
         comments.push({ id: 10, body: (JSON.parse(options.input!) as { body: string }).body, user: { login: 'codex' } });
         return json({ id: 10 });
       }
-      if (args.includes('PATCH')) return patchComment(options.input);
+      if (args.includes('PATCH')) return patchComment(endpoint, options.input);
       throw new Error(`unexpected request: ${args.join(' ')}`);
     }
   });
@@ -1098,6 +1099,9 @@ for (const [name, suffix] of [['prepared target changes', '\nChanged during prov
 void test('explicit idle recheck converges the current owned task comment and permits COMMENT', async () => {
   const f = taskRecoveryFixture();
   assert.equal((await f.sync()).status, 'applied');
+  const first = structuredClone(f.comments[0]!);
+  f.comments.push({ ...first, id: 11, user: { login: 'other' } }, { ...first, id: 12, user: { login: 'codex' } });
+  const earlier = structuredClone(f.comments.slice(0, 2));
   fs.appendFileSync(f.taskPath, '\n## Requirement\nCurrent target.\n');
   const desired = inspectPlatformCommentOperation(f.taskId, { kind: 'task', agent: 'codex', cwd: f.root })!;
   const unknown = recordPlatformOperation({ taskRef: f.taskId, cwd: f.root, ...desired, dependency: 'deferred', state: 'unknown', lastCode: 'PLATFORM_REQUEST_FAILED' });
@@ -1106,10 +1110,14 @@ void test('explicit idle recheck converges the current owned task comment and pe
   assert.equal(recovered.status, 'applied');
   assert.equal(f.counts().patchCalls, 1);
   assert.equal(f.counts().postCalls, 1);
+  assert.deepEqual(f.comments.slice(0, 2), earlier);
+  assert.notEqual(f.comments[2]!.body, first.body);
   recordPlatformOperation({ taskRef: f.taskId, cwd: f.root, ...desired, dependency: 'deferred', state: 'unknown' });
   const noOp = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, recheckUnknownTaskCommentId: unknown.id });
   assert.equal(noOp.status, 'applied');
   assert.equal(f.counts().patchCalls, 1);
+  assert.deepEqual(f.comments.slice(0, 2), earlier);
+  assert.equal(f.counts().postCalls, 1);
   const body = '## Findings\n- task scoped';
   fs.writeFileSync(path.join(f.taskDir, 'pr-review.md'), '# Review\n\n**Body file**: `pr-review-body.md`\n');
   fs.writeFileSync(path.join(f.taskDir, 'pr-review-body.md'), `${body}\n`);
@@ -1128,8 +1136,8 @@ void test('explicit recheck refuses missing, foreign or ambiguous task comments 
     const unknown = recordPlatformOperation({ taskRef: f.taskId, cwd: f.root, ...desired, dependency: 'deferred', state: 'unknown' });
     const existing = f.comments[0]!;
     if (variant === 'missing') f.comments.length = 0;
-    if (variant === 'foreign') existing.user.login = 'other';
-    if (variant === 'ambiguous') f.comments.push({ ...existing, id: 11, user: { login: 'other' } }, { ...existing, id: 12, user: { login: 'codex' } });
+    if (variant === 'foreign') f.comments.push({ ...existing, id: 11, user: { login: 'other' } });
+    if (variant === 'ambiguous') f.comments.push({ ...existing, id: 11, user: { login: 'codex' } });
     const writes = f.counts();
     const result = await recoverPlatformOperations(f.taskId, 'deferred', { agent: 'codex', cwd: f.root, client: f.client, recheckUnknownTaskCommentId: unknown.id });
     assert.notEqual(result.status, 'applied', variant);
