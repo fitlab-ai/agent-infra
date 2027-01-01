@@ -945,19 +945,25 @@ void test('change-report reads task semantics after provider context resolution'
 void test('summary-sync renders the task-bound report and publishes one canonical comment', async () => {
   const fixture = summaryFixture();
   try {
+    const body = JSON.parse(summaryPayload('Summary fixture.'));
+    body.overview = '### ✅ 人工验证已通过\n\nThis is quoted context, not the validation state.';
+    const writtenBodies: string[] = [];
     const result = await syncPullRequestSummary(fixture.taskId, {
       cwd: fixture.root,
       agent: 'codex',
-      body: `## Summary\n\n${'<!-- canonical-pr-change-report -->'}`,
+      body: JSON.stringify(body),
       changeReportFile: fixture.reportPath,
       primaryResult: 'no_op',
-      client: resolvedContextClient(fixture.root, 'success', fixture.baseSha, fixture.headSha)
+      strict: true,
+      client: resolvedContextClient(fixture.root, 'success', fixture.baseSha, fixture.headSha, { writtenBodies })
     });
     assert.equal(result.status, 'applied');
     assert.equal(result.error, null);
     assert.deepEqual(result.comment?.ids, [9]);
     assert.equal(result.precheckVerdict, 'clear');
     assert.equal(result.nextAction, 'watch-pr');
+    assert.equal(writtenBodies.length, 1);
+    assert.ok(writtenBodies[0]!.includes('### ✅ 无需人工校验'));
   } finally {
     fs.rmSync(fixture.root, { recursive: true, force: true });
   }
