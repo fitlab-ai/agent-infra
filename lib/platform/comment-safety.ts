@@ -133,10 +133,12 @@ function isMarkdownAutolink(value: string, start: number): boolean {
 }
 
 function inlineCodeEnd(value: string, openingEnd: number, length: number): number {
+  const newline = value.indexOf('\n', openingEnd);
+  const limit = newline === -1 ? value.length : newline;
   let search = openingEnd;
-  while (search < value.length) {
+  while (search < limit) {
     const start = value.indexOf('`', search);
-    if (start === -1) break;
+    if (start === -1 || start >= limit) break;
     let end = start;
     while (value[end] === '`') end += 1;
     if (end - start === length) return end;

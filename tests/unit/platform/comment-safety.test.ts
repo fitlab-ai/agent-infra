@@ -25,13 +25,25 @@ void test('preserves historical commands in inline code spans', () => {
 });
 
 void test('handles inline code delimiters while protecting markers and malformed HTML', () => {
-  const input = '``literal ` <tag\n<!-- sync-pr:TASK-1:summary -->``';
-  const expected = '``literal ` <tag\n&lt;!-- sync-pr:TASK-1:summary --&gt;``';
+  const input = '``literal ` <tag <!-- sync-pr:TASK-1:summary -->``';
+  const expected = '``literal ` <tag &lt;!-- sync-pr:TASK-1:summary --&gt;``';
   const first = sanitizeMarkdownDocument(input, { reservedMarkers: [CONTROL_MARKER_PATTERN] });
   assert.deepEqual(first, { ok: true, value: expected });
   if (first.ok) assert.deepEqual(sanitizeMarkdownDocument(first.value, { reservedMarkers: [CONTROL_MARKER_PATTERN] }), first);
   for (const malformed of ['`unclosed <div', '\\`escaped <div`', '`unclosed <!-- comment']) {
     assert.equal(sanitizeMarkdownDocument(malformed).ok, false);
+  }
+});
+
+void test('unclosed inline code cannot hide malformed HTML on a later line', () => {
+  for (const input of ['`first\n\n<div `', '`first\n<div>\n<!-- comment `']) {
+    const offset = input.lastIndexOf('<');
+    const result = sanitizeMarkdownDocument(input);
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.error.code, 'COMMENT_DOCUMENT_INVALID');
+      assert.equal(result.error.offset, offset);
+    }
   }
 });
 
