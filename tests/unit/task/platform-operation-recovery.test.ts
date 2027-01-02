@@ -53,9 +53,10 @@ void test('recovery preserves an unresolved task before a queued replacement', a
   const f = fixture();
   try {
     fs.mkdirSync(path.join(f.repoRoot, '.agents'), { recursive: true });
+    const callsPath = path.join(f.repoRoot, 'provider-calls.txt');
     writePlatformConfig(f.repoRoot, {
       type: 'trae',
-      providers: { trae: { source: path.resolve('tests/fixtures/platform-providers/opaque-identity-provider.mjs'), config: {} } }
+      providers: { trae: { source: path.resolve('tests/fixtures/platform-providers/opaque-identity-provider.mjs'), config: { callsPath } } }
     });
     const old = inspectPlatformCommentOperation(TASK_ID, { kind: 'task', agent: 'codex', cwd: f.repoRoot });
     assert.ok(old);
@@ -73,10 +74,15 @@ void test('recovery preserves an unresolved task before a queued replacement', a
     const journal = readPlatformOperationJournal(TASK_ID, f.repoRoot);
 
     assert.equal(recovered.status, 'blocked');
+    assert.equal(fs.existsSync(callsPath), false);
     assert.deepEqual(recovered.pending, [pending.id, replacement.id, later.id]);
     assert.deepEqual(journal.operations[0], pending);
     assert.deepEqual(journal.operations.map((operation) => operation.id), [pending.id, replacement.id, later.id]);
     assert.deepEqual(journal.operations.map((operation) => operation.state), ['pending', 'queued', 'queued']);
+    const explicit = await recoverPlatformOperations(TASK_ID, 'deferred', { agent: 'codex', cwd: f.repoRoot, recheckUnknownTaskCommentId: pending.id });
+    assert.equal(explicit.status, 'blocked');
+    assert.deepEqual(readPlatformOperationJournal(TASK_ID, f.repoRoot).operations, journal.operations);
+    assert.equal(fs.existsSync(callsPath), false);
   } finally {
     fs.rmSync(f.repoRoot, { recursive: true, force: true });
   }

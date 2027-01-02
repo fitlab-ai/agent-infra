@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 
 
-import { inspectPlatformCommentOperation, syncPlatformComment } from '../platform/issue-comments.ts';
+import { applyPreparedCommentPlan, inspectPlatformCommentOperation, prepareTaskCommentRecheck, syncPlatformComment } from '../platform/issue-comments.ts';
 import { parseDeliverySummaryContent, renderDeliverySummaryContent, parseCancelSummaryContent, renderCancelSummaryContent } from '../platform/issue-summary-content.ts';
 import { enumerateArtifacts } from './artifacts.ts';
 import { inspectPlatformIssue, syncPlatformIssue } from '../platform/issues.ts';
@@ -27,7 +27,7 @@ import { resolveTaskRef } from './resolve-ref.ts';
 import { readPlatformOperationJournal, recordPlatformOperation } from './platform-operation-journal.ts';
 import '../platform/provider-validation.ts';
 
-type RecoveryOptions = Readonly<{ agent: string; client?: PlatformClient; cwd?: string; limit?: number; attempts?: number; excludeId?: string; beforeId?: string }>;
+type RecoveryOptions = Readonly<{ agent: string; client?: PlatformClient; cwd?: string; limit?: number; attempts?: number; excludeId?: string; beforeId?: string; recheckUnknownTaskCommentId?: string }>;
 const DEFAULT_RECOVERY_ATTEMPTS = 3;
 type RecoveryResult = Readonly<{
   status: 'applied' | 'no-op' | 'blocked' | 'failed';
@@ -324,6 +324,7 @@ type RecoveryOperation = MetadataOperation;
 type RecoveryContext = Readonly<{ taskId: string; taskDir: string; repoRoot: string; operation: RecoveryOperation; options: RecoveryOptions }>;
 type RecoveryRemote = PlatformResult & { warnings?: readonly OperationWarning[] };
 type RecoveryHandler = (context: RecoveryContext) => Promise<RecoveryRemote>;
+type PreparedTaskCommentRecheck = Extract<Awaited<ReturnType<typeof prepareTaskCommentRecheck>>, { ok: true }>;
 
 const recoveryHandlers: Record<RecoveryOperation['kind'], RecoveryHandler> = {
   'task-comment': ({ taskId, taskDir, repoRoot, operation, options }) => replayComment(taskId, taskDir, operation, options.agent, repoRoot, options.client),
@@ -406,8 +407,8 @@ function replaceRecoveryTarget(task: ResolvedTask, operation: RecoveryOperation,
     ...(operation.kind === 'issue-metadata' && 'issueMetadata' in current ? { issueMetadata: current.issueMetadata } : {}) } };
 }
 
-async function runRecoveryHandler(context: RecoveryContext): Promise<RecoveryRemote> {
-  try { return await recoveryHandlers[context.operation.kind](context); }
+async function runRecoveryHandler(context: RecoveryContext, prepared?: PreparedTaskCommentRecheck): Promise<RecoveryRemote> {
+  try { return prepared ? await applyPreparedCommentPlan(prepared.strategy, prepared.prepared) : await recoveryHandlers[context.operation.kind](context); }
   catch (error) {
     const value = error as { code?: string; message?: string };
     return platformResult('blocked', { error: { code: value.code || 'PLATFORM_OPERATION_RECOVERY_FAILED', message: value.message || String(error), retryable: true } });
@@ -424,48 +425,66 @@ function recoveryIntentFields(operation: RecoveryOperation, targetOperation: Rec
   };
 }
 
-function recoveryOutcomeInput(task: ResolvedTask, operation: RecoveryOperation, targetOperation: RecoveryOperation, remote: RecoveryRemote) {
+function recoveryOutcomeInput(task: ResolvedTask, operation: RecoveryOperation, targetOperation: RecoveryOperation, remote: RecoveryRemote, preserveUnknown = false) {
   const succeeded = (remote.status === 'applied' || remote.status === 'no-op') && !remote.error;
   const latestOperation = readPlatformOperationJournal(task.taskId, task.repoRoot).operations.find((item) => item.id === operation.id);
   return {
     taskRef: task.taskId, cwd: task.repoRoot, kind: operation.kind, target: operation.target,
     expectedDigest: targetOperation.expectedDigest, ...recoveryIntentFields(operation, targetOperation),
     dependency: operation.dependency, state: succeeded ? 'succeeded' as const
+      : preserveUnknown ? 'unknown' as const
       : remote.operations.some((item) => item.name === 'comment:prepare' && item.reasonCode === 'PREWRITE_REJECTED') ? 'failed' as const : 'unknown' as const,
     lastCode: remote.error?.code ?? remote.operations.find((item) => item.status === 'skipped' && item.reasonCode === 'PUSH_REQUIRED')?.reasonCode ?? (succeeded ? null : latestOperation?.lastCode) ?? null
   };
 }
 
-function persistRecoveryOutcome(task: ResolvedTask, operation: RecoveryOperation, targetOperation: RecoveryOperation, remote: RecoveryRemote): RecoveryResult | null {
+function persistRecoveryOutcome(task: ResolvedTask, operation: RecoveryOperation, targetOperation: RecoveryOperation, remote: RecoveryRemote, preserveUnknown = false): RecoveryResult {
   try {
-    recordPlatformOperation(recoveryOutcomeInput(task, operation, targetOperation, remote));
-    return null;
+    recordPlatformOperation(recoveryOutcomeInput(task, operation, targetOperation, remote, preserveUnknown));
   } catch (error) {
     const value = error as { code?: string; message?: string };
     return pendingResult(operation.id, value.code || 'PLATFORM_OPERATION_JOURNAL_WRITE_FAILED', value.message || String(error));
   }
+  const succeeded = (remote.status === 'applied' || remote.status === 'no-op') && !remote.error;
+  if (!succeeded) return result(remote.status === 'failed' && !preserveUnknown ? 'failed' : 'blocked', [], [targetOperation.id], remote.error ?? {
+    code: 'PLATFORM_OPERATION_RECOVERY_UNKNOWN', message: preserveUnknown ? 'Task comment outcome remains unknown' : 'Platform operation outcome remains unknown', retryable: true
+  });
+  return result('applied', [targetOperation.id], [], null, remote.warnings ?? []);
 }
 
-async function recoverSelectedOperation(task: ResolvedTask, operation: RecoveryOperation, options: RecoveryOptions): Promise<RecoveryResult> {
+function taskCommentRecoveryGuard(operation: RecoveryOperation): RecoveryResult | null {
   if (operation.kind === 'task-comment' && (operation.state === 'pending' || operation.state === 'unknown')) {
     return pendingResult(operation.id, 'PLATFORM_OPERATION_OUTCOME_UNKNOWN', 'The previous task comment outcome cannot be attributed from the journal');
   }
+  return null;
+}
+
+async function prepareUnknownTaskComment(task: ResolvedTask, operation: RecoveryOperation, options: RecoveryOptions): Promise<PreparedTaskCommentRecheck | RecoveryResult> {
+  const prepared = await prepareTaskCommentRecheck(task.taskId, { kind: 'task', agent: options.agent, cwd: task.repoRoot, client: options.client });
+  if (!prepared.ok) return pendingResult(operation.id, prepared.result.error?.code ?? 'PLATFORM_OPERATION_TARGET_UNAVAILABLE', prepared.result.error?.message ?? 'Task comment preparation failed');
+  if (prepared.id !== operation.id) return pendingResult(operation.id, 'PLATFORM_OPERATION_TARGET_UNAVAILABLE', 'Prepared task comment target does not match the selected operation');
+  return prepared;
+}
+
+function isExplicitTaskCommentRecheck(operation: RecoveryOperation, options: RecoveryOptions): boolean {
+  return operation.kind === 'task-comment' && operation.state === 'unknown' && options.recheckUnknownTaskCommentId === operation.id;
+}
+
+async function recoverSelectedOperation(task: ResolvedTask, operation: RecoveryOperation, options: RecoveryOptions): Promise<RecoveryResult> {
+  const recheck = isExplicitTaskCommentRecheck(operation, options) ? await prepareUnknownTaskComment(task, operation, options) : null;
+  if (recheck && !('prepared' in recheck)) return recheck;
+  const guarded = recheck ? null : taskCommentRecoveryGuard(operation);
+  if (guarded) return guarded;
   try { recordPendingOperation(task, operation); }
   catch (error) {
     const value = error as { code?: string; message?: string };
     return pendingResult(operation.id, value.code || 'PLATFORM_OPERATION_JOURNAL_WRITE_FAILED', value.message || String(error));
   }
-  const prepared = replaceRecoveryTarget(task, operation, options);
+  const prepared = recheck ? { targetOperation: operation } : replaceRecoveryTarget(task, operation, options);
   if ('failure' in prepared) return prepared.failure;
   const targetOperation = prepared.targetOperation;
-  const remote = await runRecoveryHandler({ taskId: task.taskId, taskDir: task.taskDir, repoRoot: task.repoRoot, operation: targetOperation, options });
-  const succeeded = (remote.status === 'applied' || remote.status === 'no-op') && !remote.error;
-  const persistenceFailure = persistRecoveryOutcome(task, operation, targetOperation, remote);
-  if (persistenceFailure) return persistenceFailure;
-  if (!succeeded) return result(remote.status === 'failed' ? 'failed' : 'blocked', [], [targetOperation.id], remote.error ?? {
-    code: 'PLATFORM_OPERATION_RECOVERY_UNKNOWN', message: 'Platform operation outcome remains unknown', retryable: true
-  });
-  return result('applied', [targetOperation.id], [], null, remote.warnings ?? []);
+  const remote = await runRecoveryHandler({ taskId: task.taskId, taskDir: task.taskDir, repoRoot: task.repoRoot, operation: targetOperation, options }, recheck ?? undefined);
+  return persistRecoveryOutcome(task, operation, targetOperation, remote, Boolean(recheck));
 }
 
 async function recoverPlatformOperationsOnce(
@@ -574,6 +593,12 @@ function completedRecoveryResult(task: ResolvedTask, options: RecoveryOptions, r
   return degraded.length ? { ...output, degraded } : output;
 }
 
+function recheckHeadFailure(candidates: ReturnType<typeof recoveryCandidates>, selection: 'required' | 'deferred' | 'all', id: string): RecoveryResult | null {
+  const head = candidates[0];
+  if (head?.id === id && head.kind === 'task-comment' && head.state === 'unknown' && !selectedHeadMismatch(candidates, selection)) return null;
+  return result('blocked', [], candidates.map((item) => item.id), { code: 'PLATFORM_OPERATION_RECOVERY_PENDING', message: 'Selected unknown task comment is not the recovery queue head', retryable: true });
+}
+
 async function recoverPlatformOperations(
   taskRef: string,
   selection: 'required' | 'deferred' | 'all',
@@ -582,6 +607,11 @@ async function recoverPlatformOperations(
   const initial = initialRecoveryState(taskRef, options);
   if ('failure' in initial) return initial.failure;
   const { task, candidates } = initial;
+  if (options.recheckUnknownTaskCommentId) {
+    const failure = recheckHeadFailure(candidates, selection, options.recheckUnknownTaskCommentId);
+    if (failure) return failure;
+    options = { ...options, limit: 1, attempts: 1 };
+  }
   if (!candidates.length) return result('no-op', [], []);
   const operationLimit = options.limit === undefined ? candidates.length : Math.max(1, options.limit);
   const attemptLimit = options.attempts ?? DEFAULT_RECOVERY_ATTEMPTS;
