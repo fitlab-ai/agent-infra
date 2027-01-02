@@ -945,19 +945,108 @@ void test('change-report reads task semantics after provider context resolution'
 void test('summary-sync renders the task-bound report and publishes one canonical comment', async () => {
   const fixture = summaryFixture();
   try {
+    const body = JSON.parse(summaryPayload('Summary fixture.'));
+    body.overview = '### ✅ 人工验证已通过\n\nThis is quoted context, not the validation state.';
+    const writtenBodies: string[] = [];
     const result = await syncPullRequestSummary(fixture.taskId, {
       cwd: fixture.root,
       agent: 'codex',
-      body: `## Summary\n\n${'<!-- canonical-pr-change-report -->'}`,
+      body: JSON.stringify(body),
       changeReportFile: fixture.reportPath,
       primaryResult: 'no_op',
-      client: resolvedContextClient(fixture.root, 'success', fixture.baseSha, fixture.headSha)
+      strict: true,
+      client: resolvedContextClient(fixture.root, 'success', fixture.baseSha, fixture.headSha, { writtenBodies })
     });
     assert.equal(result.status, 'applied');
     assert.equal(result.error, null);
     assert.deepEqual(result.comment?.ids, [9]);
     assert.equal(result.precheckVerdict, 'clear');
     assert.equal(result.nextAction, 'watch-pr');
+    assert.equal(writtenBodies.length, 1);
+    assert.ok(writtenBodies[0]!.includes('### ✅ 无需人工校验'));
+  } finally {
+    fs.rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+void test('ordinary summary refresh preserves a committed manual validation receipt', async () => {
+  const fixture = summaryFixture();
+  try {
+    const taskDir = path.join(taskWorkspaceRoot(fixture.root), 'active', fixture.taskId);
+    const artifact = path.join(taskDir, 'manual-validation.md');
+    fs.writeFileSync(artifact, '# Manual Validation\n');
+    const body = summaryPayload('### ✅ 人工验证已通过');
+    const rendered = renderPrSummaryContent(parsePrSummaryContent(JSON.parse(body)));
+    const transactionId = 'mv-refresh';
+    const evidenceDigest = 'a'.repeat(64);
+    const transaction = createManualValidationTransaction({
+      transactionId, taskId: fixture.taskId, prNumber: 42, prHeadSha: fixture.headSha, evidenceDigest,
+      summaryPreimage: { commentId: null, body: '', digest: summaryPreimageDigest('') },
+      pendingSummaryDigest: 'b'.repeat(64), finalSummaryDigest: manualValidationFinalSummaryDigest(rendered),
+      artifact: 'manual-validation.md', attempt: 1, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z'
+    });
+    const receipt = createManualValidationReceipt({
+      transactionId, taskId: fixture.taskId, prNumber: 42, prHeadSha: fixture.headSha, evidenceDigest,
+      artifact: 'manual-validation.md', artifactSha256: createHash('sha256').update(fs.readFileSync(artifact)).digest('hex'),
+      pendingSummaryDigest: transaction.pendingSummaryDigest, finalSummaryDigest: transaction.finalSummaryDigest,
+      committedAt: '2026-01-01T00:00:00.000Z'
+    });
+    const staged = transitionManualValidationTransaction(transaction, 'summary-staged');
+    assert.ok(staged.ok);
+    const receiptCommitted = transitionManualValidationTransaction(staged.value, 'receipt-committed', { committedReceipt: receipt.receiptDigest });
+    assert.ok(receiptCommitted.ok);
+    const promoting = transitionManualValidationTransaction(receiptCommitted.value, 'final-promotion-in-progress', { eventAppended: true });
+    assert.ok(promoting.ok);
+    const committed = transitionManualValidationTransaction(promoting.value, 'committed', { postWriteVerified: true });
+    assert.ok(committed.ok);
+    writeManualValidationReceiptAtomic(taskDir, receipt);
+    writeManualValidationTransactionAtomic(taskDir, committed.value);
+    const writtenBodies: string[] = [];
+    const result = await syncPullRequestSummary(fixture.taskId, {
+      cwd: fixture.root, agent: 'codex', body, changeReportFile: fixture.reportPath, primaryResult: 'no_op', strict: true,
+      client: resolvedContextClient(fixture.root, 'success', fixture.baseSha, fixture.headSha, { writtenBodies })
+    });
+    assert.equal(result.status, 'applied');
+    assert.equal(writtenBodies.length, 1);
+    assert.ok(writtenBodies[0]!.includes(`<!-- manual-validation-receipt: transaction=${transactionId}; receipt=${receipt.receiptDigest}; evidence=${evidenceDigest}; head=${fixture.headSha} -->`));
+    assert.equal(manualValidationFinalSummaryDigest(writtenBodies[0]!), receipt.finalSummaryDigest);
+    const nonPassed = JSON.parse(body);
+    nonPassed.manualValidation.state = 'pending';
+    const writes = { value: 0 };
+    const downgrade = await syncPullRequestSummary(fixture.taskId, {
+      cwd: fixture.root, agent: 'codex', body: JSON.stringify(nonPassed), changeReportFile: fixture.reportPath,
+      primaryResult: 'no_op', strict: true,
+      client: resolvedContextClient(fixture.root, 'success', fixture.baseSha, fixture.headSha, {
+        comments: [{ id: 9, body: writtenBodies[0]! }], commentWrites: writes
+      })
+    });
+    assert.equal(downgrade.status, 'failed');
+    assert.equal(downgrade.error?.code, 'MANUAL_VALIDATION_SUMMARY_PROJECTION_INVALID');
+    assert.equal(writes.value, 0);
+    const altered = JSON.parse(body);
+    altered.manualValidation.detail = 'Changed manual validation.';
+    const options = {
+      cwd: fixture.root, agent: 'codex', changeReportFile: fixture.reportPath, primaryResult: 'no_op' as const, strict: true, dryRun: true,
+      client: resolvedContextClient(fixture.root, 'success', fixture.baseSha, fixture.headSha, { writtenBodies })
+    };
+    const changedSection = await syncPullRequestSummary(fixture.taskId, { ...options, body: JSON.stringify(altered) });
+    assert.equal(changedSection.status, 'failed');
+    assert.equal(changedSection.error?.code, 'MANUAL_VALIDATION_SUMMARY_PROJECTION_INVALID');
+    const changedHead = await syncPullRequestSummary(fixture.taskId, {
+      ...options, body, client: resolvedContextClient(fixture.root, 'success', fixture.baseSha, 'f'.repeat(40), { writtenBodies })
+    });
+    assert.equal(changedHead.status, 'failed');
+    assert.equal(changedHead.error?.code, 'MANUAL_VALIDATION_RECEIPT_IDENTITY_MISMATCH');
+    const receiptPath = path.join(taskDir, '.manual-validation', 'receipt.json');
+    fs.rmSync(receiptPath);
+    const missing = await syncPullRequestSummary(fixture.taskId, { ...options, body });
+    assert.equal(missing.status, 'failed');
+    assert.equal(missing.error?.code, 'MANUAL_VALIDATION_RECEIPT_MISSING');
+    fs.writeFileSync(receiptPath, '{}');
+    const invalid = await syncPullRequestSummary(fixture.taskId, { ...options, body });
+    assert.equal(invalid.status, 'failed');
+    assert.equal(invalid.error?.code, 'MANUAL_VALIDATION_RECEIPT_INVALID');
+    assert.equal(writtenBodies.length, 1);
   } finally {
     fs.rmSync(fixture.root, { recursive: true, force: true });
   }

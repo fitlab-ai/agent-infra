@@ -41,6 +41,7 @@ import type {
   PrChangeReport
 } from './pr-change-report.ts';
 import { MANUAL_VALIDATION_RECEIPT_PLACEHOLDER, manualValidationFinalSummaryProjectionMatches } from '../task/manual-validation-receipt.ts';
+import type { ManualValidationReceipt } from '../task/manual-validation-receipt.ts';
 import { readManualValidationCompletion } from '../task/manual-validation-completion.ts';
 import { readManualValidationTransaction } from '../task/manual-validation-transaction.ts';
 import { parsePrSummaryContent, renderPrSummaryContent } from './pr-summary-content.ts';
@@ -191,10 +192,11 @@ function preparationError(code: string, message: string): Error {
   return Object.assign(new Error(message), { code });
 }
 
-function validateManualSummaryPhase(manual: ManualValidationSummaryOptions | undefined, rendered: string): void {
-  const hasFinal = /###\s+✅\s+(?:Manual Validation Passed|人工验证已通过)/u.test(rendered);
-  if (hasFinal && (!manual || manual.phase !== 'final')) throw preparationError('MANUAL_VALIDATION_TRANSACTION_REQUIRED', 'final manual-validation summary requires the transaction coordinator');
+function validateManualSummaryPhase(manual: ManualValidationSummaryOptions | undefined, state: string): boolean {
+  const hasFinal = state === 'passed';
+  if (hasFinal && manual && manual.phase !== 'final') throw preparationError('MANUAL_VALIDATION_TRANSACTION_REQUIRED', 'final manual-validation summary requires the transaction coordinator');
   if (manual && (manual.phase === 'pending' ? hasFinal : !hasFinal)) throw preparationError('MANUAL_VALIDATION_SUMMARY_PHASE_INVALID', 'manual-validation summary phase does not match the requested writer phase');
+  return hasFinal;
 }
 
 function readPendingManualEvidence(resolved: ResolvedTaskRef, manual: ManualValidationSummaryOptions, current: PlatformChangeRequestSnapshot, prNumber: number): null {
@@ -212,20 +214,57 @@ function readFinalManualEvidence(resolved: ResolvedTaskRef, manual: ManualValida
   return completion.value.receipt.evidenceDigest;
 }
 
+function readCommittedManualEvidence(resolved: ResolvedTaskRef, rendered: string | null, current: PlatformChangeRequestSnapshot, prNumber: number): ManualValidationReceipt {
+  const completion = readManualValidationCompletion(resolved.taskDir, { taskId: resolved.taskId, prNumber, prHeadSha: current.head.sha });
+  if (!completion.ok) throw preparationError(completion.error.code, completion.error.message);
+  const { receipt, transaction } = completion.value;
+  let artifactDigest: string;
+  try { artifactDigest = createHash('sha256').update(fs.readFileSync(path.join(resolved.taskDir, receipt.artifact))).digest('hex'); }
+  catch { throw preparationError('MANUAL_VALIDATION_RECEIPT_INVALID', 'manual-validation artifact is unavailable'); }
+  if (transaction.phase !== 'committed'
+    || transaction.evidenceDigest !== receipt.evidenceDigest || transaction.pendingSummaryDigest !== receipt.pendingSummaryDigest
+    || transaction.finalSummaryDigest !== receipt.finalSummaryDigest || artifactDigest !== receipt.artifactSha256
+    || (rendered !== null && !manualValidationFinalSummaryProjectionMatches(rendered, receipt))) {
+    throw preparationError('MANUAL_VALIDATION_SUMMARY_PROJECTION_INVALID', 'summary does not match committed manual-validation evidence');
+  }
+  return receipt;
+}
+
+function receiptMarker(receipt: ManualValidationReceipt): string {
+  return `<!-- manual-validation-receipt: transaction=${receipt.transactionId}; receipt=${receipt.receiptDigest}; evidence=${receipt.evidenceDigest}; head=${receipt.prHeadSha} -->`;
+}
+
+function validateCommittedSummaryBody(body: string, receipt: ManualValidationReceipt): void {
+  const markers = body.match(/<!--\s*manual-validation-receipt:\s*[\s\S]*?-->/gu) ?? [];
+  if (markers.length !== 1 || markers[0] !== receiptMarker(receipt) || body.includes(MANUAL_VALIDATION_RECEIPT_PLACEHOLDER)
+    || !manualValidationFinalSummaryProjectionMatches(body, receipt)) {
+    throw preparationError('MANUAL_VALIDATION_SUMMARY_PROJECTION_INVALID', 'final summary does not match the committed receipt');
+  }
+}
+
 function manualValidationEvidence(
   resolved: ResolvedTaskRef,
   manual: ManualValidationSummaryOptions | undefined,
+  state: string,
   rendered: string,
   current: PlatformChangeRequestSnapshot
-): string | null {
-  validateManualSummaryPhase(manual, rendered);
-  if (!manual) return null;
+): { evidenceDigest: string; receipt?: ManualValidationReceipt } | null {
+  const hasFinal = validateManualSummaryPhase(manual, state);
   const prNumber = current.number;
+  if (!manual && !hasFinal) {
+    if (!Number.isSafeInteger(prNumber) || prNumber <= 0) return null;
+    try { readCommittedManualEvidence(resolved, null, current, prNumber); }
+    catch { return null; }
+    throw preparationError('MANUAL_VALIDATION_SUMMARY_PROJECTION_INVALID', 'summary would remove committed manual validation');
+  }
   if (!Number.isSafeInteger(prNumber) || prNumber <= 0) throw preparationError('MANUAL_VALIDATION_PR_NUMBER_REQUIRED', 'manual-validation summary requires a positive safe pull-request number from the authoritative snapshot');
+  if (!manual) {
+    const receipt = readCommittedManualEvidence(resolved, rendered, current, prNumber);
+    return { evidenceDigest: receipt.evidenceDigest, receipt };
+  }
   if (!manual.transactionId) throw preparationError('MANUAL_VALIDATION_TRANSACTION_REQUIRED', 'manual-validation summary requires a transaction ID');
-  return manual.phase === 'pending'
-    ? readPendingManualEvidence(resolved, manual, current, prNumber)
-    : readFinalManualEvidence(resolved, manual, rendered, current, prNumber);
+  if (manual.phase === 'pending') return readPendingManualEvidence(resolved, manual, current, prNumber);
+  return { evidenceDigest: readFinalManualEvidence(resolved, manual, rendered, current, prNumber) };
 }
 
 function validatedSummaryReport(
@@ -244,7 +283,7 @@ function validatedSummaryReport(
   return report.value;
 }
 
-function renderedSummaryBody(taskId: string, rendered: string, report: PrChangeReport, manual: ManualValidationSummaryOptions | undefined, evidenceDigest: string | null, headSha: string): string {
+function renderedSummaryBody(taskId: string, rendered: string, report: PrChangeReport, manual: ManualValidationSummaryOptions | undefined, evidence: { evidenceDigest: string; receipt?: ManualValidationReceipt } | null, headSha: string): string {
   const split = splitDocumentPlaceholder(rendered, CANONICAL_REPORT_PLACEHOLDER);
   if (!split.ok) throw preparationError('PR_SUMMARY_BODY_CONTRACT_INVALID', split.error.message);
   const prefix = sanitizeMarkdownDocument(split.value.prefix, { reservedMarkers: [CONTROL_MARKER_PATTERN] });
@@ -252,10 +291,12 @@ function renderedSummaryBody(taskId: string, rendered: string, report: PrChangeR
   if (!prefix.ok || !suffix.ok) throw preparationError('PR_SUMMARY_BODY_CONTRACT_INVALID', 'PR summary body contract is invalid');
   const replaced = replaceCanonicalReportPlaceholder(`${prefix.value}${CANONICAL_REPORT_PLACEHOLDER}${suffix.value}`, report);
   if (!replaced.ok) throw preparationError(replaced.error.code, replaced.error.message);
-  const withReceipt = manual?.phase === 'final' ? replaced.value.replace(MANUAL_VALIDATION_RECEIPT_PLACEHOLDER,
-    `<!-- manual-validation-receipt: transaction=${manual.transactionId}; receipt=${manual.receiptDigest}; evidence=${evidenceDigest}; head=${manual.prHeadSha} -->`) : replaced.value;
+  const marker = evidence?.receipt ? receiptMarker(evidence.receipt) : manual?.phase === 'final'
+    ? `<!-- manual-validation-receipt: transaction=${manual.transactionId}; receipt=${manual.receiptDigest}; evidence=${evidence?.evidenceDigest}; head=${manual.prHeadSha} -->` : null;
+  const withReceipt = marker ? replaced.value.replace(MANUAL_VALIDATION_RECEIPT_PLACEHOLDER, marker) : replaced.value;
   const body = buildPullRequestSummary(taskId, withReceipt, headSha);
   if (!isSafeSummaryEnvelope(body, taskId)) throw preparationError('PR_SUMMARY_RENDER_INVALID', 'Summary contains an invalid or duplicated reserved control marker');
+  if (evidence?.receipt) validateCommittedSummaryBody(body, evidence.receipt);
   return body;
 }
 
@@ -264,6 +305,7 @@ type PreparedBoundSummary = Readonly<{
   item: RenderedChunk;
   snapshot: PlatformChangeRequestSnapshot;
   rendered: string;
+  manualState: string;
   manual: ManualValidationSummaryOptions | undefined;
   prNumber: number;
   precheckVerdict: 'clear' | 'needs-review';
@@ -294,14 +336,15 @@ async function prepareBoundPullRequestSummary(
   const preparedContent = prepareBoundSummaryContent(options.body, taskSnapshot.taskContent);
   const current = await inspectBoundPullRequest(context, resolved.repoRoot, expectedIdentity, loaded);
   if (!current.ok) throw preparationError(current.error?.code || 'PR_SNAPSHOT_UNAVAILABLE', current.error?.message || 'Pull-request snapshot is unavailable');
-  const evidenceDigest = manualValidationEvidence(resolved, options.manualValidation, preparedContent.rendered, current.value);
+  const evidence = manualValidationEvidence(resolved, options.manualValidation, preparedContent.content.manualValidation.state, preparedContent.rendered, current.value);
   const report = validatedSummaryReport(resolved, options, current.value, taskSnapshot.taskContent);
-  const body = renderedSummaryBody(resolved.taskId, preparedContent.rendered, report, options.manualValidation, evidenceDigest, current.value.head.sha);
+  const body = renderedSummaryBody(resolved.taskId, preparedContent.rendered, report, options.manualValidation, evidence, current.value.head.sha);
   return {
     parent: expectedIdentity,
     item: { marker: summaryMarker(resolved.taskId), body, content: options.body, part: 1, total: 1 },
     snapshot: current.value,
     rendered: body,
+    manualState: preparedContent.content.manualValidation.state,
     manual: options.manualValidation,
     prNumber: current.value.number,
     precheckVerdict: report.precheck.verdict,
@@ -322,7 +365,10 @@ async function validateBoundPullRequestSummary(
   const frontmatter = parseTypedTaskFrontmatter(fs.readFileSync(resolved.taskMdPath, 'utf8'));
   const bound = readPrDeliveryFact(frontmatter, options.runtimeVersion);
   if (bound.status !== 'valid' || bound.fact.state !== 'bound' || !resourceIdentityEquals(bound.fact.identity.resource, prepared.parent)) return { code: 'PLATFORM_OPERATION_IDENTITY_MISMATCH', message: 'Bound pull request identity changed during summary publication', retryable: true };
-  try { manualValidationEvidence(resolved, prepared.manual, prepared.rendered, latest.value); }
+  try {
+    const evidence = manualValidationEvidence(resolved, prepared.manual, prepared.manualState, prepared.rendered, latest.value);
+    if (evidence?.receipt) validateCommittedSummaryBody(prepared.rendered, evidence.receipt);
+  }
   catch (error) {
     const value = error as { code?: string; message?: string };
     return { code: value.code || 'MANUAL_VALIDATION_TRANSACTION_REQUIRED', message: value.message || String(error), retryable: false };
@@ -397,41 +443,28 @@ function validateUnboundPrSummaryInput(options: PullRequestSummarySyncOptions, t
   }
 }
 
-function boundSummaryPhase(raw: unknown): { passed: boolean; known: boolean } | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const input = raw as Record<string, unknown>;
-  const manual = input.manualValidation && typeof input.manualValidation === 'object' && !Array.isArray(input.manualValidation)
-    ? input.manualValidation as Record<string, unknown> : {};
-  const state = typeof manual.state === 'string' ? manual.state : null;
-  const overview = typeof input.overview === 'string' ? input.overview : '';
-  return {
-    passed: state === 'passed' || /###\s+✅\s+(?:Manual Validation Passed|人工验证已通过)/u.test(overview),
-    known: state !== null || overview.length > 0
-  };
-}
-
-function manualSummaryPhaseFailure(options: PullRequestSummarySyncOptions, phase: { passed: boolean; known: boolean }): { code: string; message: string } | null {
+function manualSummaryPhaseFailure(options: PullRequestSummarySyncOptions, state: string): { code: string; message: string } | null {
   const manual = options.manualValidation;
-  if (phase.passed && (manual?.phase !== 'final' || manual.authority !== 'coordinator')) return {
+  const passed = state === 'passed';
+  if (passed && manual && (manual.phase !== 'final' || manual.authority !== 'coordinator')) return {
     code: 'MANUAL_VALIDATION_TRANSACTION_REQUIRED', message: 'final manual-validation summary requires the transaction coordinator'
   };
-  if (!manual || !phase.known) return null;
-  if ((manual.phase === 'pending' && phase.passed) || (manual.phase === 'final' && !phase.passed)) return {
+  if (!manual) return null;
+  if ((manual.phase === 'pending' && passed) || (manual.phase === 'final' && !passed)) return {
     code: 'MANUAL_VALIDATION_SUMMARY_PHASE_INVALID', message: 'manual-validation summary phase does not match the requested writer phase'
   };
   return null;
 }
 
-function boundSummaryPhaseError(options: PullRequestSummarySyncOptions, raw: unknown, knownPrNumber: number | null): PlatformResult | null {
-  const phase = boundSummaryPhase(raw);
-  if (!phase) return null;
-  const error = manualSummaryPhaseFailure(options, phase);
+function boundSummaryPhaseError(options: PullRequestSummarySyncOptions, state: string, knownPrNumber: number | null): PlatformResult | null {
+  const error = manualSummaryPhaseFailure(options, state);
   return error ? platformResult('failed', { resource: { kind: 'pull-request', number: knownPrNumber }, error: { ...error, retryable: false } }) : null;
 }
 
-function validateBoundPrSummaryInput(options: PullRequestSummarySyncOptions, knownPrNumber: number | null): PlatformResult | null {
+function validateBoundPrSummaryInput(options: PullRequestSummarySyncOptions, taskContent: string, knownPrNumber: number | null): PlatformResult | null {
   try {
-    return boundSummaryPhaseError(options, JSON.parse(options.body), knownPrNumber);
+    const { content } = prepareAndRenderPrSummaryContent(JSON.parse(options.body), taskContent);
+    return boundSummaryPhaseError(options, content.manualValidation.state, knownPrNumber);
   }
   catch (error) {
     return platformResult('failed', {
@@ -450,7 +483,7 @@ async function prepareSummarySync(taskRef: string, options: PullRequestSummarySy
   if (fact.status === 'invalid') return { ok: false, knownPrNumber, error: platformResult('failed', { error: { code: fact.error.code, message: fact.error.message, retryable: false } }) };
   const isBound = fact.status === 'valid' && fact.fact.state === 'bound';
   const contentError = isBound
-    ? validateBoundPrSummaryInput(options, knownPrNumber)
+    ? validateBoundPrSummaryInput(options, taskContent, knownPrNumber)
     : validateUnboundPrSummaryInput(options, taskContent, knownPrNumber);
   if (contentError) return { ok: false, knownPrNumber, error: contentError };
   if (!options.changeReportFile && (options.dryRun || fact.status !== 'valid' || fact.fact.state !== 'bound')) return {
