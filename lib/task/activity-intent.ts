@@ -65,8 +65,6 @@ type PrReviewIdentity = {
   agent: string | null;
   artifactStatus: PrReviewArtifactStatus;
   note: string | null;
-  prNumber: string | null;
-  reviewId: string | null;
 };
 
 export type PrReviewActivitySnapshot = {
@@ -74,7 +72,6 @@ export type PrReviewActivitySnapshot = {
   prepared: PrReviewIdentity | null;
   open: PrReviewIdentity | null;
   latestTerminal: PrReviewIdentity | null;
-  latestVerdict: PrReviewIdentity | null;
   latestSuccessful: PrReviewIdentity | null;
 };
 
@@ -99,7 +96,7 @@ export type PrReviewInspectionResult = {
 };
 
 type ActivityIntentOptions = TaskWriteOptions;
-type ArtifactRecord = { identity: ArtifactIdentity; head: string; status: PrReviewArtifactStatus; prNumber: string | null; reviewId: string | null };
+type ArtifactRecord = { identity: ArtifactIdentity; head: string; status: PrReviewArtifactStatus };
 type RoundState = ArtifactRecord & {
   startedAgent: string | null;
   terminalAgent: string | null;
@@ -165,11 +162,7 @@ function parseArtifactRecord(identity: ArtifactIdentity): ArtifactRecord | { cod
   if (statuses.length !== 1 || !status || !ARTIFACT_STATUSES.has(status)) {
     return { code: 'ACTIVITY_ARTIFACT_INVALID', message: `${identity.name} must contain exactly one supported formal review status` };
   }
-  const prNumbers = [...content.matchAll(/^- \*\*(?:PR 编号|PR Number)\*\*[:：][ \t]*`?([^`\s]+)`?[ \t]*$/gm)];
-  const reviewIds = [...content.matchAll(/^- \*\*Review ID\*\*[:：][ \t]*`?([^`\s]+)`?[ \t]*$/gm)];
-  return { identity, head: heads[0]![1]!, status: status as PrReviewArtifactStatus,
-    prNumber: prNumbers.length === 1 ? prNumbers[0]![1]! : null,
-    reviewId: reviewIds.length === 1 ? reviewIds[0]![1]! : null };
+  return { identity, head: heads[0]![1]!, status: status as PrReviewArtifactStatus };
 }
 
 function toIdentity(state: RoundState, terminal = false): PrReviewIdentity {
@@ -179,17 +172,15 @@ function toIdentity(state: RoundState, terminal = false): PrReviewIdentity {
     head: state.head,
     agent: terminal ? state.terminalAgent : state.startedAgent,
     artifactStatus: state.status,
-    note: terminal ? state.terminalNote : null,
-    prNumber: state.prNumber,
-    reviewId: state.reviewId
+    note: terminal ? state.terminalNote : null
   };
 }
 
 function readSnapshotInput(taskRef: string, repoRoot?: string): SnapshotInput | SnapshotFailure {
   const resolved = resolveTaskRef(taskRef, { repoRoot });
   if (!resolved.ok) return { ok: false, code: resolved.code, message: resolved.message, taskId: resolved.taskId };
-  if (resolved.state !== 'active' && resolved.state !== 'completed') {
-    return { ok: false, code: 'TASK_STATE_MISMATCH', message: `task ${resolved.taskId} is ${resolved.state}, expected active or completed`, taskId: resolved.taskId };
+  if (resolved.state !== 'active') {
+    return { ok: false, code: 'TASK_STATE_MISMATCH', message: `task ${resolved.taskId} is ${resolved.state}, expected active`, taskId: resolved.taskId };
   }
   const inventory = inspectTaskArtifacts(taskRef, 'pr-review', { repoRoot: resolved.repoRoot });
   if (inventory.status === 'failed') {
@@ -264,14 +255,12 @@ function buildActivitySnapshot(states: readonly RoundState[], nextRound: number 
   const terminalStates = states.filter((state) => state.terminalNote !== null);
   const successfulStates = states.filter((state) => SUCCESS_STATUSES.has(state.status));
   const latestTerminal = terminalStates.at(-1) ?? null;
-  const latestVerdict = terminalStates.filter((state) => state.terminalNote?.startsWith('Verdict: ')).at(-1) ?? null;
   const latestSuccessful = successfulStates.at(-1) ?? null;
   return {
     nextRound: nextRound ?? 1,
     prepared: preparedStates[0] ? toIdentity(preparedStates[0]) : null,
     open: openStates[0] ? toIdentity(openStates[0]) : null,
     latestTerminal: latestTerminal ? toIdentity(latestTerminal, true) : null,
-    latestVerdict: latestVerdict ? toIdentity(latestVerdict, true) : null,
     latestSuccessful: latestSuccessful ? toIdentity(latestSuccessful, true) : null
   };
 }

@@ -30,10 +30,6 @@ export default async function createPlatformProvider(input) {
         };
       }
     },
-    reviews: {
-      async list(request) { return { ok: true, value: (input.config.reviews || {})[String(request.changeRequest.value)] || [] }; },
-      async publish() { return { ok: false, error: { code: 'UNUSED', message: 'unused' } }; }
-    },
     changeRequests: {
       async inspect(request) {
         const value = pullRequests[String(request.target.value)];

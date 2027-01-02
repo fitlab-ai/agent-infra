@@ -26,7 +26,6 @@ import { enumerateAllTaskDirs, resolveTaskRef } from './resolve-ref.ts';
 import { inspectShortIdRegistry } from './short-id.ts';
 import { verifyTaskEvent } from './verification.ts';
 import type { TaskVerificationResult, VerificationCheckView } from './verification.ts';
-import { createCompletionVerificationEngine } from './verification-engine.ts';
 import { projectFinalizationWarning } from './workflow-warning-intents.ts';
 import {
   mergeOperationWarnings,
@@ -1362,16 +1361,14 @@ function finishFinalizationVerification(repoRoot: string, taskId: string, receip
   return terminalResult(taskId, updated, { lifecycle: step, verification }, result.changed, detail);
 }
 
-async function prepareFinalizationVerification(resolved: Extract<ReturnType<typeof resolveTaskRef>, { ok: true }>, options: TaskFinalizationOptions, repoRoot: string): Promise<{ engine?: ReturnType<typeof createCompletionVerificationEngine>; failure?: TaskFinalizationResult }> {
-  if (resolved.state !== 'active') return {};
-  const engine = createCompletionVerificationEngine();
+async function prepareFinalizationVerification(resolved: Extract<ReturnType<typeof resolveTaskRef>, { ok: true }>, options: TaskFinalizationOptions, repoRoot: string): Promise<TaskFinalizationResult | null> {
+  if (resolved.state !== 'active') return null;
   const prechecked = await (options.verify ?? verifyTaskEvent)(
-    { taskRef: resolved.taskId, event: 'complete-task.pre-migration' }, { repoRoot, engine }
+    { taskRef: resolved.taskId, event: 'complete-task.pre-migration' }, { repoRoot }
   );
-  if (prechecked.status !== 'pass') {
-    return { failure: failed(resolved.taskId, verificationFailure(prechecked), { verification: verificationStep(prechecked) }) };
-  }
-  return { engine };
+  return prechecked.status === 'pass'
+    ? null
+    : failed(resolved.taskId, verificationFailure(prechecked), { verification: verificationStep(prechecked) });
 }
 
 async function commitFinalizationLifecycle(request: TaskFinalizationRequest, options: TaskFinalizationOptions, repoRoot: string, resolved: Extract<ReturnType<typeof resolveTaskRef>, { ok: true }>, receipt: TaskFinalizationReceipt): Promise<TaskFinalizationResult> {
@@ -1382,8 +1379,7 @@ async function commitFinalizationLifecycle(request: TaskFinalizationRequest, opt
     retryable: false
   });
   const precheck = await prepareFinalizationVerification(resolved, options, repoRoot);
-  if (precheck.failure) return precheck.failure;
-  const engine = precheck.engine;
+  if (precheck) return precheck;
   receipt = updateReceipt(repoRoot, receipt, { verification: 'pending' });
   const lifecycleRequest = { taskRef: resolved.taskId, intent: 'complete' as const, agent: request.agent };
   const lifecycleOptions = {
@@ -1405,7 +1401,7 @@ async function commitFinalizationLifecycle(request: TaskFinalizationRequest, opt
   try {
     verificationResult = await (options.verify ?? verifyTaskEvent)(
       { taskRef: resolved.taskId, event: 'complete-task.completed' },
-      { repoRoot, ...(engine ? { engine } : {}) }
+      { repoRoot }
     );
   } catch (error) {
     const detail = errorOf(error, 'VERIFY_FAILED', true);

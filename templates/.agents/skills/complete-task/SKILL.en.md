@@ -174,7 +174,7 @@ agent-infra-internal task-verify {task-id} complete-task.preflight --format text
 
 Present the verification summary per `.agents/rules/validation-output.md`, retaining necessary failure, blocked, and soft-warning diagnostics.
 
-This event runs only the required-PR delivery hard preflight. For an active task, host finalization runs the configured `completion-checklist`, `artifact`, and `post-review-commit` typed checks immediately before lifecycle transfer; a failure or block keeps the task active. The terminal gate reuses those three passing results from the same finalization and checks the remaining terminal and peripheral facts. A completed pending retry has no such results and runs the full terminal gate.
+This event runs only the required-PR delivery hard preflight. For an active task, host finalization runs the configured `completion-checklist`, `artifact`, and `post-review-commit` typed checks immediately before lifecycle transfer; a failure or block keeps the task active. The terminal gate independently runs the full verification, including those three checks and the remaining terminal and peripheral facts. A completed pending retry also runs the full terminal gate.
 
 If a summary must mirror a human-decided `post-review-commit` exemption, make a best-effort sync in Step 4 with the original failure code/message, PRC id/evidence, and ruling details. A sync failure records `SUMMARY_SYNC_FAILED` and still allows lifecycle; terminal verification decides the final state.
 

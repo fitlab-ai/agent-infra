@@ -173,7 +173,7 @@ agent-infra-internal task-verify {task-id} complete-task.preflight --format text
 
 按 `.agents/rules/validation-output.md` 展示当次校验摘要；失败、阻塞和软警告保留必要诊断。
 
-该事件只执行 required-PR delivery hard preflight。active 任务的宿主 finalization 在实际生命周期迁移前执行配置中的 `completion-checklist`、`artifact` 和 `post-review-commit` typed 检查；任一失败或阻塞时保持 active。迁移后的终态门禁复用本次通过的三项结果，并检查其余终态与外围事实；completed pending 重验没有本次结果，执行完整终态门禁。
+该事件只执行 required-PR delivery hard preflight。active 任务的宿主 finalization 在实际生命周期迁移前执行配置中的 `completion-checklist`、`artifact` 和 `post-review-commit` typed 检查；任一失败或阻塞时保持 active。迁移后的终态门禁独立执行完整校验，包括这三项及其余终态与外围事实；completed pending 重验同样执行完整终态门禁。
 
 若需要在摘要中镜像 `post-review-commit` 的 human-decided exemption，在步骤 4 尽力同步原始 failure code/message、PRC id/evidence 和裁决信息；同步失败只记录 `SUMMARY_SYNC_FAILED` warning，仍继续生命周期。最终是否完成由生命周期后的 terminal verification 决定。
 
