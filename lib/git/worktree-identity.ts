@@ -34,6 +34,39 @@ function git(root: string, args: string[]): string {
   }).trim();
 }
 
+function symbolicBranch(root: string): string | null {
+  try {
+    return git(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException & { status?: number }).status === 1) return null;
+    throw error;
+  }
+}
+
+function rebaseBranch(root: string): string {
+  const merge = git(root, ['rev-parse', '--path-format=absolute', '--git-path', 'rebase-merge']);
+  const apply = git(root, ['rev-parse', '--path-format=absolute', '--git-path', 'rebase-apply']);
+  const headName = path.join(merge, 'head-name');
+  const readState = (): string => {
+    if (!fs.statSync(merge, { throwIfNoEntry: false })?.isDirectory()
+      || fs.statSync(apply, { throwIfNoEntry: false })) {
+      throw new Error('worktree is not in an unambiguous merge rebase');
+    }
+    return fs.readFileSync(headName, 'utf8');
+  };
+  git(root, ['rev-parse', '--verify', 'HEAD']);
+  const state = readState();
+  if (!/^refs\/heads\/[^\r\n]+(?:\r?\n)?$/.test(state)) {
+    throw new Error('merge rebase has no valid original branch');
+  }
+  const ref = state.replace(/\r?\n$/, '');
+  git(root, ['check-ref-format', ref]);
+  if (symbolicBranch(root) !== null || readState() !== state) {
+    throw new Error('worktree rebase state changed during identity resolution');
+  }
+  return ref.slice('refs/heads/'.length);
+}
+
 function resolveGitWorktreeIdentity(worktreeRoot: string): GitWorktreeIdentity {
   try {
     const canonical = fs.realpathSync.native(worktreeRoot);
@@ -44,7 +77,7 @@ function resolveGitWorktreeIdentity(worktreeRoot: string): GitWorktreeIdentity {
     const commonDir = fs.realpathSync.native(git(canonical, [
       'rev-parse', '--path-format=absolute', '--git-common-dir'
     ]));
-    const branch = git(canonical, ['symbolic-ref', '--short', 'HEAD']);
+    const branch = symbolicBranch(canonical) ?? rebaseBranch(canonical);
     return { worktreeRoot: canonical, commonDir, branch };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
