@@ -826,7 +826,7 @@ void test('host finalization uses the canonical root and makes a successful repl
     verificationEvents.push(received.event);
     assert.equal(receivedOptions?.repoRoot, f.repoRoot);
     assert.equal(received.event, 'complete-task.completed');
-    assert.equal(receivedOptions?.repoRoot, f.repoRoot);
+    assert.deepEqual(receivedOptions, { repoRoot: f.repoRoot });
     return Promise.resolve(verification('pass'));
   };
   try {
@@ -926,7 +926,7 @@ void test('host finalization does not report completion when the committed task 
     verifyCalls += 1;
     verificationEvents.push(received.event);
     assert.equal(received.event, 'complete-task.completed');
-    assert.equal(receivedOptions?.repoRoot, f.repoRoot);
+    assert.deepEqual(receivedOptions, { repoRoot: f.repoRoot });
     return Promise.resolve(verifyCalls === 1 ? verification('fail') : verification('pass'));
   };
   try {

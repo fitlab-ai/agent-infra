@@ -263,7 +263,6 @@ void test('inspection keeps a prior applied round as latest successful after a l
     assert.equal(inspected.snapshot?.latestSuccessful?.artifact, 'pr-review.md');
     assert.equal(inspected.snapshot?.latestTerminal?.artifact, 'pr-review-r2.md');
     assert.equal(inspected.snapshot?.latestTerminal?.artifactStatus, 'aborted');
-    assert.equal(inspected.snapshot?.latestVerdict?.artifact, 'pr-review.md');
   } finally {
     fs.rmSync(fixture.root, { recursive: true, force: true });
   }

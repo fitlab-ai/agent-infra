@@ -44,8 +44,6 @@ import { parseArtifactName } from "./artifact-name.ts";
 import { summaryCommentState } from "../platform/pr-summary.ts";
 import { taskIssueIdentity } from "../platform/task-identities.ts";
 import { hasValidArtifactCompletion } from './completion-facts.ts';
-import { inspectPrReviewActivity } from './activity-intent.ts';
-import { listPrReviews, reviewMarker, reviewedCommitMarker } from '../platform/pr-review.ts';
 import { inspectReviewIdentity } from './review-identity.ts';
 
 const TASK_ENUMS = {
@@ -842,75 +840,37 @@ function preparePostReviewCheck({ taskDir, config, repositoryRoot }: { taskDir: 
   };
 }
 
-type PrReviewSnapshot = NonNullable<ReturnType<typeof inspectPrReviewActivity>['snapshot']>;
-
-function finalApprovedReview(snapshot: PrReviewSnapshot | null, pullRequest: PullRequestSnapshot): PrReviewSnapshot['latestVerdict'] {
-  const review = snapshot?.latestVerdict;
-  if (!review || snapshot?.open || snapshot?.prepared) return null;
-  if (!review.note?.startsWith('Verdict: Approved,') || !['applied', 'no-op'].includes(review.artifactStatus)) return null;
-  if (review.head !== pullRequest.head.sha || review.prNumber !== String(pullRequest.number) || !review.reviewId) return null;
-  return review;
-}
-
-async function selectApprovedPrReviewHead(task: LoadedTask, pullRequest: PullRequestSnapshot, gitRoot: string): Promise<{ head: string } | { result: VerificationCheckResult }> {
-  const activity = inspectPrReviewActivity({ kind: 'pr-review-inspect', taskRef: String(task.metadata.id) }, { repoRoot: gitRoot });
-  const review = finalApprovedReview(activity.snapshot, pullRequest);
-  if (!review) return { result: failResult('post-review-commit', 'Merged PR lacks a matching published approved review', 'PR_REVIEW_IDENTITY_INVALID') };
-  const listed = await listPrReviews(review.prNumber!, { cwd: gitRoot });
-  if (listed.status !== 'no-op' && listed.status !== 'degraded') {
-    return { result: blockedResult('post-review-commit', listed.error?.message || 'PR reviews are unavailable', listed.error?.code || 'PR_REVIEW_UNAVAILABLE') };
-  }
-  const marker = reviewMarker({ scope: String(task.metadata.id), round: review.round, commitSha: review.head });
-  const matches = listed.reviews.some((item) => item.state === 'APPROVED' && String(item.id) === review.reviewId && item.commitId === review.head &&
-    item.body.split(/\r?\n/, 1)[0] === marker && item.body.includes(reviewedCommitMarker(review.head)));
-  return matches
-    ? { head: review.head }
-    : { result: failResult('post-review-commit', 'Merged PR lacks a matching published approved review', 'PR_REVIEW_IDENTITY_INVALID') };
-}
-
-async function selectMergedReviewedHead(task: LoadedTask, pullRequest: PullRequestSnapshot, gitRoot: string, lastReviewedCommit: string): Promise<{ head: string } | { result: VerificationCheckResult }> {
-  const exemption = resolvePostReviewExemption(task.content);
-  if ((exemption.ok && exemption.exemptions.length > 0) || lastReviewedCommit === pullRequest.head.sha) return { head: lastReviewedCommit };
-  if (!exemption.ok) return { result: failResult('post-review-commit', exemption.message, exemption.code) };
-  return selectApprovedPrReviewHead(task, pullRequest, gitRoot);
-}
-
-function mergedReviewRelationResult(task: LoadedTask, relation: Awaited<ReturnType<typeof resolveMaterializedReviewedHeadRelation>>): VerificationCheckResult {
-  if (relation.status === 'merged-equivalent') {
-    return passResult('post-review-commit', `Reviewed PR head is content-equivalent to merge end ${relation.mergeCommit.slice(0, 8)} on target ${relation.comparisonHead.slice(0, 8)}`);
-  }
-  if (relation.status === 'blocked') return blockedResult('post-review-commit', relation.message, relation.code);
-  if (relation.status === 'strict') {
-    return resolvePostReviewIdentityFailure(task.content, {
-      code: 'PR_MERGE_IDENTITY_INVALID', message: 'Merged PR evidence did not establish merged-range equivalence'
-    });
-  }
-  if (relation.code === 'PR_MERGE_IDENTITY_INVALID') return resolvePostReviewIdentityFailure(task.content, relation);
-  return failResult('post-review-commit', relation.message, relation.code);
-}
-
 async function inspectMergedReviewedPullRequest({ task, hasPullRequest, gitRoot, lastReviewedCommit }: { task: LoadedTask; hasPullRequest: boolean; gitRoot: string; lastReviewedCommit: string }) {
   if (!hasPullRequest) return { inspected: null };
   const inspected = await inspectPlatformPullRequest(String(task.metadata.id), { cwd: gitRoot });
   if (!inspected.pullRequest) {
-    const message = inspected.error?.message || 'PR merge snapshot is unavailable';
-    const code = inspected.error?.code || 'PR_INSPECTION_INVALID';
-    return { result: inspected.status === 'blocked'
-      ? blockedResult('post-review-commit', message, code)
-      : failResult('post-review-commit', message, code) };
+    const message = inspected.error?.message || "PR merge snapshot is unavailable";
+    const code = inspected.error?.code || "PR_INSPECTION_INVALID";
+    return { result: inspected.status === "blocked"
+      ? blockedResult("post-review-commit", message, code)
+      : failResult("post-review-commit", message, code) };
   }
-  if (inspected.pullRequest.state !== 'closed' || !inspected.pullRequest.mergedAt || !inspected.pullRequest.mergeCommitSha) {
+  if (inspected.pullRequest.state !== "closed" || !inspected.pullRequest.mergedAt || !inspected.pullRequest.mergeCommitSha) {
     return { inspected };
   }
-  const selected = await selectMergedReviewedHead(task, inspected.pullRequest, gitRoot, lastReviewedCommit);
-  if ('result' in selected) return { result: selected.result };
   const relation = await resolveMaterializedReviewedHeadRelation({
     cwd: gitRoot,
     platformType: inspected.platform.type,
-    lastReviewedCommit: selected.head,
+    lastReviewedCommit,
     pullRequest: inspected.pullRequest
   });
-  return { result: mergedReviewRelationResult(task, relation) };
+  if (relation.status === "merged-equivalent") {
+    return { result: passResult("post-review-commit", `Reviewed PR head is content-equivalent to merge end ${relation.mergeCommit.slice(0, 8)} on target ${relation.comparisonHead.slice(0, 8)}`) };
+  }
+  if (relation.status === "blocked") return { result: blockedResult("post-review-commit", relation.message, relation.code) };
+  if (relation.status === "strict") {
+    return { result: resolvePostReviewIdentityFailure(task.content, {
+      code: "PR_MERGE_IDENTITY_INVALID",
+      message: "Merged PR evidence did not establish merged-range equivalence"
+    }) };
+  }
+  if (relation.code === "PR_MERGE_IDENTITY_INVALID") return { result: resolvePostReviewIdentityFailure(task.content, relation) };
+  return { result: failResult("post-review-commit", relation.message, relation.code) };
 }
 
 function collectPostReviewCommits({ gitRoot, lastReviewedCommit, reviewArtifact, globs }: { gitRoot: string; lastReviewedCommit: string; reviewArtifact: { fileName: string | null }; globs: string[] }) {
@@ -1331,12 +1291,11 @@ function resolveVerificationRepositoryRoot(repositoryRoot: string | undefined, t
   return repoRoot;
 }
 
-async function runVerificationGate({ skillName, taskDir, artifactFile, repositoryRoot, checks: configuredChecks, shared, prechecked }: { skillName: string; taskDir: string; artifactFile?: string; repositoryRoot: string; checks: ReturnType<typeof loadVerificationConfig>["checks"]; shared: VerificationShared; prechecked?: readonly VerificationCheckResult[] }) {
+async function runVerificationGate({ skillName, taskDir, artifactFile, repositoryRoot, checks: configuredChecks, shared }: { skillName: string; taskDir: string; artifactFile?: string; repositoryRoot: string; checks: ReturnType<typeof loadVerificationConfig>["checks"]; shared: VerificationShared }) {
   const checks = [];
   for (const [type, checkConfig] of Object.entries(configuredChecks || {})) {
     if (checkConfig === null) continue;
-    const previous = prechecked?.find((check) => check.type === type);
-    const result = previous ?? normalizeVerificationRecord(await runCheck(type, {
+    const result = normalizeVerificationRecord(await runCheck(type, {
       mode: "gate",
       skillName,
       taskDir: path.resolve(taskDir),
@@ -1384,34 +1343,17 @@ type VerificationInput = VerificationGateInput | VerificationCheckInput;
 type VerificationGateOutput = Awaited<ReturnType<typeof runVerificationGate>>;
 type VerificationCheckOutput = VerificationCheckResult & { skill: string; checks?: VerificationCheckResult[] };
 
-async function verifyWithPrechecks({ mode, skillName, taskDir, artifactFile, checks: requestedChecks, repositoryRoot }: VerificationInput, prechecked?: readonly VerificationCheckResult[]): Promise<VerificationGateOutput | VerificationCheckOutput> {
+function verifyInProcess(input: VerificationGateInput): Promise<VerificationGateOutput>;
+function verifyInProcess(input: VerificationCheckInput): Promise<VerificationCheckOutput>;
+function verifyInProcess(input: VerificationInput): Promise<VerificationGateOutput | VerificationCheckOutput>;
+async function verifyInProcess({ mode, skillName, taskDir, artifactFile, checks: requestedChecks, repositoryRoot }: VerificationInput): Promise<VerificationGateOutput | VerificationCheckOutput> {
   const repoRoot = resolveVerificationRepositoryRoot(repositoryRoot, taskDir);
   const verifyConfig = loadVerificationConfig(repoRoot, skillName);
   const shared: VerificationShared = { ...sharedUtils, repoRoot };
   const input = { skillName, taskDir, artifactFile, repositoryRoot: repoRoot, shared };
   return mode === "gate"
-    ? runVerificationGate({ ...input, checks: verifyConfig.checks, prechecked })
+    ? runVerificationGate({ ...input, checks: verifyConfig.checks })
     : runRequestedVerificationCheck({ ...input, requestedChecks, configuredChecks: verifyConfig.checks });
 }
 
-function verifyInProcess(input: VerificationGateInput): Promise<VerificationGateOutput>;
-function verifyInProcess(input: VerificationCheckInput): Promise<VerificationCheckOutput>;
-function verifyInProcess(input: VerificationInput): Promise<VerificationGateOutput | VerificationCheckOutput>;
-function verifyInProcess(input: VerificationInput): Promise<VerificationGateOutput | VerificationCheckOutput> {
-  return verifyWithPrechecks(input);
-}
-
-function createCompletionVerificationEngine() {
-  const results: VerificationCheckResult[] = [];
-  return async (input: VerificationInput): Promise<VerificationGateOutput | VerificationCheckOutput> => {
-    const result = await verifyWithPrechecks(input, input.mode === "gate" ? results : undefined);
-    if (input.mode !== "gate" && input.skillName === "complete-task" &&
-      ["completion-checklist", "artifact", "post-review-commit"].includes(input.checks[0]) &&
-      "effectiveStatus" in result && result.effectiveStatus === "pass") {
-      results.push(result);
-    }
-    return result;
-  };
-}
-
-export { verifyInProcess, createCompletionVerificationEngine };
+export { verifyInProcess };
