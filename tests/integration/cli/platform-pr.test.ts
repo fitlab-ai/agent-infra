@@ -11,6 +11,7 @@ import { buildBoundFact, buildUnboundFact, encodePrDeliveryFact } from '../../..
 import { parseTypedTaskFrontmatter } from '../../../lib/task/frontmatter.ts';
 import { readPrDeliveryFact } from '../../../lib/task/pr-delivery-fact.ts';
 import { readPlatformOperationJournal, recordPlatformOperation } from '../../../lib/task/platform-operation-journal.ts';
+import type { RecoveryResult } from '../../../lib/task/platform-operation-recovery.ts';
 import { inspectPlatformCommentOperation } from '../../../lib/platform/issue-comments.ts';
 import { createPlatformPullRequest, type PullRequestResult, type ExternalPullRequestResult } from '../../../lib/platform/pull-requests.ts';
 import type { PullRequestSummaryResult } from '../../../lib/platform/pr-summary.ts';
@@ -346,19 +347,13 @@ void test('fresh handoff creates a PR and finalizes with idempotent replay', asy
       });
       return { status: child.status, stdout: child.stdout || '', stderr: child.stderr || '', error: child.error };
     } });
-    const issue = {
-      repository: 'fitlab-ai/agent-infra', number: 7, identity: { kind: 'number' as const, value: 7 },
-      databaseId: null, nodeId: 'I_7', url: 'https://github.com/fitlab-ai/agent-infra/issues/7',
-      state: 'open' as const, title: 'Issue requirements', body: 'Issue requirements', labels: [], assignees: [],
-      milestone: null, issueType: 'Task', fields: {}
-    };
     const opts: TaskFinalizationOptions = {
       repoRoot: f.root,
       backfill: () => Promise.resolve({ ...platformResult('no-op'), artifacts: [], warnings: [] }),
       verify: () => Promise.resolve({ status: 'pass' as const, changed: false, event: 'complete-task.completed' as const, requestRef: f.taskId, taskId: f.taskId, taskDir: f.taskDir, taskState: 'completed' as const, skill: 'complete-task', mode: 'gate', artifact: null, invocations: [], error: null }),
       commentSync: (taskRef: string, options: Parameters<typeof syncPlatformComment>[1]) => syncPlatformComment(taskRef, { ...options, client }),
-      issueSync: () => Promise.resolve({ ...platformResult('no-op', { capabilities: { authenticated: true, comment: true, triage: true, push: true, admin: false }, operations: ['requirements', 'issue-type', 'fields'].map((name) => ({ name, status: 'no-op' as const, reasonCode: null })) }), task: { id: f.taskId, issueNumber: 7 }, issue }),
-      issueInspect: () => Promise.resolve({ ...platformResult('no-op'), task: { id: f.taskId, issueNumber: 7 }, issue })
+      issueSync: () => Promise.resolve({ ...platformResult('no-op', { capabilities: { authenticated: true, comment: true, triage: true, push: true, admin: false }, operations: ['requirements', 'issue-type', 'fields'].map((name) => ({ name, status: 'no-op' as const, reasonCode: null })) }), task: { id: f.taskId, issueNumber: 7 }, issue: { repository: 'fitlab-ai/agent-infra', number: 7, identity: { kind: 'number' as const, value: 7 }, databaseId: null, nodeId: 'I_7', url: 'https://github.com/fitlab-ai/agent-infra/issues/7', state: 'open' as const, title: 'Issue requirements', body: 'Issue requirements', labels: [], assignees: [], milestone: null, issueType: 'Task', fields: {} } }),
+      issueInspect: () => Promise.resolve({ ...platformResult('no-op'), task: { id: f.taskId, issueNumber: 7 }, issue: { repository: 'fitlab-ai/agent-infra', number: 7, identity: { kind: 'number' as const, value: 7 }, databaseId: null, nodeId: 'I_7', url: 'https://github.com/fitlab-ai/agent-infra/issues/7', state: 'open' as const, title: 'Issue requirements', body: 'Issue requirements', labels: [], assignees: [], milestone: null, issueType: 'Task', fields: {} } })
     };
     const result = await applyTaskFinalization({ taskRef: f.taskId, intent: 'complete', agent: 'codex' }, opts);
     assert.equal(result.status, 'completed', JSON.stringify(result));
@@ -374,7 +369,7 @@ void test('fresh handoff creates a PR and finalizes with idempotent replay', asy
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const replay = source(['task-platform-recovery', f.taskId, 'recover', '--agent', 'codex'], 'author-b');
       assert.equal(replay.status, 0, replay.stderr || replay.stdout);
-      assert.equal((JSON.parse(replay.stdout) as PullRequestResult).status, 'no-op');
+      assert.equal((JSON.parse(replay.stdout) as RecoveryResult).status, 'no-op');
       assert.equal(fs.readFileSync(commentsPath, 'utf8'), commentsBeforeRecovery);
       assert.deepEqual(readPlatformOperationJournal(f.taskId, f.root), journalBeforeRecovery);
       assert.deepEqual(readTaskFinalizationReceipt(f.root, f.taskId), receiptBeforeRecovery);
