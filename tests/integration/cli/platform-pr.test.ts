@@ -12,14 +12,16 @@ import { parseTypedTaskFrontmatter } from '../../../lib/task/frontmatter.ts';
 import { readPrDeliveryFact } from '../../../lib/task/pr-delivery-fact.ts';
 import { readPlatformOperationJournal, recordPlatformOperation } from '../../../lib/task/platform-operation-journal.ts';
 import { inspectPlatformCommentOperation } from '../../../lib/platform/issue-comments.ts';
-import { createPlatformPullRequest } from '../../../lib/platform/pull-requests.ts';
+import { createPlatformPullRequest, type PullRequestResult, type ExternalPullRequestResult } from '../../../lib/platform/pull-requests.ts';
+import type { PullRequestSummaryResult } from '../../../lib/platform/pr-summary.ts';
+import type { PlatformError } from '../../../lib/platform/types.ts';
 import { createGitHubClient } from '../../../lib/platform/providers/github-client.ts';
 import type { GitHubClient } from '../../../lib/platform/providers/github-client.ts';
 import { syncPlatformComment } from '../../../lib/platform/coordinated-writes.ts';
 import { applyTaskFinalization, readTaskFinalizationReceipt, type TaskFinalizationOptions } from '../../../lib/task/finalization.ts';
 import { platformResult } from '../../../lib/platform/types.ts';
 
-function factLine(fact: ReturnType<typeof buildUnboundFact> | ReturnType<typeof buildBoundFact>): string {
+function factLine(fact: ReturnType<typeof buildBoundFact>): string {
   return `pr_delivery_fact: ${JSON.stringify(encodePrDeliveryFact(fact))}`;
 }
 
@@ -58,7 +60,7 @@ void test('platform-pr CLI advertises all PR and summary intents', () => {
 void test('platform-pr sync-in-labels requires a PR token before platform access', () => {
   const output = run(['sync-in-labels']);
   assert.equal(output.status, 1);
-  assert.equal(JSON.parse(output.stdout).error.code, 'PR_PAYLOAD_INVALID');
+  assert.equal((JSON.parse(output.stdout) as { error: PlatformError }).error.code, 'PR_PAYLOAD_INVALID');
 });
 
 void test('platform-pr sync-in-labels routes all remote reads and writes through an external provider', () => {
@@ -79,7 +81,7 @@ void test('platform-pr sync-in-labels routes all remote reads and writes through
       env: { AGENT_INFRA_GH_BIN: path.join(root, 'github-must-not-run') }
     });
     assert.equal(output.status, 0, output.stderr || output.stdout);
-    const payload = JSON.parse(output.stdout);
+    const payload = JSON.parse(output.stdout) as PullRequestResult;
     assert.equal(payload.status, 'applied');
     assert.deepEqual(fs.readFileSync(calls, 'utf8').trim().split('\n'), [
       'context.resolve',
@@ -120,7 +122,7 @@ for (const identityKind of ['id', 'key']) {
         env: { AGENT_INFRA_GH_BIN: path.join(root, 'github-must-not-run') }
       });
       assert.equal(output.status, 0, output.stderr || output.stdout);
-      const payload = JSON.parse(output.stdout);
+      const payload = JSON.parse(output.stdout) as PullRequestResult & { evidence: NonNullable<PullRequestResult['evidence']>; resources: NonNullable<PullRequestResult['resources']> };
       assert.equal(payload.status, 'applied');
       assert.equal(payload.task.issueNumber, null);
       assert.deepEqual(payload.evidence.closingIssues, [{ kind: identityKind, value: `issue-7` }]);
@@ -161,7 +163,7 @@ void test('platform-pr sync-in-labels reports unsupported provider capabilities 
       env: { AGENT_INFRA_GH_BIN: path.join(root, 'github-must-not-run') }
     });
     assert.equal(output.status, 0, output.stderr || output.stdout);
-    const payload = JSON.parse(output.stdout);
+    const payload = JSON.parse(output.stdout) as PullRequestResult & { error: PlatformError };
     assert.equal(payload.status, 'degraded');
     assert.equal(payload.error.code, 'PLATFORM_CAPABILITY_UNSUPPORTED');
   } finally {
@@ -178,7 +180,7 @@ void test('platform-pr summary-sync validates required report input before invok
       'summary-sync', 'TASK-1', '--agent', 'codex', '--body-file', bodyFile, '--result', 'no_op'
     ]);
     assert.equal(output.status, 1);
-    assert.equal(JSON.parse(output.stdout).error.code, 'PR_PAYLOAD_INVALID');
+    assert.equal((JSON.parse(output.stdout) as { error: PlatformError }).error.code, 'PR_PAYLOAD_INVALID');
   } finally {
     fs.rmSync(bodyRoot, { recursive: true, force: true });
   }
@@ -199,13 +201,13 @@ void test('platform-pr summary-sync strict mode keeps report failures non-zero w
     ];
     const relaxed = run(args, { cwd: fixture.root, env: fixture.env });
     assert.equal(relaxed.status, 0, relaxed.stderr || relaxed.stdout);
-    const relaxedPayload = JSON.parse(relaxed.stdout);
+    const relaxedPayload = JSON.parse(relaxed.stdout) as PullRequestSummaryResult;
     assert.equal(relaxedPayload.status, 'applied');
-    assert.equal(relaxedPayload.warnings[0].code, 'PR_CHANGE_REPORT_MISSING');
+    assert.equal(relaxedPayload.warnings[0]!.code, 'PR_CHANGE_REPORT_MISSING');
 
     const strict = run([...args, '--strict'], { cwd: fixture.root, env: fixture.env });
     assert.equal(strict.status, 1, strict.stderr || strict.stdout);
-    const strictPayload = JSON.parse(strict.stdout);
+    const strictPayload = JSON.parse(strict.stdout) as PullRequestSummaryResult & { error: PlatformError };
     assert.equal(strictPayload.status, 'failed');
     assert.equal(strictPayload.error.code, 'PR_CHANGE_REPORT_MISSING');
     assert.equal(strictPayload.warnings.length, 0);
@@ -263,7 +265,7 @@ function externalFixture(taskContent: string) {
   return { root, taskId, taskDir, calls, selectedPr, env };
 }
 
-function createFixture(fact: ReturnType<typeof buildUnboundFact> | ReturnType<typeof buildBoundFact> = buildUnboundFact()) {
+function createFixture(fact: ReturnType<typeof buildBoundFact> = buildUnboundFact()) {
   const root = createTempDir('platform-pr-create-');
   execFileSync('git', ['init', '-q'], { cwd: root });
   execFileSync('git', ['config', 'user.name', 'Test'], { cwd: root });
@@ -331,32 +333,38 @@ void test('fresh handoff creates a PR and finalizes with idempotent replay', asy
       const result = source(['platform-comment', 'sync', f.taskId, '--kind', 'task', '--agent', 'codex'], author);
       assert.equal(result.status, 0, result.stderr || result.stdout);
     }
-    const [original] = JSON.parse(fs.readFileSync(commentsPath, 'utf8'));
+    const [original] = JSON.parse(fs.readFileSync(commentsPath, 'utf8')) as Array<{ body: string }>;
     const createArgs = ['platform-pr', 'create', f.taskId, '--agent', 'codex', '--base', 'main', '--head', 'feature', '--title-file', 'title.txt', '--body-file', 'body.md'];
     const created = source(createArgs, 'author-b');
     assert.equal(created.status, 0, created.stderr || created.stdout);
-    assert.equal(JSON.parse(created.stdout).creation.kind, 'created');
+    assert.equal((JSON.parse(created.stdout) as PullRequestResult & { creation: NonNullable<PullRequestResult['creation']> }).creation.kind, 'created');
     const content = { taskId: f.taskId, title: 'Task delivery', summary: 'Delivered summary.', artifacts: [], verification: { state: 'not-run', detail: 'Final verification has not run yet.' } };
     fs.writeFileSync(path.join(f.taskDir, '.delivery-summary.json'), JSON.stringify({ taskId: f.taskId, content, contentSha256: createHash('sha256').update(JSON.stringify(content)).digest('hex') }));
     const client = createGitHubClient({ retryDelaysMs: [], runner(args, options) {
-      const child = spawnSync(process.execPath, [JSON.parse(f.env.AGENT_INFRA_GH_ARGS_JSON)[0], ...args], {
+      const child = spawnSync(process.execPath, [(JSON.parse(f.env.AGENT_INFRA_GH_ARGS_JSON) as [string])[0], ...args], {
         cwd: options.cwd, input: options.input, encoding: 'utf8', env: gitSafeEnv({ ...env, GH_FAKE_USER: 'author-b', GH_FAKE_COMMENT_USER: 'author-b' })
       });
       return { status: child.status, stdout: child.stdout || '', stderr: child.stderr || '', error: child.error };
     } });
+    const issue = {
+      repository: 'fitlab-ai/agent-infra', number: 7, identity: { kind: 'number' as const, value: 7 },
+      databaseId: null, nodeId: 'I_7', url: 'https://github.com/fitlab-ai/agent-infra/issues/7',
+      state: 'open' as const, title: 'Issue requirements', body: 'Issue requirements', labels: [], assignees: [],
+      milestone: null, issueType: 'Task', fields: {}
+    };
     const opts: TaskFinalizationOptions = {
       repoRoot: f.root,
-      backfill: () => Promise.resolve(platformResult('no-op') as any),
+      backfill: () => Promise.resolve({ ...platformResult('no-op'), artifacts: [], warnings: [] }),
       verify: () => Promise.resolve({ status: 'pass' as const, changed: false, event: 'complete-task.completed' as const, requestRef: f.taskId, taskId: f.taskId, taskDir: f.taskDir, taskState: 'completed' as const, skill: 'complete-task', mode: 'gate', artifact: null, invocations: [], error: null }),
       commentSync: (taskRef: string, options: Parameters<typeof syncPlatformComment>[1]) => syncPlatformComment(taskRef, { ...options, client }),
-      issueSync: () => Promise.resolve(platformResult('no-op', { capabilities: { authenticated: true, comment: true, triage: true, push: true, admin: false }, issue: { identity: { kind: 'number', value: 7 }, body: 'Issue requirements', issueType: 'Task', fields: {} }, operations: ['requirements', 'issue-type', 'fields'].map((name) => ({ name, status: 'no-op' as const, reasonCode: null })) } as any) as any),
-      issueInspect: () => Promise.resolve(platformResult('no-op', { issue: { identity: { kind: 'number', value: 7 }, body: 'Issue requirements', issueType: 'Task', fields: {} } } as any) as any)
+      issueSync: () => Promise.resolve({ ...platformResult('no-op', { capabilities: { authenticated: true, comment: true, triage: true, push: true, admin: false }, operations: ['requirements', 'issue-type', 'fields'].map((name) => ({ name, status: 'no-op' as const, reasonCode: null })) }), task: { id: f.taskId, issueNumber: 7 }, issue }),
+      issueInspect: () => Promise.resolve({ ...platformResult('no-op'), task: { id: f.taskId, issueNumber: 7 }, issue })
     };
     const result = await applyTaskFinalization({ taskRef: f.taskId, intent: 'complete', agent: 'codex' }, opts);
     assert.equal(result.status, 'completed', JSON.stringify(result));
-    const comments = JSON.parse(fs.readFileSync(commentsPath, 'utf8'));
+    const comments = JSON.parse(fs.readFileSync(commentsPath, 'utf8')) as Array<{ body: string }>;
     assert.deepEqual(comments[0], original);
-    assert.equal(comments.at(-1).body.split('\n')[0], `<!-- sync-issue:${f.taskId}:summary -->`);
+    assert.equal(comments.at(-1)!.body.split('\n')[0], `<!-- sync-issue:${f.taskId}:summary -->`);
     assert.equal(readTaskFinalizationReceipt(f.root, f.taskId)?.summary, 'done');
     assert.equal(readTaskFinalizationReceipt(f.root, f.taskId)?.taskComment, 'done');
     const callsBeforeRecovery = fs.readFileSync(f.calls, 'utf8').length;
@@ -366,7 +374,7 @@ void test('fresh handoff creates a PR and finalizes with idempotent replay', asy
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const replay = source(['task-platform-recovery', f.taskId, 'recover', '--agent', 'codex'], 'author-b');
       assert.equal(replay.status, 0, replay.stderr || replay.stdout);
-      assert.equal(JSON.parse(replay.stdout).status, 'no-op');
+      assert.equal((JSON.parse(replay.stdout) as PullRequestResult).status, 'no-op');
       assert.equal(fs.readFileSync(commentsPath, 'utf8'), commentsBeforeRecovery);
       assert.deepEqual(readPlatformOperationJournal(f.taskId, f.root), journalBeforeRecovery);
       assert.deepEqual(readTaskFinalizationReceipt(f.root, f.taskId), receiptBeforeRecovery);
@@ -389,7 +397,7 @@ void test('platform-pr create reports accepted, replay, and uncertain POST outco
       '--title-file', 'title.txt', '--body-file', 'body.md'
     ], { cwd: createdFixture.root, env });
     assert.equal(created.status, 0, created.stderr || created.stdout);
-    assert.deepEqual(JSON.parse(created.stdout).creation, { kind: 'created', createdByCurrentOperation: true });
+    assert.deepEqual((JSON.parse(created.stdout) as PullRequestResult & { creation: NonNullable<PullRequestResult['creation']> }).creation, { kind: 'created', createdByCurrentOperation: true });
     const bound = readPrDeliveryFact(parseTypedTaskFrontmatter(fs.readFileSync(path.join(createdFixture.taskDir, 'task.md'), 'utf8')));
     assert.equal(bound.status, 'valid');
     assert.equal(bound.fact.state, 'bound');
@@ -400,7 +408,7 @@ void test('platform-pr create reports accepted, replay, and uncertain POST outco
       '--title-file', 'title.txt', '--body-file', 'body.md'
     ], { cwd: createdFixture.root, env });
     assert.equal(replay.status, 0, replay.stderr || replay.stdout);
-    assert.deepEqual(JSON.parse(replay.stdout).creation, { kind: 'no-op', createdByCurrentOperation: false });
+    assert.deepEqual((JSON.parse(replay.stdout) as PullRequestResult & { creation: NonNullable<PullRequestResult['creation']> }).creation, { kind: 'no-op', createdByCurrentOperation: false });
   } finally {
     fs.rmSync(createdFixture.root, { recursive: true, force: true });
   }
@@ -420,7 +428,7 @@ void test('platform-pr create reports accepted, replay, and uncertain POST outco
       }
     });
     assert.equal(output.status, 2, output.stderr || output.stdout);
-    const payload = JSON.parse(output.stdout);
+    const payload = JSON.parse(output.stdout) as PullRequestResult & { creation: NonNullable<PullRequestResult['creation']> };
     assert.equal(payload.creation.kind, 'unknown');
     assert.equal(payload.creation.errorCode, 'PR_CREATE_OUTCOME_UNKNOWN');
     const fact = readPrDeliveryFact(parseTypedTaskFrontmatter(fs.readFileSync(path.join(uncertainFixture.taskDir, 'task.md'), 'utf8')));
@@ -436,7 +444,7 @@ void test('post-create inspection preserves returned failure and thrown exceptio
     const f = createFixture();
     try {
       const delegate = createGitHubClient({ retryDelaysMs: [], runner(args, options) {
-        const child = spawnSync(process.execPath, [f.env.AGENT_INFRA_GH_ARGS_JSON ? JSON.parse(f.env.AGENT_INFRA_GH_ARGS_JSON)[0] : '', ...args], {
+        const child = spawnSync(process.execPath, [f.env.AGENT_INFRA_GH_ARGS_JSON ? (JSON.parse(f.env.AGENT_INFRA_GH_ARGS_JSON) as [string])[0] : '', ...args], {
           cwd: options.cwd, input: options.input, encoding: 'utf8', env: gitSafeEnv({ ...f.env, GH_FAKE_CREATED_HEAD_SHA: f.headSha })
         });
         return { status: child.status, stdout: child.stdout || '', stderr: child.stderr || '', error: child.error };
@@ -447,7 +455,7 @@ void test('post-create inspection preserves returned failure and thrown exceptio
         json<T>(args: string[], options = {}) {
           if (posted && args.some((arg) => /pulls\/1$/.test(arg))) {
             if (mode === 'throw') throw new Error('inspection exception');
-            return { ok: false, error: { code: 'PLATFORM_REQUEST_FAILED', message: 'inspection failure', retryable: false } } as ReturnType<GitHubClient['json']> as ReturnType<GitHubClient['json']> & { ok: false };
+            return { ok: false, error: { code: 'PLATFORM_REQUEST_FAILED', message: 'inspection failure', retryable: false } };
           }
           const response = delegate.json<T>(args, options);
           if (args.includes('POST') && args.some((arg) => /\/pulls$/.test(arg))) posted = true;
@@ -490,7 +498,7 @@ void test('platform-pr preserves created outcome when post-accepted task binding
       }
     });
     assert.equal(output.status, 1, output.stderr || output.stdout);
-    const payload = JSON.parse(output.stdout);
+    const payload = JSON.parse(output.stdout) as PullRequestResult & { error: PlatformError };
     assert.deepEqual(payload.creation, { kind: 'created', createdByCurrentOperation: true });
     assert.equal(payload.error.code, 'PR_CREATED_BIND_FAILED');
     const fact = readPrDeliveryFact(parseTypedTaskFrontmatter(fs.readFileSync(path.join(f.taskDir, 'task.md'), 'utf8')));
@@ -514,7 +522,7 @@ void test('platform-pr bind rejects mismatched task and delivery identities befo
     const before = fs.readFileSync(path.join(f.taskDir, 'task.md'), 'utf8');
     const output = run(['bind', f.taskId, '--agent', 'codex', '--pr', '1'], { cwd: f.root, env: f.env });
     assert.equal(output.status, 1, output.stderr || output.stdout);
-    assert.equal(JSON.parse(output.stdout).error.code, 'PR_BIND_IDENTITY_MISMATCH');
+    assert.equal((JSON.parse(output.stdout) as { error: PlatformError }).error.code, 'PR_BIND_IDENTITY_MISMATCH');
     assert.equal(fs.readFileSync(path.join(f.taskDir, 'task.md'), 'utf8'), before);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
@@ -528,7 +536,7 @@ void test('platform-pr bind accepts a rebased existing PR without rewriting its 
     const before = fs.readFileSync(taskPath, 'utf8');
     const output = run(['bind', f.taskId, '--agent', 'codex', '--pr', '1'], { cwd: f.root, env: f.env });
     assert.equal(output.status, 0, output.stderr || output.stdout);
-    assert.equal(JSON.parse(output.stdout).status, 'no-op');
+    assert.equal((JSON.parse(output.stdout) as PullRequestResult).status, 'no-op');
     assert.equal(fs.readFileSync(taskPath, 'utf8'), before);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
@@ -564,13 +572,13 @@ void test('recovery replays a rebased PR bind before the queued comment without 
     assert.equal(recovered.lastCode, null);
     assert.equal(fs.readFileSync(taskPath, 'utf8'), before);
     assert.equal(readPlatformOperationJournal(f.taskId, f.root).operations[1]?.state, 'succeeded');
-    assert.equal(JSON.parse(fs.readFileSync(comments, 'utf8')).length, 1);
+    assert.equal((JSON.parse(fs.readFileSync(comments, 'utf8')) as unknown[]).length, 1);
     const calls = fs.readFileSync(f.calls, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as string[]);
     const inspected = calls.findIndex((args) => args.some((arg) => /\/pulls\/1$/.test(arg)));
     const posted = calls.findIndex((args) => args.some((arg) => /\/issues\/7\/comments$/.test(arg)));
     assert.ok(inspected >= 0 && posted > inspected);
     assert.equal(recover(withComments).status, 0);
-    assert.equal(JSON.parse(fs.readFileSync(comments, 'utf8')).length, 1);
+    assert.equal((JSON.parse(fs.readFileSync(comments, 'utf8')) as unknown[]).length, 1);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
@@ -584,7 +592,7 @@ void test('platform-pr bind normalizes a potential merge commit on an open PR', 
     fs.writeFileSync(f.pr, JSON.stringify(pr));
     const output = run(['bind', f.taskId, '--agent', 'codex', '--pr', '1'], { cwd: f.root, env: f.env });
     assert.equal(output.status, 0, output.stderr || output.stdout);
-    assert.equal(JSON.parse(output.stdout).status, 'applied');
+    assert.equal((JSON.parse(output.stdout) as PullRequestResult).status, 'applied');
     const fact = readPrDeliveryFact(parseTypedTaskFrontmatter(fs.readFileSync(path.join(f.taskDir, 'task.md'), 'utf8')));
     assert.equal(fact.status, 'valid');
     assert.equal(fact.fact.state, 'bound');
@@ -603,7 +611,7 @@ void test('platform-pr bind dry-run does not create a replayable journal operati
   try {
     const output = run(['bind', f.taskId, '--agent', 'codex', '--pr', '1', '--dry-run'], { cwd: f.root, env: f.env });
     assert.equal(output.status, 0, output.stderr || output.stdout);
-    assert.equal(JSON.parse(output.stdout).status, 'planned');
+    assert.equal((JSON.parse(output.stdout) as PullRequestResult).status, 'planned');
     assert.equal(readPlatformOperationJournal(f.taskId, f.root).operations.some((operation) => operation.kind === 'pull-request'), false);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
@@ -619,7 +627,7 @@ void test('platform-pr external binding rechecks the selected identity before wr
     fs.writeFileSync(f.selectedPr, JSON.stringify(selected));
     const output = run(['resolve-external', f.taskId, '--agent', 'codex'], { cwd: f.root, env: f.env });
     assert.equal(output.status, 1, output.stderr || output.stdout);
-    assert.equal(JSON.parse(output.stdout).error.code, 'PR_EXTERNAL_IDENTITY_MISMATCH');
+    assert.equal((JSON.parse(output.stdout) as { error: PlatformError }).error.code, 'PR_EXTERNAL_IDENTITY_MISMATCH');
     const fact = readPrDeliveryFact(parseTypedTaskFrontmatter(fs.readFileSync(path.join(f.taskDir, 'task.md'), 'utf8')));
     assert.equal(fact.status, 'valid');
     assert.equal(fact.fact.state, 'unbound');
@@ -635,7 +643,7 @@ void test('external recheck refuses missing current head instead of reusing the 
     const taskPath = path.join(f.taskDir, 'task.md');
     const before = fs.readFileSync(taskPath, 'utf8');
     const configPath = path.join(f.root, '.agents', '.airc.json');
-    const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    const config = JSON.parse(fs.readFileSync(configPath, 'utf8')) as { platform: unknown };
     config.platform = { type: 'trae', providers: { trae: {
       source: filePath('tests/fixtures/platform-providers/in-label-provider.mjs'),
       config: { callsPath: f.calls, closingMatch: true, closingMerged: true, omitInspectedHead: true }
@@ -643,7 +651,7 @@ void test('external recheck refuses missing current head instead of reusing the 
     fs.writeFileSync(configPath, JSON.stringify(config));
     const output = run(['resolve-external', f.taskId, '--agent', 'codex'], { cwd: f.root, env: f.env });
     assert.equal(output.status, 1, output.stdout || output.stderr);
-    assert.equal(JSON.parse(output.stdout).error.code, 'PR_IDENTITY_MISSING');
+    assert.equal((JSON.parse(output.stdout) as { error: PlatformError }).error.code, 'PR_IDENTITY_MISSING');
     assert.match(fs.readFileSync(f.calls, 'utf8'), /changeRequests\.listClosing\nchangeRequests\.inspect\n/);
     assert.equal(fs.readFileSync(taskPath, 'utf8'), before);
   } finally {
@@ -665,7 +673,7 @@ for (const [label, mutation] of [
       fs.writeFileSync(f.selectedPr, JSON.stringify(selected));
       const output = run(['resolve-external', f.taskId, '--agent', 'codex'], { cwd: f.root, env: f.env });
       assert.equal(output.status, 1, output.stderr || output.stdout);
-      assert.equal(JSON.parse(output.stdout).error.code, 'PR_EXTERNAL_IDENTITY_MISMATCH');
+      assert.equal((JSON.parse(output.stdout) as { error: PlatformError }).error.code, 'PR_EXTERNAL_IDENTITY_MISMATCH');
       assert.equal(fs.readFileSync(taskPath, 'utf8'), before);
     } finally {
       fs.rmSync(f.root, { recursive: true, force: true });
@@ -687,7 +695,7 @@ void test('platform-pr skip refuses a bound fact without mutation', () => {
     const before = fs.readFileSync(path.join(current.taskDir, 'task.md'), 'utf8');
     const conflict = run(['skip', current.taskId, '--agent', 'codex'], { cwd: current.root, env: current.env });
     assert.equal(conflict.status, 1, conflict.stderr || conflict.stdout);
-    assert.equal(JSON.parse(conflict.stdout).error.code, 'PR_DELIVERY_FACT_CONFLICT');
+    assert.equal((JSON.parse(conflict.stdout) as { error: PlatformError }).error.code, 'PR_DELIVERY_FACT_CONFLICT');
     assert.equal(fs.readFileSync(path.join(current.taskDir, 'task.md'), 'utf8'), before);
   } finally {
     fs.rmSync(current.root, { recursive: true, force: true });
@@ -704,7 +712,7 @@ void test('platform-pr skip refuses completed tasks without mutation', () => {
     const before = fs.readFileSync(taskPath, 'utf8');
     const output = run(['skip', f.taskId, '--agent', 'codex'], { cwd: f.root, env: f.env });
     assert.equal(output.status, 1, output.stderr || output.stdout);
-    assert.equal(JSON.parse(output.stdout).error.code, 'TASK_STATE_INVALID');
+    assert.equal((JSON.parse(output.stdout) as { error: PlatformError }).error.code, 'TASK_STATE_INVALID');
     assert.equal(fs.readFileSync(taskPath, 'utf8'), before);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
@@ -716,7 +724,7 @@ void test('platform-pr skip writes and replays the current skipped fact without 
   try {
     const output = run(['skip', f.taskId, '--agent', 'codex'], { cwd: f.root, env: f.env });
     assert.equal(output.status, 0, output.stderr || output.stdout);
-    assert.equal(JSON.parse(output.stdout).status, 'applied');
+    assert.equal((JSON.parse(output.stdout) as PullRequestResult).status, 'applied');
     const taskPath = path.join(f.taskDir, 'task.md');
     const fact = readPrDeliveryFact(parseTypedTaskFrontmatter(fs.readFileSync(taskPath, 'utf8')));
     assert.equal(fact.status, 'valid');
@@ -726,7 +734,7 @@ void test('platform-pr skip writes and replays the current skipped fact without 
     }
     const replay = run(['skip', f.taskId, '--agent', 'codex'], { cwd: f.root, env: f.env });
     assert.equal(replay.status, 0, replay.stderr || replay.stdout);
-    assert.equal(JSON.parse(replay.stdout).status, 'no-op');
+    assert.equal((JSON.parse(replay.stdout) as PullRequestResult).status, 'no-op');
     assert.equal(fs.existsSync(f.calls) ? fs.readFileSync(f.calls, 'utf8').trim() : '', '');
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
@@ -740,7 +748,7 @@ void test('platform-pr skip dry-run does not mutate the current fact', () => {
     const before = fs.readFileSync(taskPath, 'utf8');
     const output = run(['skip', f.taskId, '--agent', 'codex', '--dry-run'], { cwd: f.root, env: f.env });
     assert.equal(output.status, 0, output.stderr || output.stdout);
-    assert.equal(JSON.parse(output.stdout).status, 'planned');
+    assert.equal((JSON.parse(output.stdout) as PullRequestResult).status, 'planned');
     assert.equal(fs.readFileSync(taskPath, 'utf8'), before);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
@@ -755,7 +763,7 @@ void test('platform-pr skip refuses required PR policy and missing facts without
     const before = fs.readFileSync(taskPath, 'utf8');
     const output = run(['skip', required.taskId, '--agent', 'codex'], { cwd: required.root, env: required.env });
     assert.equal(output.status, 1, output.stderr || output.stdout);
-    assert.equal(JSON.parse(output.stdout).error.code, 'PR_SKIP_FORBIDDEN');
+    assert.equal((JSON.parse(output.stdout) as { error: PlatformError }).error.code, 'PR_SKIP_FORBIDDEN');
     assert.equal(fs.readFileSync(taskPath, 'utf8'), before);
   } finally {
     fs.rmSync(required.root, { recursive: true, force: true });
@@ -768,7 +776,7 @@ void test('platform-pr skip refuses required PR policy and missing facts without
     fs.writeFileSync(taskPath, before);
     const output = run(['skip', missing.taskId, '--agent', 'codex'], { cwd: missing.root, env: missing.env });
     assert.equal(output.status, 1, output.stderr || output.stdout);
-    assert.equal(JSON.parse(output.stdout).error.code, 'PR_DELIVERY_FACT_MISSING');
+    assert.equal((JSON.parse(output.stdout) as { error: PlatformError }).error.code, 'PR_DELIVERY_FACT_MISSING');
     assert.equal(fs.readFileSync(taskPath, 'utf8'), before);
   } finally {
     fs.rmSync(missing.root, { recursive: true, force: true });
@@ -781,7 +789,7 @@ void test('platform-pr resolve-external preserves normal tasks and fails explici
     fs.writeFileSync(path.join(withArtifact.taskDir, 'analysis.md'), '# analysis\n');
     const normal = run(['resolve-external', withArtifact.taskId, '--agent', 'codex'], { cwd: withArtifact.root, env: withArtifact.env });
     assert.equal(normal.status, 0, normal.stderr || normal.stdout);
-    assert.equal(JSON.parse(normal.stdout).mode, 'normal');
+    assert.equal((JSON.parse(normal.stdout) as ExternalPullRequestResult).mode, 'normal');
     const calls = fs.readFileSync(withArtifact.calls, 'utf8').trim().split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line) as string[]);
     assert.equal(calls.some((call) => call.some((arg) => arg.includes('closedByPullRequestsReferences'))), false);
   } finally {
@@ -792,7 +800,7 @@ void test('platform-pr resolve-external preserves normal tasks and fails explici
   try {
     const failed = run(['resolve-external', withoutIssue.taskId, '--agent', 'codex'], { cwd: withoutIssue.root, env: withoutIssue.env });
     assert.equal(failed.status, 1);
-    assert.equal(JSON.parse(failed.stdout).error.code, 'EXTERNAL_DELIVERY_ISSUE_REQUIRED');
+    assert.equal((JSON.parse(failed.stdout) as { error: PlatformError }).error.code, 'EXTERNAL_DELIVERY_ISSUE_REQUIRED');
   } finally {
     fs.rmSync(withoutIssue.root, { recursive: true, force: true });
   }
@@ -804,7 +812,7 @@ void test('platform-pr resolve-external paginates, binds one merged fork PR, aud
     const args = ['resolve-external', f.taskId, '--agent', 'codex'];
     const first = run(args, { cwd: f.root, env: f.env });
     assert.equal(first.status, 0, first.stderr || first.stdout);
-    const firstResult = JSON.parse(first.stdout);
+    const firstResult = JSON.parse(first.stdout) as ExternalPullRequestResult & { selected: NonNullable<ExternalPullRequestResult['selected']> };
     assert.equal(firstResult.mode, 'external');
     assert.equal(firstResult.authorization, 'unique');
     assert.equal(firstResult.selected.number, 771);
@@ -817,13 +825,13 @@ void test('platform-pr resolve-external paginates, binds one merged fork PR, aud
 
     const replay = run(['resolve-external', f.taskId, '--agent', 'claude'], { cwd: f.root, env: f.env });
     assert.equal(replay.status, 0, replay.stderr || replay.stdout);
-    assert.equal(JSON.parse(replay.stdout).status, 'no-op');
+    assert.equal((JSON.parse(replay.stdout) as PullRequestResult).status, 'no-op');
     const replayContent = fs.readFileSync(path.join(f.taskDir, 'task.md'), 'utf8');
     assert.equal((replayContent.match(/\*\*Bind External PR\*\*/g) || []).length, 1);
 
     const explicitReplay = run(['resolve-external', f.taskId, '--agent', 'codex', '--pr', '771'], { cwd: f.root, env: f.env });
     assert.equal(explicitReplay.status, 0, explicitReplay.stderr || explicitReplay.stdout);
-    assert.equal(JSON.parse(explicitReplay.stdout).status, 'no-op');
+    assert.equal((JSON.parse(explicitReplay.stdout) as PullRequestResult).status, 'no-op');
     const explicitReplayContent = fs.readFileSync(path.join(f.taskDir, 'task.md'), 'utf8');
     assert.equal((explicitReplayContent.match(/\*\*Bind External PR\*\*/g) || []).length, 1);
 
@@ -875,7 +883,7 @@ void test('platform-pr create refuses to locate or create a PR before remote bra
     const args = ['create', taskId, '--agent', 'codex', '--base', 'main', '--head', 'feature', '--title-file', title, '--body-file', body];
     const created = run(args, { cwd: root, env });
     assert.equal(created.status, 1, `${created.stderr}\n${created.stdout}`);
-    assert.equal(JSON.parse(created.stdout).error.code, 'PR_REMOTE_BRANCH_MISSING');
+    assert.equal((JSON.parse(created.stdout) as { error: PlatformError }).error.code, 'PR_REMOTE_BRANCH_MISSING');
     const records = fs.readFileSync(calls, 'utf8').trim().split(/\r?\n/).map((line) => JSON.parse(line) as string[]);
     assert.equal(records.filter((call) => call.includes('POST') && call.some((item) => /\/pulls$/.test(item))).length, 0);
   } finally {
@@ -930,7 +938,7 @@ void test('platform-pr create rechecks a bound PR before replaying it', () => {
       '--title-file', title, '--body-file', body
     ], { cwd: root, env });
     assert.equal(replay.status, 1, `${replay.stderr}\n${replay.stdout}`);
-    assert.equal(JSON.parse(replay.stdout).error.code, 'PR_REMOTE_BRANCH_MISSING');
+    assert.equal((JSON.parse(replay.stdout) as { error: PlatformError }).error.code, 'PR_REMOTE_BRANCH_MISSING');
     assert.equal((fs.readFileSync(calls, 'utf8').match(/pulls\/771/g) || []).length, 0);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -946,7 +954,7 @@ void test('platform-pr create rejects a bound PR whose head differs from the ver
       factLine(boundFixture(1, fixture.headSha))
     );
     fs.writeFileSync(taskPath, task);
-    const pullRequest = JSON.parse(fs.readFileSync(fixture.pr, 'utf8')) as Record<string, any>;
+    const pullRequest = JSON.parse(fs.readFileSync(fixture.pr, 'utf8')) as { head: { sha: string } };
     pullRequest.head.sha = 'f'.repeat(40);
     fs.writeFileSync(fixture.pr, JSON.stringify(pullRequest));
 
@@ -956,7 +964,7 @@ void test('platform-pr create rejects a bound PR whose head differs from the ver
     ], { cwd: fixture.root, env: fixture.env });
 
     assert.equal(output.status, 1, output.stderr || output.stdout);
-    assert.equal(JSON.parse(output.stdout).error.code, 'PR_BIND_IDENTITY_MISMATCH');
+    assert.equal((JSON.parse(output.stdout) as { error: PlatformError }).error.code, 'PR_BIND_IDENTITY_MISMATCH');
   } finally {
     fs.rmSync(fixture.root, { recursive: true, force: true });
   }
@@ -1012,7 +1020,7 @@ void test('platform-pr create does not require commit finalization evidence befo
       '--title-file', title, '--body-file', body
     ], { cwd: root, env });
     assert.equal(created.status, 1, created.stderr || created.stdout);
-    const payload = JSON.parse(created.stdout);
+    const payload = JSON.parse(created.stdout) as PullRequestResult & { error: PlatformError };
     assert.equal(payload.status, 'failed');
     assert.equal(payload.error.code, 'PR_REMOTE_BRANCH_MISSING');
     const records = fs.readFileSync(calls, 'utf8').trim().split(/\r?\n/).filter(Boolean)
@@ -1020,7 +1028,7 @@ void test('platform-pr create does not require commit finalization evidence befo
     assert.equal(records.filter((call) => call.includes('POST') && call.some((item) => /\/pulls$/.test(item))).length, 0);
     const task = fs.readFileSync(path.join(taskDir, 'task.md'), 'utf8');
     assert.equal(task.includes('Create PR [started]'), false);
-    assert.equal(JSON.parse(JSON.parse((task.match(/^pr_delivery_fact: (.+)$/m) || [])[1] || '"{}"')).state, 'unbound');
+    assert.equal((JSON.parse(JSON.parse((task.match(/^pr_delivery_fact: (.+)$/m) || [])[1] || '"{}"') as string) as { state: string }).state, 'unbound');
 
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -1038,6 +1046,6 @@ void test('platform-pr CLI rejects incomplete and conflicting payloads before I/
   ]) {
     const output = run(args);
     assert.equal(output.status, 1, `${args.join(' ')}\n${output.stdout}\n${output.stderr}`);
-    assert.equal(JSON.parse(output.stdout).error.code, 'PR_PAYLOAD_INVALID');
+    assert.equal((JSON.parse(output.stdout) as { error: PlatformError }).error.code, 'PR_PAYLOAD_INVALID');
   }
 });
