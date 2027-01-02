@@ -61,7 +61,7 @@ void test('platform-pr CLI advertises all PR and summary intents', () => {
 void test('platform-pr sync-in-labels requires a PR token before platform access', () => {
   const output = run(['sync-in-labels']);
   assert.equal(output.status, 1);
-  assert.equal((JSON.parse(output.stdout) as { error: PlatformError }).error.code, 'PR_PAYLOAD_INVALID');
+  assert.equal((JSON.parse(output.stdout) as { error: Pick<PlatformError, 'code'> }).error.code, 'PR_PAYLOAD_INVALID');
 });
 
 void test('platform-pr sync-in-labels routes all remote reads and writes through an external provider', () => {
@@ -181,7 +181,7 @@ void test('platform-pr summary-sync validates required report input before invok
       'summary-sync', 'TASK-1', '--agent', 'codex', '--body-file', bodyFile, '--result', 'no_op'
     ]);
     assert.equal(output.status, 1);
-    assert.equal((JSON.parse(output.stdout) as { error: PlatformError }).error.code, 'PR_PAYLOAD_INVALID');
+    assert.equal((JSON.parse(output.stdout) as { error: Pick<PlatformError, 'code'> }).error.code, 'PR_PAYLOAD_INVALID');
   } finally {
     fs.rmSync(bodyRoot, { recursive: true, force: true });
   }
@@ -1041,6 +1041,6 @@ void test('platform-pr CLI rejects incomplete and conflicting payloads before I/
   ]) {
     const output = run(args);
     assert.equal(output.status, 1, `${args.join(' ')}\n${output.stdout}\n${output.stderr}`);
-    assert.equal((JSON.parse(output.stdout) as { error: PlatformError }).error.code, 'PR_PAYLOAD_INVALID');
+    assert.equal((JSON.parse(output.stdout) as { error: Pick<PlatformError, 'code'> }).error.code, 'PR_PAYLOAD_INVALID');
   }
 });
