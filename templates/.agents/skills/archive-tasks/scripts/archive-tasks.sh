@@ -232,10 +232,11 @@ write_contents_hash() {
     relative_file=${source_file#"$local_dir"/}
     case "$relative_file" in *"$newline"*|*"$(printf '\r')"*) echo "Newline path is not supported" >&2; return 1 ;; esac
     if command -v sha256sum >/dev/null 2>&1; then
-      digest=$(sha256sum "$source_file" | awk '{print $1}')
+      digest=$(sha256sum < "$source_file")
     else
-      digest=$(shasum -a 256 "$source_file" | awk '{print $1}')
+      digest=$(shasum -a 256 < "$source_file")
     fi
+    digest=${digest%% *}
     printf '%s  %s\n' "$digest" "$relative_file" >> "$hash_tmp"
   done
   mv "$hash_tmp" "$hash_path"
