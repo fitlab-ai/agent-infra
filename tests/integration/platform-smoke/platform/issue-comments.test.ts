@@ -863,6 +863,12 @@ void test('artifact sync isolates sibling stems and becomes a no-op on replay', 
 
 void test('artifact backfill creates a missing comment with a timeline hint', async () => {
   const root = syncFixture();
+  const artifactPath = path.join(taskWorkspaceRoot(root), 'active', 'TASK-20260101-000001', 'analysis.md');
+  const body = [
+    "`rg -n 'Pick<RecoveryResult' tests/integration/cli/platform-comment.test.ts`",
+    "`rg -n 'Pick<PlatformError' tests/integration/cli/platform-pr.test.ts`"
+  ].join('\n');
+  fs.writeFileSync(artifactPath, body);
   const comments: Array<{ id: number; body: string; user: { login: string } }> = [];
   const client = {
     version() { return { ok: true, value: '2.72.0' }; },
@@ -889,6 +895,8 @@ void test('artifact backfill creates a missing comment with a timeline hint', as
   assert.deepEqual(result.comment?.ids, [30]);
   assert.equal(comments.length, 1);
   assert.match(comments[0]!.body, /## 需求分析（Round 1）\n\n> 历史产物补发\n/);
+  assert.ok(comments[0]!.body.includes(body));
+  assert.equal(fs.readFileSync(artifactPath, 'utf8'), body);
 });
 
 void test('artifact backfill preserves an existing normal comment without remote writes', async () => {

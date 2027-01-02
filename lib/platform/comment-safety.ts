@@ -132,10 +132,45 @@ function isMarkdownAutolink(value: string, start: number): boolean {
     || /^[^<>\s@]+@[^<>\s@]+\.[^<>\s@]+$/.test(target);
 }
 
-function sanitizeOutside(value: string, baseOffset: number): SanitizationResult<string> {
+function inlineCodeEnd(value: string, openingEnd: number, length: number): number {
+  let search = openingEnd;
+  while (search < value.length) {
+    const start = value.indexOf('`', search);
+    if (start === -1) break;
+    let end = start;
+    while (value[end] === '`') end += 1;
+    if (end - start === length) return end;
+    search = end;
+  }
+  return -1;
+}
+
+function isEscapedDelimiter(value: string, index: number): boolean {
+  return value[index] === '\\' && (value[index + 1] === '\\' || value[index + 1] === '`');
+}
+
+function sanitizeOutside(value: string, baseOffset: number, markers: readonly RegExp[]): SanitizationResult<string> {
   let result = '';
   let index = 0;
   while (index < value.length) {
+    if (isEscapedDelimiter(value, index)) {
+      result += value.slice(index, index + 2);
+      index += 2;
+      continue;
+    }
+    if (value[index] === '`') {
+      let openingEnd = index;
+      while (value[openingEnd] === '`') openingEnd += 1;
+      const closingEnd = inlineCodeEnd(value, openingEnd, openingEnd - index);
+      if (closingEnd !== -1) {
+        result += markerSafe(value.slice(index, closingEnd), markers);
+        index = closingEnd;
+      } else {
+        result += value.slice(index, openingEnd);
+        index = openingEnd;
+      }
+      continue;
+    }
     if (value.startsWith('<!--', index)) {
       const end = value.indexOf('-->', index + 4);
       if (end === -1) return invalid('HTML comment is not closed', baseOffset + index);
@@ -171,13 +206,13 @@ function sanitizeMarkdownDocument(value: string, options: SanitizationOptions = 
   let result = '';
   let cursor = 0;
   for (const range of ranges.value) {
-    const outside = sanitizeOutside(source.slice(cursor, range.start), cursor);
+    const outside = sanitizeOutside(source.slice(cursor, range.start), cursor, markers);
     if (!outside.ok) return outside;
     result += outside.value;
     result += markerSafe(source.slice(range.start, range.end), markers);
     cursor = range.end;
   }
-  const tail = sanitizeOutside(source.slice(cursor), cursor);
+  const tail = sanitizeOutside(source.slice(cursor), cursor, markers);
   if (!tail.ok) return tail;
   return ok(result + tail.value);
 }
